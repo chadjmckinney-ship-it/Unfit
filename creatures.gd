@@ -15,6 +15,12 @@ const DAWN=Clock.DAY
 const CARCASS_LIFE=300.
 const CUT_TIME={"fleetling":3.,"grimmaw":5.}
 const SCENT=12.
+const Settlement=preload("res://settlement.gd")
+# A grazed-out or killed herd is replaced after this many seconds of daylight
+const HERD_AGAIN=360.
+# A hunter that can't get at you gives up after this long
+const PATIENCE=45.
+const LOST=110.
 
 class Creature extends CharacterBody3D:
  var kind=""
@@ -48,19 +54,23 @@ class Creature extends CharacterBody3D:
  var drew=false
  var lure=null
  var meal=0.
+ var bored=0.
 
 var g
 var all=[]
 var companion=null
 var feeds=0
 var last_fed=-1
-var killed_day=-1
 var pet_name=""
 var naming=""
 var howled=false
 var met=false
 var herd_day=-1
 var night_day=-1
+var arrivals=[]
+var arrived=0
+var herd_wait=0.
+var spawn_wait=0.
 var growl_wait=0.
 var working=false
 var skinned_one=false
@@ -237,6 +247,9 @@ func settle(c,dt):
  var y=floor_at(c.position)
  c.position.y=y if y>c.position.y else move_toward(c.position.y,y,dt*9.)
 
+# Which way out of a Settlement Core's protected ground, or zero when p is open country
+func ward(p,kind,extra=0.): return Settlement.avoid(g,p,kind,extra)
+func warded(p,kind,extra=0.): return ward(p,kind,extra)!=Vector3.ZERO
 func heater_near(p,r): return g.builder.nearest_piece(p,"heater",r)
 
 # ---- each frame ----
@@ -248,15 +261,29 @@ func tick(dt):
  if not night and clock<DUSK-26. and herd_day!=day_num:
   herd_day=day_num
   clear_wild(false)
-  spawn_herd()
+  herd_wait=0.
+ if not night and clock<DUSK-26.:
+  if not all.any(func(c): return c.kind=="fleetling" and c.state!="dead" and c.position.distance_to(g.pos)<LOST):
+   herd_wait-=dt
+   if herd_wait<=0.: spawn_herd()
  if night:
   if day_num==0 and not howled and clock>DUSK+22.:
    howled=true
    sound("howl")
    g.say("That was a Grimmaw. The survey lost two teams to them. It would like you to know it can smell the stew.",9.)
-  if day_num>=1 and night_day!=day_num and clock>DUSK+6.:
-   night_day=day_num
-   if killed_day!=day_num: spawn_night(day_num)
+  if day_num>=1:
+   if night_day!=day_num:
+    night_day=day_num
+    arrived=0
+   arrivals=night_plan(day_num)
+   spawn_wait-=dt
+   var due=arrivals.filter(func(t): return clock>=DUSK+t).size()
+   if due>arrived and spawn_wait<=0.:
+    spawn_wait=5.
+    # Any that were due while you were out of reach come as one
+    if all.filter(hunting).size()<2 and spawn_hunter():
+     arrived=due
+     spawn_wait=45.
  for c in all:
   c.pace=0.
   if c.state=="dead": rot(c,dt)
@@ -281,32 +308,42 @@ func tick(dt):
 
 func hunting(c): return c.kind=="grimmaw" and not c.pet and c.state not in ["dead","leave","gone","eat"]
 
-func spot(near,far):
+func spot(kind,near,far):
  for i in 300:
   var p=Vector3(rng.randf_range(near,far),0,0).rotated(Vector3.UP,rng.randf()*TAU)+g.pos
+  if warded(p,kind,3.): continue
   if g.world.margin(Vector2(p.x,p.z))<5. or not g.world.clear_at(p,1.2): continue
   if heater_near(g.world.ground(p.x,p.z),HEATER_RING+3.): continue
   if g.builder.pieces.any(func(b): return Vector2(b.pos.x-p.x,b.pos.z-p.z).length()<3.5): continue
   return g.world.ground(p.x,p.z)
  return null
 func spawn_herd():
- var center=spot(17.,34.)
+ var center=spot("fleetling",17.,34.)
+ # Nowhere wild within reach: look again soon
+ herd_wait=5. if center==null else HERD_AGAIN
  if center==null: return
  for i in HERD:
   var p=center+Vector3(1.8,0,0).rotated(Vector3.UP,i*TAU/HERD)
   if g.world.clear_at(p,.6): spawn("fleetling",g.world.ground(p.x,p.z))
-func spawn_night(day_num):
- var count=1 if day_num<4 else 2
- for i in count:
-  var p=spot(20.,31.)
-  if p==null: continue
-  var c=spawn("grimmaw",p)
-  c.state="stalk"
-  if i==0 and feeds>0 and not companion: mark(c)
+# Seconds after dusk. Drawn from the world seed and the day, so a reload meets the same night.
+func night_plan(day_num):
+ var r=RandomNumberGenerator.new()
+ r.seed=g.world.layout.stream(88301+day_num)
+ var plan=[r.randf_range(20.,100.),r.randf_range(230.,360.)]
+ if day_num>=4: plan.append(r.randf_range(420.,510.))
+ return plan
+func spawn_hunter():
+ var p=spot("grimmaw",20.,31.)
+ if p==null: return false
+ var c=spawn("grimmaw",p)
+ c.state="stalk"
+ # The one you have been feeding keeps coming until it has eaten tonight
+ if feeds>0 and not companion and last_fed!=int(g.elapsed/Clock.DAY) and not all.any(func(o): return o.known and o.state!="dead"): mark(c)
  if not met:
   met=true
   sound("howl")
   g.say("Large heat signature, circling. Survey guidance on Grimmaws is four words long. Do not approach. Do not feed.",8.)
+ return true
 func clear_wild(bodies=true):
  for c in all:
   if not c.pet and (bodies or c.state!="dead"): c.queue_free()
@@ -326,15 +363,24 @@ func wear(c,amount):
 func run_fleetling(c,dt,night):
  c.t-=dt
  var d=c.position.distance_to(g.pos)
+ if d>LOST+40.:
+  c.state="gone"
+  return
  match c.state:
   "idle":
+   var out=ward(c.position,c.kind)
    if night and d>14.: c.state="gone"
    elif d<9.: start_bolt(c)
+   elif out!=Vector3.ZERO:
+    var way=steer(c,out)
+    turn(c,way,dt,3.)
+    go(c,way,3.,dt)
    else:
     if d>20.: c.wind=min(100.,c.wind+dt*3.)
     if c.t<=0.:
      c.t=rng.randf_range(2.,5.)
      c.goal=Vector3.FORWARD.rotated(Vector3.UP,rng.randf()*TAU) if rng.randf()<.55 else Vector3.ZERO
+    if c.goal!=Vector3.ZERO and warded(c.position+c.goal*3.,c.kind): c.goal=-c.goal
     if c.goal!=Vector3.ZERO:
      var way=steer(c,c.goal)
      turn(c,way,dt,3.)
@@ -362,6 +408,7 @@ func start_bolt(c):
   var end=c.position+d*14.
   var score=d.dot(away)*2.-max(0.,4.-g.world.margin(Vector2(end.x,end.z)))*.3
   if not open_way(c.position,d,3.): score-=2.
+  if warded(end,c.kind): score-=1.5
   if score>best:
    best=score
    c.goal=d
@@ -376,9 +423,33 @@ func run_grimmaw(c,dt,night):
  var to=at-c.position
  to.y=0.
  var d=to.length()
+ if c.position.distance_to(g.pos)>LOST:
+  c.state="gone"
+  return
  if not night and c.state not in ["leave","eat"]:
   c.state="leave"
   c.t=9.
+ # Settlement ground: it turns back at the line, paces there, and in the end goes elsewhere
+ if c.state not in ["winded","eat","leave"]:
+  var out=ward(c.position,c.kind)
+  if out!=Vector3.ZERO:
+   if c.state in ["crouch","lunge","circle","recover"]: c.state="stalk"
+   if give_up(c,dt): return
+   var way=steer(c,out)
+   turn(c,way,dt)
+   go(c,way,6.5,dt)
+   return
+  out=ward(c.position,c.kind,4.)
+  if out!=Vector3.ZERO and c.state!="lunge" and warded(at,c.kind):
+   c.state="stalk"
+   if give_up(c,dt): return
+   var along=out.rotated(Vector3.UP,1.45*c.side)
+   if not open_way(c.position,along,2.):
+    c.side*=-1.
+    along=out
+   turn(c,along,dt,4.)
+   go(c,along,2.6,dt)
+   return
  # Light and heat keep wild ones back, even mid-hunt
  var fire=heater_near(c.position,HEATER_RING+.6)
  if fire and c.state not in ["winded","eat"]:
@@ -409,6 +480,7 @@ func run_grimmaw(c,dt,night):
   return
  match c.state:
   "stalk":
+   if heater_near(at,HEATER_RING) and give_up(c,dt): return
    if d>20.: c.wind=min(100.,c.wind+dt*5.)
    if d>7.:
     var way=steer(c,flat(to))
@@ -428,6 +500,7 @@ func run_grimmaw(c,dt,night):
     if can_reach(c,at): 
      c.state="crouch"
      c.t=1.
+     c.bored=0.
      sound("growl",c.position)
     else: c.t=1.
   "crouch":
@@ -467,10 +540,17 @@ func run_grimmaw(c,dt,night):
     c.state="leave"
     c.t=12.
   "leave":
-   var way=steer(c,-flat(g.pos-c.position))
+   var out=ward(c.position,c.kind,6.)
+   var way=steer(c,out if out!=Vector3.ZERO else flat(c.position-g.pos))
    turn(c,way,dt)
    go(c,way,6.5,dt)
    if c.t<=0. or (d>24. and c.t<9.): c.state="gone"
+func give_up(c,dt):
+ c.bored+=dt
+ if c.bored<PATIENCE: return false
+ c.state="leave"
+ c.t=12.
+ return true
 func can_reach(c,at):
  return ray(c.position+Vector3.UP*.9,at+Vector3.UP*.9,2).is_empty()
 
@@ -549,10 +629,10 @@ func dress(c):
 # After dark an opened carcass carries on the wind and brings one more hunter
 func draw_scavenger():
  for c in all:
-  if c.state!="dead" or c.drew or c.opened<SCENT: continue
+  if c.state!="dead" or c.drew or c.opened<SCENT or warded(c.position,"grimmaw"): continue
   c.drew=true
   if all.filter(hunting).size()>=2: return
-  var p=spot(18.,30.)
+  var p=spot("grimmaw",18.,30.)
   if p==null: return
   var w=spawn("grimmaw",p)
   w.state="scent"
@@ -696,6 +776,10 @@ func hurt(c,amount,by=""):
  if c.hp<=0.: return kill(c)
  if c.kind=="fleetling" and c.state=="idle": start_bolt(c)
  elif c.kind=="grimmaw" and c.state in ["eat","scent","feast"]: c.state="stalk"
+ # No free shots from inside the line
+ if c.kind=="grimmaw" and c.state!="winded" and warded(g.pos,c.kind):
+  c.state="leave"
+  c.t=12.
 func kill(c):
  c.state="dead"
  c.ragged=c.stoned>=c.max_hp*.5
@@ -705,10 +789,8 @@ func kill(c):
   if c.known:
    feeds=0
    g.say("That was the one with the stripe. It had started to recognize you.",7.)
-   killed_day=int(g.elapsed/Clock.DAY)
    g.save_game()
    return
- if c.kind=="grimmaw": killed_day=int(g.elapsed/Clock.DAY)
  g.say(c.kind.capitalize()+" down. Hold E to skin it.",4.,"SUIT   /   MOTION")
  g.save_game()
 
@@ -786,7 +868,7 @@ func serialize():
  var bodies=[]
  for c in all:
   if c.state=="dead": bodies.append({"kind":c.kind,"x":snappedf(c.position.x,.01),"z":snappedf(c.position.z,.01),"turn":snappedf(c.rotation.y,.01),"cuts":c.cuts,"ragged":c.ragged,"drew":c.drew,"life":snappedf(c.life,.1)})
- return {"feeds":feeds,"last_fed":last_fed,"killed_day":killed_day,"name":pet_name,"bonded":companion!=null,"howled":howled,"met":met,"skinned":skinned_one,"scraps":scraps_seen,"bodies":bodies}
+ return {"feeds":feeds,"last_fed":last_fed,"night":night_day,"arrived":maxi(0,arrived-all.filter(hunting).size()),"name":pet_name,"bonded":companion!=null,"howled":howled,"met":met,"skinned":skinned_one,"scraps":scraps_seen,"bodies":bodies}
 func deserialize(d):
  for c in all: c.queue_free()
  all=[]
@@ -796,16 +878,19 @@ func deserialize(d):
  scraps_seen=false
  herd_day=-1
  night_day=-1
+ arrived=0
+ herd_wait=0.
+ spawn_wait=0.
  feeds=0
  last_fed=-1
- killed_day=-1
  pet_name=""
  howled=false
  met=false
  if not d is Dictionary: return
  feeds=int(d.get("feeds",0))
  last_fed=int(d.get("last_fed",-1))
- killed_day=int(d.get("killed_day",-1))
+ night_day=int(d.get("night",-1))
+ arrived=int(d.get("arrived",0))
  pet_name=str(d.get("name",""))
  howled=bool(d.get("howled",false))
  met=bool(d.get("met",false))
