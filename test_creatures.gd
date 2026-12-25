@@ -43,14 +43,20 @@ func run(game,home):
  beasts.met=true
 
  # Crafting spends materials and nothing else
- g.bag=[3,6,3,4,2]
+ g.bag=[3,6,3,4,2,0]
  assert(not fight.has("spear"))
  fight.select(1)
  assert(fight.held==0)
- assert(fight.craft(1) and fight.craft(2) and not fight.craft(1))
- assert(g.bag==[0,5,0,4,2],"Craft cost "+str(g.bag))
- place(g.world.ground(-5.9,1.),g.WRECK_POS)
- assert(fight.near_bench())
+ var ids=g.RECIPES.map(func(r): return r.id)
+ assert(g.craft_recipe(ids.find("spear")) and fight.held==1 and g.craft_recipe(ids.find("sling")) and fight.held==2)
+ assert(not g.craft_recipe(ids.find("spear")))
+ assert(g.bag==[0,5,0,4,2,0],"Craft cost "+str(g.bag))
+ # A hide vest takes a fifth off a hit
+ g.gear.hide_vest=true
+ fight.health=60.
+ fight.take(20.,g.pos+Vector3.FORWARD)
+ assert(fight.health==44.)
+ g.gear.erase("hide_vest")
 
  # Fleetling: a walking human runs it down, spear finishes it
  var c=await fresh("fleetling",g.world.ground(0.,-13.))
@@ -71,7 +77,7 @@ func run(game,home):
   if g.pos.distance_to(c.position)<2.4 and fight.attack(): blows+=1
   step(100.)
  assert(c.state=="dead" and blows==2,"Fleetling blows "+str(blows)+" "+c.state)
- assert(g.food.pantry.haunch==2 and g.food.pantry.hide==1)
+ assert(g.food.pantry.haunch==2 and g.bag[5]==1)
  # Left alone, one gets its wind back
  c=await fresh("fleetling",g.world.ground(0.,-13.))
  c.wind=40.
@@ -116,7 +122,7 @@ func run(game,home):
  place(g.world.ground(0.,-3.))
  fight.health=60.
  g.food.pantry.seared=1
- g.bag=[4,5,4,4,2]
+ g.bag=[4,5,4,4,2,3]
  var falls=g.recoveries
  var day=int(g.elapsed/360.)
  secs=0.
@@ -126,7 +132,7 @@ func run(game,home):
   secs+=DT
  print("Unfed and unblocked, down after ",snappedf(secs,.1)," s")
  assert(g.recoveries==falls+1 and int(g.elapsed/360.)==day+1 and fight.health==30. and beasts.all.is_empty())
- assert(g.bag==[4,5,4,4,2] and g.food.pantry.seared==1 and g.food.active.is_empty())
+ assert(g.bag==[4,5,4,4,2,3] and g.food.pantry.seared==1 and g.food.active.is_empty())
  # Food raises health, and it heals only after a quiet spell
  g.food.eat("seared")
  assert(fight.max_health()==100.)

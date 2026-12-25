@@ -20,7 +20,7 @@ const FOODS=[
  {"id":"seared","name":"Seared haunch","short":"SEARED","need":{"haunch":1},"stamina":0,"health":40,"recovery":0.,"cold":0.,"secs":360.,"tag":""},
  {"id":"ribs","name":"Ember ribs","short":"RIBS","need":{"haunch":1,"emberroot":1},"stamina":0,"health":25,"recovery":0.,"cold":.15,"secs":360.,"tag":"emberroot"}]
 # Carried but never eaten as they are
-const PARTS={"haunch":"haunch","hide":"hide"}
+const PARTS={"haunch":"haunch"}
 const FIRST={
  "capfruit":"That compound is lethal to eleven registered species. You’ve gone back for seconds.",
  "emberroot":"It is chemically identical to an industrial irritant. You’re calling it spicy.",

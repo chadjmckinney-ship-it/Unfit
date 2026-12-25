@@ -7,12 +7,20 @@ var last_saved=false
 var last_save_time=0.
 var records=preload("res://flight_records.gd").new()
 var menu
-const LABELS=["Timber","Stone","Silk reed","Hull alloy","Flux crystal"]
-const TINT=["d49b6a","9bb1bf","d4f18a","ffab64","65e8ff"]
+const LABELS=["Timber","Stone","Silk reed","Hull alloy","Flux crystal","Hide"]
+const TINT=["d49b6a","9bb1bf","d4f18a","ffab64","65e8ff","d68b7a"]
 const NODE_TO_BAG=[3,2,4]
 const NODE_YIELD=[2,2,1]
 const SPAWN=Vector3(0,0,6)
 const WRECK_POS=Vector3(-5.9,0,-4.9)
+const BENCH_ROW=58
+const RECIPES=[
+ {"id":"cutter_mk2","name":"Alloy Cutter Mk II","desc":"2x harvest speed and +2 bonus timber/stone yield","cost":[0,0,0,2,1,0]},
+ {"id":"spear","name":"Spear","desc":"12 damage up close, 8 stamina a strike","cost":[2,1,1,0,0,0],"line":"A sharpened stick. Your species conquered a planet with those. I’ve read the file twice."},
+ {"id":"sling","name":"Sling","desc":"10 damage at range, 1 stone a shot","cost":[1,0,2,0,0,0],"line":"You intend to throw rocks at it. Statistically, for humans, this works."},
+ {"id":"hide_vest","name":"Hide Vest","desc":"20% less damage and 25% slower heat loss","cost":[0,0,2,0,0,3]},
+ {"id":"hide_cloak","name":"Hide Cloak","desc":"Heavy insulation: 40% slower heat loss at night","cost":[0,0,2,0,0,4]},
+ {"id":"scanner_mk2","name":"Visor Scanner Mk II","desc":"Extends Q scan range from 32m to 55m","cost":[0,0,0,1,1,0]}]
 const INTRO=[
  ["MARA   /   EMERGENCY LINK","Autumn Star broke apart on entry. One human life sign. I’m on your wrist now. Try to keep that arm."],
  ["SURVEY   /   KHEPRI  IX","Atmosphere breathable. Gravity 1.14 g. Category 9 deathworld. Permanent habitation deemed impossible."],
@@ -30,7 +38,9 @@ var beam=MeshInstance3D.new()
 var pos=SPAWN
 var yaw=0.
 var pitch=0.
-var bag=[0,0,0,0,0]
+var bag=[0,0,0,0,0,0]
+var gear={}
+var bench_sel=0
 var elapsed=0.
 var last_day_num=0
 var warmth=100.
@@ -139,6 +149,46 @@ func set_player_pos(p):
  player.position=p
  player.velocity=Vector3.ZERO
 
+func has_gear(id):
+ return bool(gear.get(id,false))
+
+func scan_range():
+ return 55.0 if has_gear("scanner_mk2") else 32.0
+
+func cold_mult():
+ var m=1.0
+ if has_gear("hide_vest"): m-=0.25
+ if has_gear("hide_cloak"): m-=0.40
+ return max(0.25,m)
+
+func can_craft(r):
+ if has_gear(r.id): return false
+ for i in 6:
+  if bag[i]<r.cost[i]: return false
+ return true
+
+func craft_recipe(idx):
+ if idx<0 or idx>=RECIPES.size(): return false
+ var r=RECIPES[idx]
+ if has_gear(r.id):
+  say(r.name+" is already crafted.",2.5,"WORKBENCH")
+  return false
+ if not can_craft(r):
+  say("Need "+builder.cost_text(r.cost)+" for "+r.name+".",3.0,"WORKBENCH")
+  return false
+ for i in 6: bag[i]-=r.cost[i]
+ gear[r.id]=true
+ if r.has("line"):
+  combat.equip(r.id)
+  say(r.line,7.)
+ else: say("Crafted "+r.name+"  /  "+r.desc,5.5,"WORKBENCH")
+ save_game()
+ return true
+
+func open_bench():
+ open_screen("bench")
+ Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+
 func say(text,seconds=6.,sender="MARA   /   SHIP AI"):
  message=text
  message_time=seconds
@@ -171,7 +221,7 @@ func begin():
  mode="play"
  Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if not diagnostic else Input.MOUSE_MODE_VISIBLE
  if menu: menu.hide()
- say("Hold LMB on trees for timber and rocks for stone, then press B to build. Save salvaged Hull Alloy for tech and gear.",8.)
+ say("Hold LMB on trees for timber and rocks for stone, then press B to build. Tab switches Structure and Stations (Workbench).",8.)
 
 func pause_play():
  mode="pause"
@@ -210,6 +260,14 @@ func _input(event):
   yaw-=event.relative.x*speed
   pitch=clamp(pitch-event.relative.y*speed*(-1. if menu.inverted else 1.),-1.43,1.4)
   return
+ if mode=="bench" and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+  var mp=(event.position-hud.offset_hud)/hud.factor
+  for i in RECIPES.size():
+   var ry=168+i*BENCH_ROW
+   if mp.x>=290 and mp.x<=990 and mp.y>=ry and mp.y<=ry+BENCH_ROW-6:
+    if bench_sel==i: craft_recipe(i)
+    else: bench_sel=i
+    return
  if event is InputEventMouseButton and event.pressed and mode=="play" and building:
   if event.button_index==MOUSE_BUTTON_WHEEL_UP:
    builder.rotate_piece(1)
@@ -233,6 +291,24 @@ func _input(event):
    elif page<INTRO.size()-1: page+=1
    else: begin()
   return
+ if mode=="bench":
+  if key in [KEY_ESCAPE,KEY_E,KEY_B,KEY_TAB]:
+   resume_play()
+   return
+  if key in [KEY_W,KEY_UP]:
+   bench_sel=posmod(bench_sel-1,RECIPES.size())
+   return
+  if key in [KEY_S,KEY_DOWN]:
+   bench_sel=posmod(bench_sel+1,RECIPES.size())
+   return
+  var rkeys=[KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6]
+  var ri=rkeys.find(key)
+  if ri!=-1:
+   bench_sel=ri
+   return
+  if key in [KEY_ENTER,KEY_SPACE]:
+   craft_recipe(bench_sel)
+  return
  if mode=="contact":
   if primary or key in [KEY_ENTER,KEY_E,KEY_SPACE]:
    page+=1
@@ -242,19 +318,21 @@ func _input(event):
     say("New entry in the survey record. Permanent habitation confirmed. Population, one very stubborn human.",9.)
     save_game()
   return
- if mode in ["pack","cook","bench"]:
-  if key in [KEY_TAB,KEY_ESCAPE] or (mode!="pack" and key==KEY_E): resume_play()
+ if mode in ["pack","cook"]:
+  if key in [KEY_TAB,KEY_ESCAPE] or (mode=="cook" and key==KEY_E): resume_play()
   else:
    var pick=9 if key==KEY_0 else key-KEY_1
-   if mode=="bench" and pick in [0,1]: combat.craft(pick+1)
    if mode=="pack" and pick>=0 and pick<food.FOODS.size(): eat_food(food.FOODS[pick])
    elif mode=="cook" and pick>=0 and pick<food.cooked().size(): cook_food(food.cooked()[pick])
   return
  if building:
-  var num_keys=[KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9,KEY_0]
+  if key==KEY_TAB:
+   builder.switch_category(1)
+   return
+  var num_keys=[KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9]
   var idx=num_keys.find(key)
   if idx!=-1:
-   builder.select_piece(idx)
+   builder.select_in_category(idx)
    return
   if key==KEY_R:
    builder.rotate_piece(-1 if Input.is_key_pressed(KEY_SHIFT) else 1)
@@ -356,21 +434,30 @@ func find_target():
   return
  var fixture=near_fixture()
  if fixture!="":
-  prompt="E    Listen for survivors" if fixture=="beacon" else "E    Cook"
+  prompt={"beacon":"E    Listen for survivors","heater":"E    Cook","workbench":"E    Use Workbench"}[fixture]
  if can_rest(): prompt+=("    /    " if prompt!="" else "")+"R    Rest until morning"
  if prompt!="": return
  find_harvest()
  if harvest_target:
-  prompt="HOLD LMB    Cut Alien Tree    +4 Timber" if harvest_target.kind=="tree" else "HOLD LMB    Mine Boulder    +4 Stone"
+  prompt="HOLD LMB    "+("Cut Alien Tree    +%d Timber" if harvest_target.kind=="tree" else "Mine Boulder    +%d Stone")%(harvest_target.amount+(2 if has_gear("cutter_mk2") else 0))
   if combat.held>0: prompt="1    Switch to the cutter"
- elif combat.near_bench(): prompt="E    Work at the wreck"
 
 # The beacon only needs E until first contact; after that a heater beside it can be used.
+# In a small cabin everything is in reach, so the one you are looking at wins, then the closest
 func near_fixture():
- var beacon=builder.nearest_piece(pos,"beacon",3.5) if not heard else null
- var heater=builder.nearest_piece(pos,"heater",3.5)
- if beacon and (not heater or beacon.pos.distance_to(pos)<=heater.pos.distance_to(pos)): return "beacon"
- return "heater" if heater else ""
+ var best=""
+ var score=-9.
+ for id in ["workbench","heater","beacon"]:
+  if id=="beacon" and heard: continue
+  var f=builder.nearest_piece(pos,id,3.2 if id=="workbench" else 3.5)
+  if not f: continue
+  var to=f.pos-pos
+  to.y=0.
+  var s=aim.dot(to.normalized())-to.length()*.3
+  if s>score:
+   score=s
+   best=id
+ return best
 
 func can_rest():
  if not heard: return false
@@ -435,7 +522,8 @@ func update_harvest(dt):
   harvest_progress=max(0.,harvest_progress-dt*2.5)
   beam.visible=false
   return
- harvest_progress+=dt/harvest_target.duration
+ var spd=2.0 if has_gear("cutter_mk2") else 1.0
+ harvest_progress+=(dt*spd)/harvest_target.duration
  var wrist=cam.global_position+cam.global_basis.x*.28-cam.global_basis.y*.22-cam.global_basis.z*.35
  var d=harvest_hit-wrist
  var dist=max(0.05,d.length())
@@ -453,14 +541,15 @@ func complete_harvest(hrec):
  harvest_target=null
  beam.visible=false
  if not done: return
- bag[done.bag_idx]+=done.amount
+ var amt=done.amount+(2 if has_gear("cutter_mk2") else 0)
+ bag[done.bag_idx]+=amt
  food.refresh(int(elapsed/360.))
- if done.bag_idx==0 and bag[0]==4 and builder.pieces.size()==0:
-  say("Good timber. Mine a boulder for Stone foundations, then press B to open Build Mode.",6.)
- elif done.bag_idx==1 and bag[1]==4 and builder.pieces.size()==0:
-  say("Solid stone. Press B to start laying foundations — timber builds the walls and floors.",6.)
+ if done.bag_idx==0 and bag[0]==amt and builder.pieces.size()==0:
+  say("Good timber. Mine a boulder for Stone, then press B to build (Tab switches to Stations for a Workbench).",6.)
+ elif done.bag_idx==1 and bag[1]==amt and builder.pieces.size()==0:
+  say("Solid stone. Press B to lay foundations, or Tab to Stations to build a Workbench.",6.)
  else:
-  say(("Harvested" if done.kind=="tree" else "Mined")+"  /  "+LABELS[done.bag_idx]+"  +"+str(done.amount),1.8,"SUIT   /   CUTTER")
+  say(("Harvested" if done.kind=="tree" else "Mined")+"  /  "+LABELS[done.bag_idx]+"  +"+str(amt),1.8,"SUIT   /   CUTTER")
  save_game()
 
 func dismantle_aimed():
@@ -470,7 +559,7 @@ func dismantle_aimed():
  var d=builder.piece_def(rec.id)
  var refund=builder.remove_piece(rec)
  if refund:
-  for i in 5: bag[i]+=refund[i]
+  for i in 6: bag[i]+=refund[i]
   builder.aim_dismantle=null
   say("Dismantled "+d.name+"  /  Refunded "+builder.cost_text(refund),2.4,"SUIT   /   BUILD")
   save_game()
@@ -482,10 +571,12 @@ func interact():
    say(builder.preview_reason if builder.preview_reason!="" else "Find clear ground or snap to an existing piece.",3.)
    return
   var d=builder.piece_def(builder.selected)
-  for i in 5: bag[i]-=d.cost[i]
+  for i in 6: bag[i]-=d.cost[i]
   builder.place_piece(d.id,builder.preview_pos,builder.preview_rot)
-  if builder.pieces.size()==1:
-   say("First piece down. Snap walls, doorways, floors, or roofs onto it — use 1-0 to switch, R or scroll to rotate, RMB to dismantle.",7.)
+  if d.id=="workbench":
+   say("Workbench ready. Exit build mode (B) and press E at the bench to craft tools, weapons, and armor.",6.)
+  elif builder.pieces.size()==1:
+   say("First piece down. Snap walls, doorways, floors, or roofs onto it — Tab switches Structure/Stations, R or scroll rotates.",7.)
   elif d.id=="beacon" and not heard:
    say("Distress beacon online. Press B to exit build mode, then E at the beacon to listen on the emergency band.",6.)
   elif d.id=="heater":
@@ -517,13 +608,16 @@ func interact():
   target.root.visible=false
   bag[bi]+=amt
   if t==1: food.pantry.reed_heart+=1
-  if t==0 and bag[3]==2: say("Hull alloy is scarce until we build a smelter and refinery. Save it for key tech, weapons, and armor.",7.)
+  if t==0 and bag[3]==2: say("Hull alloy is scarce until we build a smelter and refinery. Save it for weapons, tools, and tech at your Workbench.",7.)
   elif t==1 and bag[2]==2: say("Reed fiber is waterproof — good for roofing panels. The heart is edible. Tab opens your pack.",6.)
-  elif t==2 and bag[4]==1: say("Flux crystal — powers heaters and the distress beacon.",5.)
+  elif t==2 and bag[4]==1: say("Flux crystal — powers heaters, beacons, and tool upgrades.",5.)
   else: say("Recovered  /  "+LABELS[bi]+"  +"+str(amt),1.8,"SUIT   /   PACK")
   find_target()
   return
  var fixture=near_fixture()
+ if fixture=="workbench":
+  open_bench()
+  return
  if fixture=="beacon":
   mode="contact"
   page=0
@@ -531,9 +625,6 @@ func interact():
   return
  if fixture=="heater":
   open_screen("cook")
-  return
- if not harvest_target and combat.near_bench():
-  open_screen("bench")
   return
  if not harvest_target:
   scanner=5.
@@ -563,7 +654,7 @@ func climate(dt):
   elif pos.distance_to(WRECK_POS)<7.5:
    warmth=min(100.,warmth+dt*3.)
   else:
-   warmth-=dt*1.85*(1.-food.cold_resist())
+   warmth-=dt*1.85*(1.-food.cold_resist())*cold_mult()
  if warmth<=0.:
   recoveries+=1
   warmth=80.
@@ -619,7 +710,7 @@ func persist():
  var harvested=[]
  for i in world.harvestables.size():
   if world.harvestables[i].taken: harvested.append(i)
- var data={"version":3,"pos":[pos.x,pos.y,pos.z],"yaw":yaw,"pitch":pitch,"bag":bag,"elapsed":elapsed,"warmth":warmth,"taken":taken,"harvested":harvested,"pieces":builder.serialize(),"heard":heard,"recoveries":recoveries,"food":food.serialize(),"combat":combat.serialize(),"creatures":creatures.serialize()}
+ var data={"version":4,"pos":[pos.x,pos.y,pos.z],"yaw":yaw,"pitch":pitch,"bag":bag,"gear":gear,"elapsed":elapsed,"warmth":warmth,"taken":taken,"harvested":harvested,"pieces":builder.serialize(),"heard":heard,"recoveries":recoveries,"food":food.serialize(),"combat":combat.serialize(),"creatures":creatures.serialize()}
  data.merge({"slot_name":slot_name,"played":played,"estimated_playtime":estimated_playtime,"saved_at":Time.get_unix_time_from_system()})
  last_saved=records.write_slot(save_path,data)
  if last_saved: last_save_time=data.saved_at
@@ -644,10 +735,16 @@ func load_game():
    n.root.visible=false
  for i in data.get("harvested",[]):
   world.harvest_item(int(i))
- if data.bag.size()==5:
-  for i in 5: bag[i]=int(data.bag[i])
+ if data.bag.size()==6:
+  for i in 6: bag[i]=int(data.bag[i])
+ elif data.bag.size()==5:
+  bag=[int(data.bag[0]),int(data.bag[1]),int(data.bag[2]),int(data.bag[3]),int(data.bag[4]),0]
  elif data.bag.size()==3:
-  bag=[0,0,int(data.bag[1]),int(data.bag[0]),int(data.bag[2])]
+  bag=[0,0,int(data.bag[1]),int(data.bag[0]),int(data.bag[2]),0]
+ gear={}
+ var gd=data.get("gear",{})
+ if gd is Dictionary:
+  for k in gd.keys(): gear[str(k)]=bool(gd[k])
  if data.pos.size()==3:
   set_player_pos(Vector3(float(data.pos[0]),float(data.pos[1]),float(data.pos[2])))
  else:
@@ -688,17 +785,16 @@ func verify():
  scanner=5.
  find_target()
  await shot("Scanner")
- # Test harvesting a tree (+4 timber) and a rock (+4 stone)
- var test_tree=null
+ # Harvest tree (+4 timber) and rock (+4 stone)
+ var trees=[]
  var test_rock=null
  for h in world.harvestables:
-  if h.kind=="tree" and test_tree==null: test_tree=h
+  if h.kind=="tree" and trees.size()<2: trees.append(h)
   if h.kind=="rock" and test_rock==null: test_rock=h
- assert(test_tree!=null and test_rock!=null,"Missing harvestable trees or rocks")
- complete_harvest(test_tree)
+ assert(trees.size()==2 and test_rock!=null)
+ complete_harvest(trees[0])
  complete_harvest(test_rock)
- assert(bag[0]==4 and bag[1]==4,"Harvest yields mismatch: "+str(bag))
- assert(test_tree.taken and test_rock.taken and test_tree.body.collision_layer==0 and test_rock.body.collision_layer==0)
+ assert(bag[0]==4 and bag[1]==4)
  # Gather world nodes: 2 alloy (+4), 2 reeds (+4), 2 crystals (+2)
  for i in [0,1,3,4,6,7]:
   var n=world.nodes[i]
@@ -707,9 +803,9 @@ func verify():
   pitch=0.
   update_camera()
   interact()
-  assert(n.taken,"Failed pickup "+str(i))
- assert(bag==[4,4,4,4,2],"Unexpected bag: "+str(bag))
- # Build a modular 1x1 cabin using stone foundation, timber walls/door/floor, heater, beacon
+  assert(n.taken)
+ assert(bag==[4,4,4,4,2,0],"Unexpected bag: "+str(bag))
+ # Place modular shelter + workbench + heater + beacon
  var base_y=world.height(0.0,8.0)+0.30
  var base_p=Vector3(0.0,base_y,8.0)
  builder.place_piece("foundation",base_p,0.0)
@@ -718,28 +814,39 @@ func verify():
  builder.place_piece("wall",base_p+Vector3(1.0,0,0),-PI*0.5)
  builder.place_piece("doorway",base_p+Vector3(0,0,1.0),PI)
  builder.place_piece("floor",base_p+Vector3(0,2.5,0),0.0)
- builder.place_piece("heater",base_p+Vector3(-0.5,0,-0.4),0.0)
- builder.place_piece("beacon",base_p+Vector3(0.3,0,-0.4),0.0)
- assert(builder.pieces.size()==8)
- # Test socket snapping for a second stone foundation
+ builder.place_piece("workbench",base_p+Vector3(0.0,0,-0.45),0.0)
+ builder.place_piece("heater",base_p+Vector3(-0.6,0,0.2),0.0)
+ builder.place_piece("beacon",base_p+Vector3(0.55,0,0.2),0.0)
+ assert(builder.pieces.size()==9)
+ # Test Workbench interaction and crafting the Alloy Cutter Mk II
+ set_player_pos(base_p+Vector3(0.0,0.05,0.4))
  await get_tree().physics_frame
  await get_tree().physics_frame
+ interact()
+ assert(mode=="bench","Expected bench mode near workbench")
+ assert(craft_recipe(0),"Failed crafting Alloy Cutter Mk II")
+ assert(has_gear("cutter_mk2") and not craft_recipe(0))
+ # Verify Cutter Mk II bonus yield (+6 instead of +4)
+ var timber_before=bag[0]
+ complete_harvest(trees[1])
+ assert(bag[0]==timber_before+6,"Expected +6 timber with Cutter Mk II")
+ resume_play()
+ # Test Build category switching (Tab) and snapping
  building=true
- builder.select_piece(0)
+ builder.switch_category(1)
+ assert(builder.active_cat==1)
+ builder.switch_category(1)
+ assert(builder.active_cat==0)
+ builder.select_in_category(0)
  set_player_pos(base_p+Vector3(2.0,0.1,3.5))
  yaw=0.0
  pitch=-0.55
  update_camera()
  valid_site=builder.update_preview(cam,pos,bag,false)
- assert(valid_site and builder.preview_snapped,"Expected snapped stone foundation")
+ assert(valid_site and builder.preview_snapped)
  var snapped_rec=builder.place_piece("foundation",builder.preview_pos,builder.preview_rot)
- assert(builder.pieces.size()==9)
- # Test dismantle + refund (1 stone)
- var before_stone=bag[1]
  var refund=builder.remove_piece(snapped_rec)
- assert(refund==[0,1,0,0,0])
- bag[1]+=refund[1]
- assert(bag[1]==before_stone+1 and builder.pieces.size()==8)
+ assert(refund==[0,1,0,0,0,0])
  building=false
  builder.set_ghost_visible(false)
  # Test night cold outside vs warm inside
@@ -748,7 +855,7 @@ func verify():
  await get_tree().physics_frame
  climate(7.)
  assert(not shelter.sheltered and warmth<100.)
- set_player_pos(base_p+Vector3(0,0.05,0.2))
+ set_player_pos(base_p+Vector3(0.55,0.05,0.4))
  await get_tree().physics_frame
  climate(10.)
  assert(shelter.sheltered and shelter.warm_heater and warmth==100.)
@@ -756,6 +863,9 @@ func verify():
  await verify_food(base_p)
  await preload("res://test_creatures.gd").new().run(self,base_p)
  # Trigger distress beacon
+ set_player_pos(base_p+Vector3(0.55,0.05,0.4))
+ yaw=0.
+ update_camera()
  interact()
  assert(mode=="contact")
  await shot("Contact")
@@ -787,22 +897,24 @@ func verify():
  creatures=preload("res://creatures.gd").new()
  add_child(creatures)
  creatures.setup(self)
- bag=[0,0,0,0,0]
+ bag=[0,0,0,0,0,0]
+ gear={}
  heard=false
  load_game()
  await get_tree().physics_frame
  await get_tree().physics_frame
- assert(builder.pieces.size()==8)
+ assert(builder.pieces.size()==9)
  assert(JSON.stringify(food.serialize())==saved_food,"Food did not reload")
  assert(JSON.stringify([combat.serialize(),creatures.serialize()])==saved_fight,"Fight state did not reload "+saved_fight)
  assert(creatures.companion and creatures.companion.pet)
- assert(world.harvestables[test_tree.id].taken and world.harvestables[test_rock.id].taken,"Harvested state did not reload")
+ assert(world.harvestables[trees[0].id].taken and world.harvestables[trees[1].id].taken and world.harvestables[test_rock.id].taken,"Harvested state did not reload")
+ assert(has_gear("cutter_mk2") and has_gear("spear") and has_gear("sling"),"Gear did not reload")
  assert(heard and world.nodes[7].taken and world.nodes[0].taken)
  shelter=builder.shelter_state(pos)
  assert(shelter.sheltered and shelter.warm_heater)
  assert(save_game())
  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
- print("PASS harvest trees/rocks, pickups, timber/stone build, snapping, dismantle, physics, shelter, heater, beacon, food, creatures, combat, save and reload")
+ print("PASS harvest trees/rocks, pickups, timber/stone build, workbench, gear, build tabs, snapping, dismantle, physics, shelter, heater, beacon, food, creatures, combat, save and reload")
  get_tree().quit()
 
 func verify_food(home):

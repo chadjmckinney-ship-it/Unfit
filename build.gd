@@ -3,22 +3,26 @@ extends Node3D
 const GRID = 2.0
 const WALL_H = 2.5
 
-# Piece definitions: id, name, short, cost [timber, stone, reed, alloy, crystal], snap_kinds, rot_step
+# Piece definitions: id, name, short, cat ("structure"|"station"), cost [timber, stone, reed, alloy, crystal, hide], snap_kinds, rot_step
 const PIECES = [
-	{"id": "foundation", "name": "Stone Foundation", "short": "FOUND", "cost": [0, 1, 0, 0, 0], "snaps": ["deck_center"], "snap_rot": PI * 0.5},
-	{"id": "floor",      "name": "Timber Floor", "short": "FLOOR", "cost": [1, 0, 0, 0, 0], "snaps": ["deck_center"], "snap_rot": PI * 0.5},
-	{"id": "wall",       "name": "Timber Wall", "short": "WALL", "cost": [1, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
-	{"id": "doorway",    "name": "Timber Doorway", "short": "DOOR", "cost": [1, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
-	{"id": "window",     "name": "Window Wall", "short": "WIN", "cost": [1, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
-	{"id": "pillar",     "name": "Timber Pillar", "short": "POST", "cost": [1, 0, 0, 0, 0], "snaps": ["corner"], "snap_rot": PI * 0.5},
-	{"id": "roof",       "name": "Reed Roof", "short": "ROOF", "cost": [0, 0, 1, 0, 0], "snaps": ["roof_center", "deck_center", "surface_center"], "snap_rot": PI * 0.5},
-	{"id": "stairs",     "name": "Timber Stairs", "short": "STAIR", "cost": [1, 0, 0, 0, 0], "snaps": ["deck_center", "surface_center"], "snap_rot": PI * 0.5},
-	{"id": "heater",     "name": "Heater", "short": "HEAT", "cost": [0, 0, 0, 1, 1], "snaps": [], "snap_rot": PI / 12.0},
-	{"id": "beacon",     "name": "Distress Beacon", "short": "BEACON", "cost": [0, 0, 0, 1, 1], "snaps": [], "snap_rot": PI / 12.0},
+	{"id": "foundation", "name": "Stone Foundation", "short": "FOUND", "cat": "structure", "cost": [0, 1, 0, 0, 0, 0], "snaps": ["deck_center"], "snap_rot": PI * 0.5},
+	{"id": "floor",      "name": "Timber Floor",     "short": "FLOOR", "cat": "structure", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["deck_center"], "snap_rot": PI * 0.5},
+	{"id": "wall",       "name": "Timber Wall",      "short": "WALL",  "cat": "structure", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
+	{"id": "doorway",    "name": "Timber Doorway",   "short": "DOOR",  "cat": "structure", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
+	{"id": "window",     "name": "Window Wall",      "short": "WIN",   "cat": "structure", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
+	{"id": "pillar",     "name": "Timber Pillar",    "short": "POST",  "cat": "structure", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["corner"], "snap_rot": PI * 0.5},
+	{"id": "roof",       "name": "Reed Roof",        "short": "ROOF",  "cat": "structure", "cost": [0, 0, 1, 0, 0, 0], "snaps": ["roof_center", "deck_center", "surface_center"], "snap_rot": PI * 0.5},
+	{"id": "stairs",     "name": "Timber Stairs",    "short": "STAIR", "cat": "structure", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["deck_center", "surface_center"], "snap_rot": PI * 0.5},
+	{"id": "workbench",  "name": "Workbench",        "short": "BENCH", "cat": "station",   "cost": [2, 1, 0, 0, 0, 0], "snaps": [], "snap_rot": PI / 12.0},
+	{"id": "heater",     "name": "Heater",           "short": "HEAT",  "cat": "station",   "cost": [0, 0, 0, 1, 1, 0], "snaps": [], "snap_rot": PI / 12.0},
+	{"id": "beacon",     "name": "Distress Beacon",  "short": "BEACON","cat": "station",   "cost": [0, 0, 0, 1, 1, 0], "snaps": [], "snap_rot": PI / 12.0},
 ]
+const CATS = ["structure", "station"]
+const CAT_NAMES = ["STRUCTURE", "STATIONS"]
 
 var world
 var pieces = [] # Array of dicts: {id, node, body, pos, rot_y, sockets}
+var active_cat = 0
 var selected = 0
 var free_rot = 0.0
 var snap_steps = 0
@@ -56,8 +60,32 @@ func piece_def(id_or_idx):
 			return d
 	return PIECES[0]
 
+func cat_indices(cat_idx = -1):
+	var ci = active_cat if cat_idx < 0 else cat_idx
+	var cname = CATS[posmod(ci, CATS.size())]
+	var out = []
+	for i in PIECES.size():
+		if PIECES[i].cat == cname:
+			out.append(i)
+	return out
+
+func switch_category(dir = 1):
+	active_cat = posmod(active_cat + dir, CATS.size())
+	var idxs = cat_indices(active_cat)
+	if idxs.size() > 0:
+		select_piece(idxs[0])
+
+func select_in_category(slot):
+	var idxs = cat_indices(active_cat)
+	if slot >= 0 and slot < idxs.size():
+		select_piece(idxs[slot])
+
 func select_piece(idx):
 	selected = posmod(idx, PIECES.size())
+	var cname = PIECES[selected].cat
+	var ci = CATS.find(cname)
+	if ci != -1:
+		active_cat = ci
 	snap_steps = 0
 	rebuild_ghost()
 
@@ -159,6 +187,20 @@ func build_visuals(parent, id, is_ghost = false):
 			for side in [-1, 1]:
 				var strg = world.box(parent, Vector3(side * 0.94, WALL_H * 0.5 - 0.08, 0), Vector3(0.12, 0.18, rlen), "4e363c")
 				strg.rotation.x = ang
+		"workbench":
+			# Heavy timber & slate crafting bench with tool rack and glowing holo pad
+			world.box(parent, Vector3(0, 0.88, 0), Vector3(1.66, 0.12, 0.86), "7c5949")
+			world.box(parent, Vector3(0, 0.95, 0), Vector3(1.56, 0.03, 0.76), "5c6e7e")
+			world.box(parent, Vector3(0, 0.28, 0), Vector3(1.48, 0.08, 0.68), "5b413c")
+			for sx in [-0.72, 0.72]:
+				for sz in [-0.34, 0.34]:
+					world.box(parent, Vector3(sx, 0.44, sz), Vector3(0.12, 0.88, 0.12), "422e36")
+			world.box(parent, Vector3(0, 1.32, -0.38), Vector3(1.58, 0.76, 0.07), "4e363c")
+			world.box(parent, Vector3(0, 1.54, -0.33), Vector3(1.46, 0.06, 0.05), "a48169")
+			world.box(parent, Vector3(-0.62, 0.96, 0.36), Vector3(0.24, 0.14, 0.20), "364657")
+			world.box(parent, Vector3(0.28, 0.98, 0.04), Vector3(0.56, 0.03, 0.38), "54ffee", 1.55)
+			if not is_ghost:
+				world.lamp(parent, Vector3(0.28, 1.35, 0.04), "6cf7ff", 1.2, 4.2)
 		"heater":
 			world.box(parent, Vector3(0, 0.12, 0), Vector3(0.76, 0.24, 0.76), "253242")
 			world.taper(parent, Vector3(0, 0.55, 0), 0.28, 0.34, 0.66, "364657", 0.0, 8)
@@ -200,6 +242,8 @@ func build_colliders(body, id):
 			var ang = atan2(WALL_H, 2.0)
 			var rlen = sqrt(WALL_H * WALL_H + 4.0)
 			_add_box_col(body, Vector3(0, WALL_H * 0.5 - 0.08, 0), Vector3(1.96, 0.16, rlen), Vector3(ang, 0, 0))
+		"workbench":
+			_add_box_col(body, Vector3(0, 0.52, 0), Vector3(1.68, 1.04, 0.90))
 		"heater":
 			_add_box_col(body, Vector3(0, 0.5, 0), Vector3(0.76, 1.0, 0.76))
 		"beacon":
@@ -296,7 +340,7 @@ func update_preview(cam, player_pos, bag, free_place = false):
 		if d.id == "foundation":
 			var g = world.ground(candidate_pos.x, candidate_pos.z)
 			candidate_pos = Vector3(g.x, g.y + 0.30, g.z)
-		elif d.id in ["heater", "beacon"]:
+		elif d.id in ["workbench", "heater", "beacon"]:
 			if not hit_on_build:
 				candidate_pos = world.ground(candidate_pos.x, candidate_pos.z)
 		elif not hit_on_build:
@@ -322,7 +366,7 @@ func _same_slot_group(a, b):
 
 func validate_placement(d, p, rot_y, player_pos, bag):
 	preview_reason = ""
-	for i in 5:
+	for i in 6:
 		if bag[i] < d.cost[i]:
 			preview_reason = "Need " + cost_text(d.cost)
 			return false
@@ -336,8 +380,8 @@ func validate_placement(d, p, rot_y, player_pos, bag):
 		if not world.clear_for_build(p, 1.35):
 			preview_reason = "Blocked by wreck or obstacle"
 			return false
-	elif d.id in ["heater", "beacon"]:
-		if not world.clear_for_build(p, 0.55):
+	elif d.id in ["workbench", "heater", "beacon"]:
+		if not world.clear_for_build(p, 0.65):
 			preview_reason = "Obstructed"
 			return false
 	else:
@@ -349,8 +393,8 @@ func validate_placement(d, p, rot_y, player_pos, bag):
 		if existing.pos.distance_to(p) < 0.22 and _same_slot_group(existing.id, d.id):
 			preview_reason = "Already built here"
 			return false
-	# Prevent trapping player inside solid wall/heater/beacon
-	if d.id in ["wall", "heater", "beacon"] and player_pos.distance_to(p + Vector3.UP * 0.9) < 0.72:
+	# Prevent trapping player inside solid wall/station
+	if d.id in ["wall", "workbench", "heater", "beacon"] and player_pos.distance_to(p + Vector3.UP * 0.9) < 0.72:
 		preview_reason = "Too close to you"
 		return false
 	return true
@@ -479,9 +523,9 @@ func deserialize(arr):
 			place_piece(str(row.id), Vector3(float(p[0]), float(p[1]), float(p[2])), float(row.r))
 
 func cost_text(cost):
-	var names = ["timber", "stone", "reed", "alloy", "crystal"]
+	var names = ["timber", "stone", "reed", "alloy", "crystal", "hide"]
 	var parts = []
-	for i in 5:
+	for i in 6:
 		if cost[i] > 0:
 			parts.append(str(cost[i]) + " " + names[i])
 	return ", ".join(parts)

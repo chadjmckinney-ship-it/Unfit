@@ -2,17 +2,12 @@ extends Node3D
 # The player's side of a fight: health, blocking, spear and sling. g is landing.gd.
 
 const BASE_HEALTH=60.
-const WEAPONS=[
- {"id":"cutter","name":"Cutter","need":[0,0,0,0,0],"text":"Trees and rocks"},
- {"id":"spear","name":"Spear","need":[2,1,1,0,0],"text":"12 damage up close, 8 stamina a strike"},
- {"id":"sling","name":"Sling","need":[1,0,2,0,0],"text":"10 damage at range, 1 stone a shot"}]
+const WEAPONS=[{"id":"cutter","name":"Cutter"},{"id":"spear","name":"Spear"},{"id":"sling","name":"Sling"}]
 const REACH=2.9
 const BLOCK_COST=15.
-const BENCH_RANGE=6.2
 
 var g
 var health=BASE_HEALTH
-var owned=["cutter"]
 var held=0
 var blocking=false
 var cooldown=0.
@@ -42,28 +37,15 @@ func setup(game):
  pose(0.)
 
 func max_health(): return BASE_HEALTH+g.food.total("health")
-func has(id): return id in owned
+func has(id): return id=="cutter" or g.has_gear(id)
 
 func select(i):
- if WEAPONS[i].id in owned: held=i
- else: g.say("Make a "+WEAPONS[i].name.to_lower()+" at the wreck first.",3.,"SUIT   /   TOOLS")
+ if has(WEAPONS[i].id): held=i
+ else: g.say("Make a "+WEAPONS[i].name.to_lower()+" at a workbench first.",3.,"SUIT   /   TOOLS")
 
-func near_bench():
- var d=g.WRECK_POS-g.pos
- d.y=0.
- return d.length()<BENCH_RANGE and g.aim.dot(d.normalized())>.35
-func can_craft(i):
- for k in 5:
-  if g.bag[k]<WEAPONS[i].need[k]: return false
- return not has(WEAPONS[i].id)
-func craft(i):
- if not can_craft(i): return false
- for k in 5: g.bag[k]-=WEAPONS[i].need[k]
- owned.append(WEAPONS[i].id)
- held=i
- g.say("A sharpened stick. Your species conquered a planet with those. I’ve read the file twice." if i==1 else "You intend to throw rocks at it. Statistically, for humans, this works.",7.)
- g.save_game()
- return true
+func equip(id):
+ for i in 3:
+  if WEAPONS[i].id==id: held=i
 
 func tick(dt):
  cooldown=max(0.,cooldown-dt)
@@ -145,6 +127,7 @@ func take(amount,from):
  d.y=0.
  since_hit=0.
  var result="hit"
+ if g.has_gear("hide_vest"): amount*=.8
  if blocking and g.stamina>=BLOCK_COST and g.aim.dot(d.normalized())>.3:
   g.stamina-=BLOCK_COST
   amount*=.25
@@ -172,15 +155,12 @@ func down():
  g.say("You were unconscious for nine hours. Most species call that dying. Your supplies are intact. Your dinner is not.",9.)
  g.save_game()
 
-func serialize(): return {"health":health,"owned":owned,"held":held}
+func serialize(): return {"health":health,"held":held}
 func deserialize(d):
- owned=["cutter"]
  held=0
  health=max_health()
  since_hit=99.
  if not d is Dictionary: return
- for id in d.get("owned",[]):
-  if WEAPONS.any(func(w): return w.id==id) and not has(id): owned.append(id)
  health=clampf(float(d.get("health",health)),1.,max_health())
  var h=clampi(int(d.get("held",0)),0,2)
  if has(WEAPONS[h].id): held=h

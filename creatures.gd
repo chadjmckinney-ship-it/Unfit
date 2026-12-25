@@ -557,7 +557,7 @@ func kill(c):
  sound("yelp",c.position)
  var hide=1 if c.kind=="fleetling" else 2
  g.food.pantry.haunch+=2
- g.food.pantry.hide+=hide
+ g.bag[5]+=hide
  if c.kind=="grimmaw" and not companion:
   if c.known:
    feeds=0

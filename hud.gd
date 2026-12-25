@@ -78,6 +78,32 @@ func _draw():
   label(485,671,"ESC    Skip opening",ORANGE)
   label(1055,671,"FIRST LANDING  /  01",DIM)
   return
+ if g.mode=="bench":
+  rect(-1000,-1000,3280,2720,Color("030d19cc"))
+  panel(260,22,760,540)
+  label(296,64,"WORKBENCH   /   FABRICATION")
+  txt(Vector2(294,114),"Field Gear & Upgrades",34,PALE,bold)
+  # Resource strip inside bench
+  var sres=["TIMBER","STONE","REED","ALLOY","CRYS","HIDE"]
+  for i in 6:
+   var rx=294+i*116
+   txt(Vector2(rx,146),sres[i]+" "+str(g.bag[i]),13,Color(g.TINT[i]),mono)
+  for i in g.RECIPES.size():
+   var r=g.RECIPES[i]
+   var ry=168+i*g.BENCH_ROW
+   var sel=(i==g.bench_sel)
+   var owned=g.has_gear(r.id)
+   var ok=g.can_craft(r)
+   rect(290,ry,700,52,Color("0f2d40f0") if sel else Color("091b27d8"))
+   rect(290,ry,4,52,ICE if sel else (Color("56c88a") if owned else (Color("486372") if ok else Color("7a352f"))))
+   txt(Vector2(308,ry+22),str(i+1)+"   "+r.name,18,ICE if sel else PALE,bold)
+   txt(Vector2(334,ry+42),r.desc,14,DIM)
+   var status="CRAFTED" if owned else g.builder.cost_text(r.cost)
+   var scol=Color("74f2a8") if owned else (ICE if ok else ORANGE)
+   txt(Vector2(740,ry+32),status,14,scol,mono,HORIZONTAL_ALIGNMENT_RIGHT,232)
+  label(294,546,"W/S or 1-6 Select   •   ENTER / Click Craft   •   ESC / E Close",PALE)
+  if g.message_time>0: comms(Vector2(260,580),g.channel,g.message,760)
+  return
  if g.mode=="contact":
   rect(0,0,1280,720,Color("0710214c"))
   comms(Vector2(265,448),SIGNAL[g.page][0],SIGNAL[g.page][1],750)
@@ -86,9 +112,6 @@ func _draw():
   return
  if g.mode=="pack" or g.mode=="cook":
   food_screen(g)
-  return
- if g.mode=="bench":
-  bench_screen(g)
   return
  if g.mode=="name":
   name_screen(g)
@@ -112,54 +135,66 @@ func _draw():
  if g.shelter.warm_heater: env_tag+="  •  WARM"
  label(928,49,"FIELD LOG   /   "+env_tag,ICE if g.shelter.sheltered else (ORANGE if cold else PALE))
  var has_beacon=g.builder.count_of("beacon")>0
+ var has_bench=g.builder.count_of("workbench")>0
  var task="Harvest & build shelter"
- var step="LMB trees/rocks, press B to build"
+ var step="LMB trees/rocks, B to build (Tab=Stations)"
  if g.heard:
   task="First contact established"
-  step="Expand your base, or R to rest at night"
+  step="Craft gear at Workbench or expand base"
  elif has_beacon:
   task="Answer the signal"
   step="Press E at your Distress Beacon"
+ elif has_bench:
+  task="Craft gear & power beacon"
+  step="E at Workbench, build Heater & Beacon"
  elif g.builder.pieces.size()>0:
-  task="Finish shelter & beacon"
-  step="Add walls, roof, heater & Beacon (0)"
+  task="Build a Workbench & roof"
+  step="Press B then Tab for Stations"
  txt(Vector2(927,82),task,22,PALE,bold)
- txt(Vector2(928,109),step,16,PALE)
+ txt(Vector2(928,109),step,15,PALE)
  var prog=0
  if g.builder.pieces.size()>0: prog+=1
- if g.shelter.sheltered or g.builder.count_of("roof")+g.builder.count_of("floor")>0: prog+=1
+ if has_bench: prog+=1
  if has_beacon: prog+=1
  if g.heard: prog+=1
  for i in 4:
   rect(929+i*78,127,72,4,ICE if i<prog else Color("405764"))
- # 5 Resource counters
- var short_res=["TIMBER","STONE","REED","ALLOY","CRYS"]
- for i in 5:
-  var x=26+i*122
+ # 6 Resource counters
+ var short_res=["TIMBER","STONE","REED","ALLOY","CRYS","HIDE"]
+ for i in 6:
+  var x=26+i*104
   var ry=585 if g.building else 647
-  panel(x,ry,116,44,Color(g.TINT[i]))
-  txt(Vector2(x+10,ry+27),short_res[i],13,PALE,mono)
-  txt(Vector2(x+80,ry+29),str(g.bag[i]),20,Color(g.TINT[i]),bold)
+  panel(x,ry,98,44,Color(g.TINT[i]))
+  txt(Vector2(x+8,ry+27),short_res[i],12,PALE,mono)
+  txt(Vector2(x+66,ry+29),str(g.bag[i]),19,Color(g.TINT[i]),bold)
  if g.building:
-  # Build Mode piece bar (10 pieces)
+  # Category tabs
+  var tab_x=664
+  for c in g.builder.CAT_NAMES.size():
+   var act=(c==g.builder.active_cat)
+   rect(tab_x+c*138,588,132,34,Color("0f2d40f0") if act else PANEL)
+   rect(tab_x+c*138,588,132,3,ICE if act else Color("486372"))
+   txt(Vector2(tab_x+c*138+12,610),g.builder.CAT_NAMES[c],14,ICE if act else DIM,mono)
+  rect(948,588,307,34,PANEL)
+  txt(Vector2(960,610),"TAB Cat  •  R/Wheel Rot  •  RMB Del",13,PALE,mono)
+  # Active category piece bar
+  var idxs=g.builder.cat_indices()
   var bx=26
   var by=642
-  var bw=118
-  var gap=5
-  for i in g.builder.PIECES.size():
-   var pd=g.builder.PIECES[i]
-   var sx=bx+i*(bw+gap)
-   var sel=(i==g.builder.selected)
+  var bw=148
+  var gap=6
+  for slot in idxs.size():
+   var pi=idxs[slot]
+   var pd=g.builder.PIECES[pi]
+   var sx=bx+slot*(bw+gap)
+   var sel=(pi==g.builder.selected)
    var can_pay=true
-   for k in 5:
+   for k in 6:
     if g.bag[k]<pd.cost[k]: can_pay=false
    rect(sx,by,bw,56,Color("0d2738f0") if sel else PANEL)
    rect(sx,by,bw,3,ICE if sel else (Color("486372") if can_pay else Color("8a3b32")))
-   var key_lbl=str((i+1)%10)
-   label(sx+7,by+21,key_lbl+"  "+pd.short,ICE if sel else (PALE if can_pay else DIM))
-   txt(Vector2(sx+7,by+43),g.builder.cost_text(pd.cost),11,PALE if can_pay else ORANGE,mono)
-  rect(646,589,609,38,PANEL)
-  txt(Vector2(658,613),"LMB/E Place  •  RMB Dismantle  •  R/Wheel Rot  •  ALT Free",13,PALE,mono)
+   label(sx+8,by+21,str(slot+1)+"  "+pd.short,ICE if sel else (PALE if can_pay else DIM))
+   txt(Vector2(sx+8,by+43),g.builder.cost_text(pd.cost),12,PALE if can_pay else ORANGE,mono)
   if g.builder.aim_dismantle:
    var dname=g.builder.piece_def(g.builder.aim_dismantle.id).name
    var dtxt="RMB    Dismantle "+dname
@@ -168,14 +203,15 @@ func _draw():
    txt(Vector2(0,509),dtxt,15,ORANGE,mono,HORIZONTAL_ALIGNMENT_CENTER,1280)
  else:
   weapon_chips(g)
-  rect(646,652,609,39,PANEL)
-  txt(Vector2(657,676),"LMB Harvest  E Use  TAB Food  Q Scan  B Build  F Light  ESC Menu",14,PALE,mono)
+  rect(660,652,595,39,PANEL)
+  txt(Vector2(669,676),"LMB Harvest  E Use  TAB Food  Q Scan  B Build  F Light  ESC Menu",14,PALE,mono)
  if g.scanner>0.:
+  var srange=g.scan_range()
   var nearby=[]
   for n in g.world.nodes+g.food.plants:
    if n.taken: continue
    var d=g.pos.distance_to(n.root.position)
-   if d<32: nearby.append([d,n])
+   if d<srange: nearby.append([d,n])
   nearby.sort_custom(func(a,b):return a[0]<b[0])
   var amounts=[0,0,0,0,0,0]
   var drawn=[]
@@ -191,9 +227,10 @@ func _draw():
    var tint=g.food.KINDS[n.type].tint if n.type>2 else g.TINT[g.NODE_TO_BAG[n.type]]
    label(xy.x-65,xy.y-19,["Alloy","Silk reed","Crystal","Capfruit","Emberroot","Coffee"][n.type]+"  %dm"%ceili(row[0]),Color(tint))
   rect(504,24,272,34,PANEL)
-  label(521,46,"SCANNING   /   %d s   •   32 m"%ceili(g.scanner))
- # Compass marker to nearest beacon or foundation
+  label(521,46,"SCANNING   /   %d s   •   %d m"%[ceili(g.scanner),int(srange)])
+ # Compass marker to nearest beacon, workbench, or foundation
  var anchor=g.builder.nearest_piece(g.pos,"beacon",999.0)
+ if not anchor: anchor=g.builder.nearest_piece(g.pos,"workbench",999.0)
  if not anchor: anchor=g.builder.nearest_piece(g.pos,"foundation",999.0)
  if anchor:
   var diff=anchor.pos-g.pos
@@ -204,7 +241,6 @@ func _draw():
    label(x-47,91,("< " if heading<-.62 else "")+"BASE %dm"%ceili(diff.length())+(" >" if heading>.62 else ""))
  draw_circle(Vector2(640,360),4,Color("082331"))
  draw_circle(Vector2(640,360),2.45,ICE if (g.target or g.harvest_target or (g.building and g.valid_site)) else PALE)
- # Harvest progress bar under reticle
  if g.harvest_progress>0.01 and g.harvest_target:
   var bw2=200.
   rect(640-bw2*.5,388,bw2,10,Color("07151fdd"))
@@ -265,7 +301,7 @@ func food_screen(g):
   label(282,top+122+rows.size()*rh,"IN PACK    Capfruit %d    Reed heart %d    Emberroot %d    Haunch %d"%[f.pantry.capfruit,f.pantry.reed_heart,f.pantry.emberroot,f.pantry.haunch])
  else:
   meal_slots(250,top+106+rows.size()*rh)
-  label(620,top+130+rows.size()*rh,"CARRYING    Haunch %d    Hide %d"%[f.pantry.haunch,f.pantry.hide],DIM)
+  label(620,top+130+rows.size()*rh,"CARRYING    Haunch %d"%f.pantry.haunch,DIM)
  if g.message_time>0.: comms(Vector2(295,580 if cooking else 598),g.channel,g.message,690)
 
 func weapon_chips(g):
@@ -297,24 +333,6 @@ func creature_bars(g):
   rect(xy.x-35,xy.y+8,70.*clampf(c.wind/100.,0.,1.),3,ICE)
   if c.state=="winded": txt(xy-Vector2(100,6),"WINDED",14,ORANGE,bold,HORIZONTAL_ALIGNMENT_CENTER,200)
   elif c.state=="crouch": txt(xy-Vector2(100,6),"!",26,Color("ff6f61"),bold,HORIZONTAL_ALIGNMENT_CENTER,200)
-func bench_screen(g):
- rect(-1000,-1000,3280,2720,Color("030d19a6"))
- panel(250,190,780,208)
- txt(Vector2(282,240),"Work at the wreck",32,PALE,bold)
- label(700,236,"1-2 Make    TAB Close",DIM)
- for i in 2:
-  var w=g.combat.WEAPONS[i+1]
-  var y=266+i*56
-  var ok=g.combat.can_craft(i+1)
-  var has=g.combat.has(w.id)
-  rect(270,y,740,50,Color("0d2738f0") if ok else Color("0a1a26c0"))
-  label(284,y+31,str(i+1),ICE if ok else DIM)
-  txt(Vector2(312,y+32),w.name,20,PALE if ok or has else DIM,bold)
-  txt(Vector2(430,y+21),g.builder.cost_text(w.need),14,ICE if ok else (DIM if has else ORANGE))
-  txt(Vector2(430,y+41),w.text,13,DIM)
-  if has: label(900,y+31,"MADE",ICE)
- label(282,422,"YOU HAVE    Timber %d    Stone %d    Reed %d"%[g.bag[0],g.bag[1],g.bag[2]])
- if g.message_time>0.: comms(Vector2(295,570),g.channel,g.message,690)
 func name_screen(g):
  rect(-1000,-1000,3280,2720,Color("030d198c"))
  panel(350,232,580,220)

@@ -14,15 +14,17 @@ func numbers(a):
 func readable(d):
  if not d is Dictionary or not d.has_all(["pos","bag","elapsed","taken","pieces","yaw","pitch","warmth","heard","recoveries"]): return false
  var version=d.get("version",2)
- if version!=2 and version!=3: return false
+ if version!=2 and version!=3 and version!=4: return false
  if not numbers(d.pos) or not d.pos.size() in [2,3]: return false
- if not numbers(d.bag) or not d.bag.size() in [3,5]: return false
+ if not numbers(d.bag) or not d.bag.size() in [3,5,6]: return false
  if not numbers(d.taken) or not numbers(d.get("harvested",[])): return false
  if not numbers([d.elapsed,d.yaw,d.pitch,d.warmth,d.recoveries,d.get("played",0),d.get("saved_at",0)]): return false
  if not d.pieces is Array or not d.get("slot_name","") is String: return false
  for piece in d.pieces:
   if not piece is Dictionary or not piece.get("id") is String or not is_number(piece.get("r")): return false
   if not numbers(piece.get("p")) or piece.p.size()!=3: return false
+ for key in ["gear","combat","creatures"]:
+  if not d.get(key,{}) is Dictionary: return false
  var f=d.get("food",{})
  if not f is Dictionary or not f.get("active",[]) is Array or not is_number(f.get("coffee_left",0)): return false
  for key in ["pantry","picked","seen"]:
