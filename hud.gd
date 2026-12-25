@@ -47,7 +47,7 @@ var offset_hud=Vector2.ZERO
 func _draw():
  if not game: return
  var g=game
- if g.mode in ["menu","pause"]: return
+ if g.mode in ["menu","pause","pack","cook","catalog"]: return
  var size_px=get_viewport_rect().size
  factor=min(size_px.x/1280.,size_px.y/720.)
  offset_hud=(size_px-Vector2(1280,720)*factor)*.5
@@ -110,9 +110,7 @@ func _draw():
   rect(446,578,388,50,PANEL)
   center(613,"ENTER    "+("Keep building" if g.page==2 else "Continue"),21,ICE,bold)
   return
- if g.mode=="pack" or g.mode=="cook":
-  food_screen(g)
-  return
+
  if g.mode=="name":
   name_screen(g)
   return
@@ -137,7 +135,7 @@ func _draw():
  var has_beacon=g.builder.count_of("beacon")>0
  var has_bench=g.builder.count_of("workbench")>0
  var task="Harvest & build shelter"
- var step="LMB trees/rocks, B to build (Tab=Stations)"
+ var step="Harvest with LMB, then B to build"
  if g.heard:
   task="First contact established"
   step="Craft gear at Workbench or expand base"
@@ -149,7 +147,7 @@ func _draw():
   step="E at Workbench, build Heater & Beacon"
  elif g.builder.pieces.size()>0:
   task="Build a Workbench & roof"
-  step="Press B then Tab for Stations"
+  step="B to build, then Tab and Stations"
  txt(Vector2(927,82),task,22,PALE,bold)
  txt(Vector2(928,109),step,15,PALE)
  var prog=0
@@ -168,32 +166,29 @@ func _draw():
   txt(Vector2(x+8,ry+27),short_res[i],12,PALE,mono)
   txt(Vector2(x+66,ry+29),str(g.bag[i]),19,Color(g.TINT[i]),bold)
  if g.building:
-  # Category tabs
-  var tab_x=664
-  for c in g.builder.CAT_NAMES.size():
-   var act=(c==g.builder.active_cat)
-   rect(tab_x+c*138,588,132,34,Color("0f2d40f0") if act else PANEL)
-   rect(tab_x+c*138,588,132,3,ICE if act else Color("486372"))
-   txt(Vector2(tab_x+c*138+12,610),g.builder.CAT_NAMES[c],14,ICE if act else DIM,mono)
-  rect(948,588,307,34,PANEL)
-  txt(Vector2(960,610),"TAB Cat  •  R/Wheel Rot  •  RMB Del",13,PALE,mono)
+  rect(660,585,595,44,PANEL)
+  rect(660,585,156,44,ICE)
+  txt(Vector2(674,613),"TAB   Catalog",18,Color("071c25"),bold)
+  txt(Vector2(831,612),"R / Wheel  Rotate    Alt  Free    RMB  Remove",14,PALE,mono)
   # Active category piece bar
   var idxs=g.builder.cat_indices()
   var bx=26
   var by=642
   var bw=148
   var gap=6
-  for slot in idxs.size():
+  # Keep the selected piece on screen even if a category grows past eight.
+  var first=maxi(0,idxs.find(g.builder.selected)-7)
+  for slot in range(first,mini(first+8,idxs.size())):
    var pi=idxs[slot]
    var pd=g.builder.PIECES[pi]
-   var sx=bx+slot*(bw+gap)
+   var sx=bx+(slot-first)*(bw+gap)
    var sel=(pi==g.builder.selected)
    var can_pay=true
    for k in 6:
     if g.bag[k]<pd.cost[k]: can_pay=false
    rect(sx,by,bw,56,Color("0d2738f0") if sel else PANEL)
    rect(sx,by,bw,3,ICE if sel else (Color("486372") if can_pay else Color("8a3b32")))
-   label(sx+8,by+21,str(slot+1)+"  "+pd.short,ICE if sel else (PALE if can_pay else DIM))
+   label(sx+8,by+21,(str(slot+1)+"  " if slot<9 else "")+pd.short,ICE if sel else (PALE if can_pay else DIM))
    txt(Vector2(sx+8,by+43),g.builder.cost_text(pd.cost),12,PALE if can_pay else ORANGE,mono)
   if g.builder.aim_dismantle:
    var dname=g.builder.piece_def(g.builder.aim_dismantle.id).name
@@ -273,36 +268,6 @@ func meal_slots(x,y):
  if f.coffee_left>0.:
   rect(x,y+42,103,24,PANEL)
   txt(Vector2(x+8,y+59),"COFFEE "+clock(f.coffee_left),12,ORANGE,mono)
-func food_screen(g):
- var f=g.food
- var cooking=g.mode=="cook"
- var rows=f.cooked() if cooking else f.FOODS
- rect(-1000,-1000,3280,2720,Color("030d19a6"))
- var top=120 if cooking else 18
- var rh=46 if cooking else 40
- panel(250,top,780,100+rows.size()*rh)
- txt(Vector2(282,top+50),"Cook at the heater" if cooking else "Your pack",32,PALE,bold)
- label(700,top+46,"%s    TAB Close"%("1-%d Cook"%rows.size() if cooking else "1-0 Eat"),DIM)
- for i in rows.size():
-  var d=rows[i]
-  var y=top+76+i*rh
-  var ok=f.can_cook(d) if cooking else f.pantry[d.id]>0
-  rect(270,y,740,rh-5,Color("0d2738f0") if ok else Color("0a1a26c0"))
-  label(284,y+26,str((i+1)%10),ICE if ok else DIM)
-  txt(Vector2(312,y+27),d.name,18,PALE if ok else DIM,bold)
-  if cooking:
-   txt(Vector2(480,y+17),f.need_text(d),14,ICE if ok else ORANGE)
-   txt(Vector2(480,y+35),f.effect_text(d),13,DIM)
-   label(930,y+26,"HAVE %d"%f.pantry[d.id],DIM)
-  else:
-   txt(Vector2(490,y+27),f.effect_text(d),15,PALE if ok else DIM)
-   label(955,y+26,"x%d"%f.pantry[d.id],ICE if ok else DIM)
- if cooking:
-  label(282,top+122+rows.size()*rh,"IN PACK    Capfruit %d    Reed heart %d    Emberroot %d    Haunch %d"%[f.pantry.capfruit,f.pantry.reed_heart,f.pantry.emberroot,f.pantry.haunch])
- else:
-  meal_slots(250,top+106+rows.size()*rh)
-  label(620,top+130+rows.size()*rh,"CARRYING    Haunch %d"%f.pantry.haunch,DIM)
- if g.message_time>0.: comms(Vector2(295,580 if cooking else 598),g.channel,g.message,690)
 
 func weapon_chips(g):
  for i in 3:

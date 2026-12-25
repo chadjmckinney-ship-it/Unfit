@@ -32,6 +32,8 @@ var combat=preload("res://combat.gd").new()
 var creatures=preload("res://creatures.gd").new()
 var beast=null
 var hud=preload("res://hud.gd").new()
+var provisions=preload("res://provisions.gd").new()
+var catalog=preload("res://build_catalog.gd").new()
 var player=CharacterBody3D.new()
 var cam=Camera3D.new()
 var beam=MeshInstance3D.new()
@@ -101,6 +103,10 @@ func _ready():
  creatures.setup(self)
  add_child(hud)
  hud.game=self
+ add_child(provisions)
+ provisions.setup(self)
+ add_child(catalog)
+ catalog.setup(self)
  if diagnostic: save_path="user://verify_"+str(OS.get_process_id())+".json"
  touchdown=diagnostic
  if not diagnostic:
@@ -221,7 +227,7 @@ func begin():
  mode="play"
  Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if not diagnostic else Input.MOUSE_MODE_VISIBLE
  if menu: menu.hide()
- say("Hold LMB on trees for timber and rocks for stone, then press B to build. Tab switches Structure and Stations (Workbench).",8.)
+ say("Hold LMB on trees for timber and rocks for stone. Press B to build, then Tab to browse structures and stations.",8.)
 
 func pause_play():
  mode="pause"
@@ -232,9 +238,22 @@ func pause_play():
  if menu: menu.paused(ok)
 
 func resume_play():
+ provisions.hide()
  mode="play"
  if menu: menu.hide()
  Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if not diagnostic else Input.MOUSE_MODE_VISIBLE
+
+func open_catalog():
+ mode="catalog"
+ builder.set_ghost_visible(false)
+ catalog.open()
+
+func close_catalog(exit_build):
+ catalog.hide()
+ building=not exit_build
+ builder.set_ghost_visible(building)
+ resume_play()
+ find_target()
 
 func _notification(what):
  if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT and mode=="play" and not diagnostic: pause_play()
@@ -252,6 +271,17 @@ func _input(event):
    get_viewport().set_input_as_handled()
    return
  if mode in ["menu","pause"]: return
+ if mode=="catalog":
+  if event is InputEventKey and event.pressed and not event.echo:
+   if event.keycode in [KEY_ESCAPE,KEY_TAB,KEY_B]:
+    close_catalog(event.keycode==KEY_B)
+   elif event.keycode>=KEY_1 and event.keycode<=KEY_9:
+    var index=event.keycode-KEY_1
+    if index<builder.cat_indices(catalog.category).size():
+     catalog.browse(catalog.category,index/catalog.PAGE_SIZE)
+     catalog.choose(index%catalog.PAGE_SIZE)
+   get_viewport().set_input_as_handled()
+  return
  if mode=="name":
   creatures.name_key(event)
   return
@@ -319,15 +349,17 @@ func _input(event):
     save_game()
   return
  if mode in ["pack","cook"]:
-  if key in [KEY_TAB,KEY_ESCAPE] or (mode=="cook" and key==KEY_E): resume_play()
-  else:
-   var pick=9 if key==KEY_0 else key-KEY_1
-   if mode=="pack" and pick>=0 and pick<food.FOODS.size(): eat_food(food.FOODS[pick])
-   elif mode=="cook" and pick>=0 and pick<food.cooked().size(): cook_food(food.cooked()[pick])
+  if key in [KEY_TAB,KEY_ESCAPE] or (mode=="cook" and key==KEY_E):
+   resume_play()
+  elif key==KEY_0 or (key>=KEY_1 and key<=KEY_9):
+   provisions.shortcut(9 if key==KEY_0 else key-KEY_1)
+  else: return
+  get_viewport().set_input_as_handled()
   return
  if building:
   if key==KEY_TAB:
-   builder.switch_category(1)
+   open_catalog()
+   get_viewport().set_input_as_handled()
    return
   var num_keys=[KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9]
   var idx=num_keys.find(key)
@@ -481,6 +513,7 @@ func open_screen(which):
  beam.visible=false
  harvest_progress=0.
  mode=which
+ if which in ["pack","cook"]: provisions.open(which)
 
 func eat_food(d):
  var result=food.eat(d.id)
@@ -493,9 +526,10 @@ func eat_food(d):
  else: say(("Drank" if d.id=="coffee" else "Ate")+"  /  "+d.name,2.,"SUIT   /   PACK")
  save_game()
 
-func cook_food(d):
- if food.cook(d):
-  say("Cooked  /  "+d.name,2.,"SUIT   /   KITCHEN")
+func cook_food(d,count=1):
+ if food.cook(d,count):
+  var quantity="  ×%d"%count if count>1 else ""
+  say("Cooked  /  "+d.name+quantity,2.,"SUIT   /   KITCHEN")
   save_game()
  else: say("You need "+food.need_text(d)+".",3.,"SUIT   /   KITCHEN")
 
@@ -545,9 +579,9 @@ func complete_harvest(hrec):
  bag[done.bag_idx]+=amt
  food.refresh(int(elapsed/360.))
  if done.bag_idx==0 and bag[0]==amt and builder.pieces.size()==0:
-  say("Good timber. Mine a boulder for Stone, then press B to build (Tab switches to Stations for a Workbench).",6.)
+  say("Good timber. Mine a boulder for stone. Press B, then Tab, and choose Stations to find the workbench.",6.)
  elif done.bag_idx==1 and bag[1]==amt and builder.pieces.size()==0:
-  say("Solid stone. Press B to lay foundations, or Tab to Stations to build a Workbench.",6.)
+  say("Solid stone. Press B to build, then Tab for the catalog. The workbench is under Stations.",6.)
  else:
   say(("Harvested" if done.kind=="tree" else "Mined")+"  /  "+LABELS[done.bag_idx]+"  +"+str(amt),1.8,"SUIT   /   CUTTER")
  save_game()
@@ -576,7 +610,7 @@ func interact():
   if d.id=="workbench":
    say("Workbench ready. Exit build mode (B) and press E at the bench to craft tools, weapons, and armor.",6.)
   elif builder.pieces.size()==1:
-   say("First piece down. Snap walls, doorways, floors, or roofs onto it — Tab switches Structure/Stations, R or scroll rotates.",7.)
+   say("First piece down. Tab opens the build catalog. Use R or the mouse wheel to rotate a piece.",7.)
   elif d.id=="beacon" and not heard:
    say("Distress beacon online. Press B to exit build mode, then E at the beacon to listen on the emergency band.",6.)
   elif d.id=="heater":
@@ -831,13 +865,25 @@ func verify():
  complete_harvest(trees[1])
  assert(bag[0]==timber_before+6,"Expected +6 timber with Cutter Mk II")
  resume_play()
- # Test Build category switching (Tab) and snapping
+ # Browsing is reversible. Selecting changes the preview without spending materials.
  building=true
- builder.switch_category(1)
- assert(builder.active_cat==1)
- builder.switch_category(1)
- assert(builder.active_cat==0)
- builder.select_in_category(0)
+ builder.select_piece(0)
+ var catalog_bag=bag.duplicate()
+ open_catalog()
+ catalog.browse(builder.CATS.find("station"),0)
+ assert(mode=="catalog" and not builder.ghost_root.visible and builder.selected==0)
+ close_catalog(false)
+ assert(building and mode=="play" and builder.selected==0)
+ open_catalog()
+ catalog.browse(builder.CATS.find("station"),0)
+ catalog.choose(0)
+ assert(building and builder.ghost_root.visible and builder.ghost_type=="workbench")
+ assert(builder.pieces.size()==9 and bag==catalog_bag)
+ open_catalog()
+ assert(catalog.category==builder.active_cat)
+ catalog.browse(0,0)
+ catalog.choose(0)
+ assert(builder.active_cat==0 and builder.selected==0)
  set_player_pos(base_p+Vector3(2.0,0.1,3.5))
  yaw=0.0
  pitch=-0.55
@@ -954,20 +1000,39 @@ func verify_food(home):
  heard=true
  interact()
  assert(mode=="cook")
+ # Selecting a recipe only inspects it. A batch uses the limiting ingredient.
+ var original_pantry=food.pantry.duplicate()
+ food.pantry.merge({"capfruit":6,"reed_heart":2,"emberroot":4},true)
+ var stew=food.def("stew")
+ var stocked=food.pantry.duplicate()
+ provisions.select(food.cooked().find(stew))
+ assert(food.pantry==stocked and food.servings(stew)==2)
+ assert(not food.cook(stew,3) and food.pantry==stocked)
+ provisions.use_selected(true)
+ assert(food.pantry.stew==stocked.stew+2 and food.pantry.capfruit==4 and food.pantry.reed_heart==0 and food.pantry.emberroot==2)
+ assert(provisions.batch.disabled and provisions.action.disabled)
+ food.pantry.merge(original_pantry,true)
  for k in ["capfruit","reed_heart","emberroot"]: food.pantry[k]=3
  for id in ["roast","broth","mash"]: cook_food(food.def(id))
  assert(food.pantry.capfruit==1 and food.pantry.roast==1 and not food.can_cook(food.def("roast")))
  cook_food(food.def("stew"))
  assert(food.pantry.stew==1 and food.pantry.capfruit==0 and not food.cook(food.def("stew")))
+ provisions.refresh()
  await shot("Cook")
  # Eating, stacking, the three-meal limit and coffee
- mode="pack"
- for id in ["mash","stew","roast"]: eat_food(food.def(id))
+ open_screen("pack")
+ for id in ["mash","stew","roast"]:
+  var before=food.pantry[id]
+  provisions.select(food.FOODS.find(food.def(id)))
+  assert(food.pantry[id]==before and not provisions.action.disabled)
+  provisions.use_selected(false)
+  assert(food.pantry[id]==before-1)
  assert(food.max_stamina()==140. and is_equal_approx(food.cold_resist(),.55))
  assert(food.eat("broth")=="full" and food.pantry.broth==1)
  assert(food.eat("coffee")=="ok" and is_equal_approx(food.recovery(),2.15))
+ provisions.refresh()
  await shot("Pack")
- mode="play"
+ resume_play()
  # Resting waits for sunset, then moves to morning
  elapsed=100.
  rest()

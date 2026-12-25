@@ -124,14 +124,21 @@ func gather(p,day_num):
  pantry[KINDS[p.type].food]+=p.amount
  refresh(day_num)
 
-func can_cook(d):
+func servings(d):
+ if d.need.is_empty(): return 0
+ var count=-1
  for k in d.need:
-  if pantry[k]<d.need[k]: return false
- return true
-func cook(d):
- if d.need.is_empty() or not can_cook(d): return false
- for k in d.need: pantry[k]-=d.need[k]
- pantry[d.id]+=1
+  var available=int(pantry[k]/d.need[k])
+  count=available if count<0 else mini(count,available)
+ return maxi(0,count)
+
+func can_cook(d):
+ return servings(d)>0
+
+func cook(d,count=1):
+ if count<1 or count>servings(d): return false
+ for k in d.need: pantry[k]-=d.need[k]*count
+ pantry[d.id]+=count
  return true
 
 # Returns "ok", "none" or "full".
