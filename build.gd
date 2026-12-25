@@ -3,18 +3,18 @@ extends Node3D
 const GRID = 2.0
 const WALL_H = 2.5
 
-# Piece definitions: id, name, short, cost [alloy, reeds, crystal], snap_kinds, rot_step
+# Piece definitions: id, name, short, cost [timber, stone, reed, alloy, crystal], snap_kinds, rot_step
 const PIECES = [
-	{"id": "foundation", "name": "Foundation", "short": "FOUND", "cost": [1, 0, 0], "snaps": ["deck_center"], "snap_rot": PI * 0.5},
-	{"id": "floor",      "name": "Floor / Roof", "short": "FLOOR", "cost": [1, 0, 0], "snaps": ["deck_center"], "snap_rot": PI * 0.5},
-	{"id": "wall",       "name": "Wall", "short": "WALL", "cost": [1, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
-	{"id": "doorway",    "name": "Doorway", "short": "DOOR", "cost": [1, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
-	{"id": "window",     "name": "Window Wall", "short": "WIN", "cost": [1, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
-	{"id": "pillar",     "name": "Pillar", "short": "POST", "cost": [1, 0, 0], "snaps": ["corner"], "snap_rot": PI * 0.5},
-	{"id": "roof",       "name": "Sloped Roof", "short": "ROOF", "cost": [0, 1, 0], "snaps": ["roof_center", "deck_center", "surface_center"], "snap_rot": PI * 0.5},
-	{"id": "stairs",     "name": "Stairs", "short": "STAIR", "cost": [1, 0, 0], "snaps": ["deck_center", "surface_center"], "snap_rot": PI * 0.5},
-	{"id": "heater",     "name": "Heater", "short": "HEAT", "cost": [1, 0, 1], "snaps": [], "snap_rot": PI / 12.0},
-	{"id": "beacon",     "name": "Distress Beacon", "short": "BEACON", "cost": [1, 0, 1], "snaps": [], "snap_rot": PI / 12.0},
+	{"id": "foundation", "name": "Stone Foundation", "short": "FOUND", "cost": [0, 1, 0, 0, 0], "snaps": ["deck_center"], "snap_rot": PI * 0.5},
+	{"id": "floor",      "name": "Timber Floor", "short": "FLOOR", "cost": [1, 0, 0, 0, 0], "snaps": ["deck_center"], "snap_rot": PI * 0.5},
+	{"id": "wall",       "name": "Timber Wall", "short": "WALL", "cost": [1, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
+	{"id": "doorway",    "name": "Timber Doorway", "short": "DOOR", "cost": [1, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
+	{"id": "window",     "name": "Window Wall", "short": "WIN", "cost": [1, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
+	{"id": "pillar",     "name": "Timber Pillar", "short": "POST", "cost": [1, 0, 0, 0, 0], "snaps": ["corner"], "snap_rot": PI * 0.5},
+	{"id": "roof",       "name": "Reed Roof", "short": "ROOF", "cost": [0, 0, 1, 0, 0], "snaps": ["roof_center", "deck_center", "surface_center"], "snap_rot": PI * 0.5},
+	{"id": "stairs",     "name": "Timber Stairs", "short": "STAIR", "cost": [1, 0, 0, 0, 0], "snaps": ["deck_center", "surface_center"], "snap_rot": PI * 0.5},
+	{"id": "heater",     "name": "Heater", "short": "HEAT", "cost": [0, 0, 0, 1, 1], "snaps": [], "snap_rot": PI / 12.0},
+	{"id": "beacon",     "name": "Distress Beacon", "short": "BEACON", "cost": [0, 0, 0, 1, 1], "snaps": [], "snap_rot": PI / 12.0},
 ]
 
 var world
@@ -101,50 +101,50 @@ func _add_box_col(body, pos, sz, rot = Vector3.ZERO):
 func build_visuals(parent, id, is_ghost = false):
 	match id:
 		"foundation":
-			# Top walking surface at y = 0.0
+			# Slate-stone deck, top walking surface at y = 0.0
 			for j in 4:
-				world.box(parent, Vector3(0, -0.12, -0.75 + j * 0.5), Vector3(2.0, 0.24, 0.48), "687985" if j % 2 else "84949e")
+				world.box(parent, Vector3(0, -0.12, -0.75 + j * 0.5), Vector3(2.0, 0.24, 0.48), "586878" if j % 2 else "6b7c8c")
 			for side in [-1, 1]:
-				world.box(parent, Vector3(side * 0.97, -0.10, 0), Vector3(0.08, 0.22, 2.02), "e97b37")
+				world.box(parent, Vector3(side * 0.97, -0.10, 0), Vector3(0.08, 0.22, 2.02), "3b4958")
 				for z in [-0.82, 0.82]:
-					world.box(parent, Vector3(side * 0.82, -1.35, z), Vector3(0.24, 2.4, 0.24), "24334a")
+					world.box(parent, Vector3(side * 0.82, -1.35, z), Vector3(0.26, 2.4, 0.26), "334150")
 		"floor":
 			for j in 4:
-				world.box(parent, Vector3(0, -0.08, -0.75 + j * 0.5), Vector3(2.0, 0.16, 0.48), "73838f" if j % 2 else "8d9ca6")
-			world.box(parent, Vector3(0, -0.17, 0), Vector3(1.96, 0.06, 1.96), "2a3a4c")
+				world.box(parent, Vector3(0, -0.08, -0.75 + j * 0.5), Vector3(2.0, 0.16, 0.48), "7c5949" if j % 2 else "916a56")
+			world.box(parent, Vector3(0, -0.17, 0), Vector3(1.96, 0.06, 1.96), "49333c")
 		"wall":
-			world.box(parent, Vector3(0, WALL_H * 0.5, 0), Vector3(2.0, WALL_H, 0.16), "3d5d6e")
-			world.box(parent, Vector3(0, 0.12, 0), Vector3(2.02, 0.24, 0.20), "273849")
-			world.box(parent, Vector3(0, WALL_H - 0.10, 0), Vector3(2.02, 0.20, 0.20), "c8cfba")
-			world.box(parent, Vector3(0, 1.32, 0), Vector3(1.96, 0.14, 0.19), "dd773a")
+			world.box(parent, Vector3(0, WALL_H * 0.5, 0), Vector3(2.0, WALL_H, 0.16), "6b4b46")
+			world.box(parent, Vector3(0, 0.12, 0), Vector3(2.02, 0.24, 0.20), "422e36")
+			world.box(parent, Vector3(0, WALL_H - 0.10, 0), Vector3(2.02, 0.20, 0.20), "a48169")
+			world.box(parent, Vector3(0, 1.32, 0), Vector3(1.96, 0.14, 0.19), "8d6250")
 		"doorway":
 			# 1.0m wide x 2.12m tall clear opening
 			for side in [-1, 1]:
-				world.box(parent, Vector3(side * 0.75, WALL_H * 0.5, 0), Vector3(0.50, WALL_H, 0.16), "3d5d6e")
-				world.box(parent, Vector3(side * 0.52, 1.06, 0), Vector3(0.08, 2.12, 0.22), "e97b37")
-			world.box(parent, Vector3(0, 2.31, 0), Vector3(2.0, 0.38, 0.18), "273849")
-			world.box(parent, Vector3(0, WALL_H - 0.08, 0), Vector3(2.02, 0.16, 0.20), "c8cfba")
+				world.box(parent, Vector3(side * 0.75, WALL_H * 0.5, 0), Vector3(0.50, WALL_H, 0.16), "6b4b46")
+				world.box(parent, Vector3(side * 0.52, 1.06, 0), Vector3(0.08, 2.12, 0.22), "a48169")
+			world.box(parent, Vector3(0, 2.31, 0), Vector3(2.0, 0.38, 0.18), "422e36")
+			world.box(parent, Vector3(0, WALL_H - 0.08, 0), Vector3(2.02, 0.16, 0.20), "a48169")
 		"window":
-			world.box(parent, Vector3(0, 0.48, 0), Vector3(2.0, 0.96, 0.16), "3d5d6e")
-			world.box(parent, Vector3(0, 2.22, 0), Vector3(2.0, 0.56, 0.16), "3d5d6e")
+			world.box(parent, Vector3(0, 0.48, 0), Vector3(2.0, 0.96, 0.16), "6b4b46")
+			world.box(parent, Vector3(0, 2.22, 0), Vector3(2.0, 0.56, 0.16), "6b4b46")
 			for side in [-1, 1]:
-				world.box(parent, Vector3(side * 0.78, 1.45, 0), Vector3(0.44, 0.98, 0.16), "3d5d6e")
-			world.box(parent, Vector3(0, 0.96, 0), Vector3(1.18, 0.07, 0.22), "e97b37")
-			world.box(parent, Vector3(0, 1.94, 0), Vector3(1.18, 0.07, 0.22), "e97b37")
-			world.box(parent, Vector3(0, WALL_H - 0.08, 0), Vector3(2.02, 0.16, 0.20), "c8cfba")
+				world.box(parent, Vector3(side * 0.78, 1.45, 0), Vector3(0.44, 0.98, 0.16), "6b4b46")
+			world.box(parent, Vector3(0, 0.96, 0), Vector3(1.18, 0.07, 0.22), "a48169")
+			world.box(parent, Vector3(0, 1.94, 0), Vector3(1.18, 0.07, 0.22), "a48169")
+			world.box(parent, Vector3(0, WALL_H - 0.08, 0), Vector3(2.02, 0.16, 0.20), "a48169")
 		"pillar":
-			world.box(parent, Vector3(0, WALL_H * 0.5, 0), Vector3(0.22, WALL_H, 0.22), "283749")
-			world.box(parent, Vector3(0, 0.35, 0), Vector3(0.26, 0.22, 0.26), "ff753f")
-			world.box(parent, Vector3(0, WALL_H - 0.12, 0), Vector3(0.26, 0.24, 0.26), "ced4bd")
+			world.box(parent, Vector3(0, WALL_H * 0.5, 0), Vector3(0.22, WALL_H, 0.22), "4e363c")
+			world.box(parent, Vector3(0, 0.35, 0), Vector3(0.26, 0.22, 0.26), "8d6250")
+			world.box(parent, Vector3(0, WALL_H - 0.12, 0), Vector3(0.26, 0.24, 0.26), "a48169")
 		"roof":
 			# Slopes from y=0.0 at z=+1.0 (eave) up to y=1.25 at z=-1.0 (ridge)
 			var slope_ang = atan2(1.25, 2.0)
 			var slope_len = sqrt(2.0 * 2.0 + 1.25 * 1.25)
 			for j in 4:
-				var p = world.box(parent, Vector3(-0.75 + j * 0.5, 0.625, 0), Vector3(0.48, 0.12, slope_len + 0.08), "e27b39" if j % 2 else "f1a14f")
+				var p = world.box(parent, Vector3(-0.75 + j * 0.5, 0.625, 0), Vector3(0.48, 0.12, slope_len + 0.08), "c98245" if j % 2 else "d9a156")
 				p.rotation.x = slope_ang
 			for side in [-1, 1]:
-				var beam = world.box(parent, Vector3(side * 0.95, 0.54, 0), Vector3(0.10, 0.12, slope_len), "2b3c4f")
+				var beam = world.box(parent, Vector3(side * 0.95, 0.54, 0), Vector3(0.10, 0.12, slope_len), "4e363c")
 				beam.rotation.x = slope_ang
 		"stairs":
 			# Rises from y=0.0 at z=+1.0 to y=2.5 at z=-1.0
@@ -153,11 +153,11 @@ func build_visuals(parent, id, is_ghost = false):
 				var t = (i + 0.5) / float(steps)
 				var sy = t * WALL_H
 				var sz = lerpf(1.0, -1.0, t)
-				world.box(parent, Vector3(0, sy - 0.05, sz), Vector3(1.84, 0.10, 0.28), "7c8e99" if i % 2 else "62737f")
+				world.box(parent, Vector3(0, sy - 0.05, sz), Vector3(1.84, 0.10, 0.28), "8a6452" if i % 2 else "705044")
 			var ang = atan2(WALL_H, 2.0)
 			var rlen = sqrt(WALL_H * WALL_H + 4.0)
 			for side in [-1, 1]:
-				var strg = world.box(parent, Vector3(side * 0.94, WALL_H * 0.5 - 0.08, 0), Vector3(0.12, 0.18, rlen), "e97b37")
+				var strg = world.box(parent, Vector3(side * 0.94, WALL_H * 0.5 - 0.08, 0), Vector3(0.12, 0.18, rlen), "4e363c")
 				strg.rotation.x = ang
 		"heater":
 			world.box(parent, Vector3(0, 0.12, 0), Vector3(0.76, 0.24, 0.76), "253242")
@@ -322,7 +322,7 @@ func _same_slot_group(a, b):
 
 func validate_placement(d, p, rot_y, player_pos, bag):
 	preview_reason = ""
-	for i in 3:
+	for i in 5:
 		if bag[i] < d.cost[i]:
 			preview_reason = "Need " + cost_text(d.cost)
 			return false
@@ -479,9 +479,9 @@ func deserialize(arr):
 			place_piece(str(row.id), Vector3(float(p[0]), float(p[1]), float(p[2])), float(row.r))
 
 func cost_text(cost):
-	var names = ["alloy", "reed", "crystal"]
+	var names = ["timber", "stone", "reed", "alloy", "crystal"]
 	var parts = []
-	for i in 3:
+	for i in 5:
 		if cost[i] > 0:
 			parts.append(str(cost[i]) + " " + names[i])
 	return ", ".join(parts)

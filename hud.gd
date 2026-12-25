@@ -79,15 +79,15 @@ func _draw():
   return
  if g.mode=="pause":
   rect(-1000,-1000,3280,2720,Color("030d19bb"))
-  panel(345,106,590,510)
-  label(383,152,"SUIT   /   STANDBY")
-  txt(Vector2(381,204),"Flight & Build Controls",36,PALE,bold)
-  var keys=["WASD  /  MOUSE","SHIFT  /  SPACE","Q  /  F","E","B","1-0  /  R / WHEEL","LMB  /  RMB","ALT","F5  /  F11","X  /  ESC"]
-  var desc=["Move and look","Run and jump","Scan and toggle lamp","Gather or interact","Toggle Build Mode","Select piece / rotate","Place / dismantle (in Build)","Free place without snap","Save / fullscreen","Quit / Resume"]
+  panel(335,92,610,540)
+  label(373,136,"SUIT   /   STANDBY")
+  txt(Vector2(371,188),"Flight & Build Controls",36,PALE,bold)
+  var keys=["WASD  /  MOUSE","SHIFT  /  SPACE","HOLD LMB","E","Q  /  F","B","1-0  /  R / WHEEL","LMB  /  RMB","ALT","F5  /  F11","X  /  ESC"]
+  var desc=["Move and look","Run and jump","Cut trees & mine rocks","Gather pickups or interact","Scan and toggle lamp","Toggle Build Mode","Select piece / rotate","Place / dismantle (in Build)","Free place without snap","Save / fullscreen","Quit / Resume"]
   for i in keys.size():
-   label(385,250+31*i,keys[i])
-   txt(Vector2(582,250+31*i),desc[i],17)
-  label(385,582,"Autosave every 20 seconds",DIM)
+   label(375,234+30*i,keys[i])
+   txt(Vector2(578,234+30*i),desc[i],17)
+  label(375,596,"Autosave every 20 seconds",DIM)
   return
  if g.mode=="contact":
   rect(0,0,1280,720,Color("0710214c"))
@@ -110,8 +110,8 @@ func _draw():
  if g.shelter.warm_heater: env_tag+="  •  WARM"
  label(928,49,"FIELD LOG   /   "+env_tag,ICE if g.shelter.sheltered else (ORANGE if cold else PALE))
  var has_beacon=g.builder.count_of("beacon")>0
- var task="Build your shelter"
- var step="Gather alloy, press B to build"
+ var task="Harvest & build shelter"
+ var step="LMB trees/rocks, press B to build"
  if g.heard:
   task="First contact established"
   step="Expand your base or rest at beacon"
@@ -130,13 +130,14 @@ func _draw():
  if g.heard: prog+=1
  for i in 4:
   rect(929+i*78,127,72,4,ICE if i<prog else Color("405764"))
- # Resource counters
- for i in 3:
-  var x=26+i*141
+ # 5 Resource counters
+ var short_res=["TIMBER","STONE","REED","ALLOY","CRYS"]
+ for i in 5:
+  var x=26+i*122
   var ry=585 if g.building else 647
-  panel(x,ry,134,44,Color(g.TINT[i]))
-  label(x+13,ry+27,["ALLOY","REEDS","CRYSTAL"][i],PALE)
-  txt(Vector2(x+98,ry+29),str(g.bag[i]),21,Color(g.TINT[i]),bold)
+  panel(x,ry,116,44,Color(g.TINT[i]))
+  txt(Vector2(x+10,ry+27),short_res[i],13,PALE,mono)
+  txt(Vector2(x+80,ry+29),str(g.bag[i]),20,Color(g.TINT[i]),bold)
  if g.building:
   # Build Mode piece bar (10 pieces)
   var bx=26
@@ -147,14 +148,16 @@ func _draw():
    var pd=g.builder.PIECES[i]
    var sx=bx+i*(bw+gap)
    var sel=(i==g.builder.selected)
-   var can_pay=g.bag[0]>=pd.cost[0] and g.bag[1]>=pd.cost[1] and g.bag[2]>=pd.cost[2]
+   var can_pay=true
+   for k in 5:
+    if g.bag[k]<pd.cost[k]: can_pay=false
    rect(sx,by,bw,56,Color("0d2738f0") if sel else PANEL)
    rect(sx,by,bw,3,ICE if sel else (Color("486372") if can_pay else Color("8a3b32")))
    var key_lbl=str((i+1)%10)
    label(sx+7,by+21,key_lbl+"  "+pd.short,ICE if sel else (PALE if can_pay else DIM))
-   txt(Vector2(sx+7,by+43),g.builder.cost_text(pd.cost),12,PALE if can_pay else ORANGE,mono)
-  rect(460,590,795,38,PANEL)
-  label(476,614,"LMB/E Place   •   RMB Dismantle   •   R/Wheel Rotate   •   ALT Free   •   ESC Exit",PALE)
+   txt(Vector2(sx+7,by+43),g.builder.cost_text(pd.cost),11,PALE if can_pay else ORANGE,mono)
+  rect(646,589,609,38,PANEL)
+  txt(Vector2(658,613),"LMB/E Place  •  RMB Dismantle  •  R/Wheel Rot  •  ALT Free",13,PALE,mono)
   if g.builder.aim_dismantle:
    var dname=g.builder.piece_def(g.builder.aim_dismantle.id).name
    var dtxt="RMB    Dismantle "+dname
@@ -162,8 +165,8 @@ func _draw():
    rect(640-dw*.5,488,dw,32,PANEL)
    txt(Vector2(0,509),dtxt,15,ORANGE,mono,HORIZONTAL_ALIGNMENT_CENTER,1280)
  else:
-  rect(684,652,571,39,PANEL)
-  label(700,676,"Q  Scan     E  Use     B  Build     F  Light     ESC  Menu",PALE)
+  rect(650,652,605,39,PANEL)
+  txt(Vector2(666,676),"LMB Harvest   E Use   Q Scan   B Build   F Light   ESC Menu",14,PALE,mono)
  if g.scanner>0.:
   var nearby=[]
   for n in g.world.nodes:
@@ -182,7 +185,7 @@ func _draw():
    drawn.append(xy)
    amounts[n.type]+=1
    rect(xy.x-71,xy.y-37,142,25,PANEL)
-   label(xy.x-65,xy.y-19,["Alloy","Silk reed","Crystal"][n.type]+"  %dm"%ceili(row[0]),Color(g.TINT[n.type]))
+   label(xy.x-65,xy.y-19,["Alloy","Silk reed","Crystal"][n.type]+"  %dm"%ceili(row[0]),Color(g.TINT[g.NODE_TO_BAG[n.type]]))
   rect(504,24,272,34,PANEL)
   label(521,46,"SCANNING   /   %d s   •   32 m"%ceili(g.scanner))
  # Compass marker to nearest beacon or foundation
@@ -196,7 +199,12 @@ func _draw():
    rect(x-55,72,110,28,PANEL)
    label(x-47,91,("< " if heading<-.62 else "")+"BASE %dm"%ceili(diff.length())+(" >" if heading>.62 else ""))
  draw_circle(Vector2(640,360),4,Color("082331"))
- draw_circle(Vector2(640,360),2.45,ICE if (g.target or (g.building and g.valid_site)) else PALE)
+ draw_circle(Vector2(640,360),2.45,ICE if (g.target or g.harvest_target or (g.building and g.valid_site)) else PALE)
+ # Harvest progress bar under reticle
+ if g.harvest_progress>0.01 and g.harvest_target:
+  var bw2=200.
+  rect(640-bw2*.5,388,bw2,10,Color("07151fdd"))
+  rect(640-bw2*.5+2,390,(bw2-4)*clampf(g.harvest_progress,0.,1.),6,ORANGE if g.harvest_target.kind=="tree" else ICE)
  if g.prompt!="":
   var w=bold.get_string_size(g.prompt,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x+40
   rect(640-w*.5,435,w,44,PANEL)

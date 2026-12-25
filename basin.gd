@@ -4,6 +4,8 @@ var rng=RandomNumberGenerator.new()
 var mats={}
 var blockers=[]
 var nodes=[]
+var harvestables=[]
+var stumps=[]
 var lights=[]
 var birds=[]
 var sky_mat
@@ -76,11 +78,13 @@ func ground(x,z):
  return Vector3(x,height(x,z),z)
 func clear_at(p,r):
  for b in blockers:
+  if b.y<=0.: continue
   if Vector2(p.x-b.x,p.z-b.z).length()<r+b.y: return false
  return true
 func clear_for_build(p,r):
  return clear_at(p,r)
 func block(p,r):
+ var idx=blockers.size()
  blockers.append(Vector3(p.x,r,p.z))
  var sb=StaticBody3D.new()
  sb.collision_layer=1
@@ -93,6 +97,7 @@ func block(p,r):
  sb.add_child(cs)
  sb.position=Vector3(p.x,height(p.x,p.z)+2.5,p.z)
  add_child(sb)
+ return {"body":sb,"idx":idx}
 
 func terrain():
  var st=SurfaceTool.new()
@@ -161,7 +166,10 @@ func tree(p,s):
  var g=group(self,p)
  g.scale=Vector3.ONE*s
  g.rotation.y=rng.randf()*TAU
- block(p,.52*s)
+ var blk=block(p,.52*s)
+ var hrec={"id":harvestables.size(),"kind":"tree","root":g,"body":blk.body,"blocker_idx":blk.idx,"pos":p,"scale":s,"taken":false,"duration":1.15,"bag_idx":0,"amount":4}
+ blk.body.set_meta("harvestable",hrec)
+ harvestables.append(hrec)
  var fork=Vector3(.46,2.6,0)
  rod(g,Vector3.DOWN*.3,fork,.32,"342940")
  for i in 4:
@@ -307,7 +315,10 @@ func build():
   var radius=rng.randf_range(.39,1.55)
   var stone=taper(self,p,radius*.56,radius,radius*1.54,"3e4f64",0,6)
   stone.rotation.z=rng.randf_range(-.46,.46)
-  block(p,radius*.82)
+  var blk=block(p,radius*.82)
+  var hrec={"id":harvestables.size(),"kind":"rock","root":stone,"body":blk.body,"blocker_idx":blk.idx,"pos":p,"scale":radius,"taken":false,"duration":1.35,"bag_idx":1,"amount":4}
+  blk.body.set_meta("harvestable",hrec)
+  harvestables.append(hrec)
  for info in [[-1.8,2,0],[2.4,-1,0],[-1.9,-4.3,0],[4.4,2.3,1],[1.4,-5.,1],[-2.,-8.,1],[5.,-5.,2],[.4,-11.,2]]:
   resource_node(ground(info[0],info[1]),info[2])
  for i in 62:
@@ -338,6 +349,28 @@ func set_grass_decks(decks):
  for mat in grass:
   mat.set_shader_parameter("deck_count",count)
   mat.set_shader_parameter("decks",arr)
+
+func harvest_item(idx):
+ if idx<0 or idx>=harvestables.size(): return null
+ var rec=harvestables[idx]
+ if rec.taken: return null
+ rec.taken=true
+ rec.root.visible=false
+ rec.body.collision_layer=0
+ blockers[rec.blocker_idx].y=-1.0
+ if rec.kind=="tree":
+  var stump=taper(self,rec.pos+Vector3.UP*.12,.22*rec.scale,.30*rec.scale,.28,"3a2a42",0,7)
+  stumps.append(stump)
+ return rec
+
+func regrow_reeds():
+ var regrown=0
+ for n in nodes:
+  if n.type==1 and n.taken:
+   n.taken=false
+   n.root.visible=true
+   regrown+=1
+ return regrown
 
 func _process(delta):
  world_time+=delta
