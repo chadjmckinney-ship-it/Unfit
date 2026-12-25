@@ -1,0 +1,11 @@
+# Godot editor cache
+.godot/
+.import/
+/android/
+
+# Exports and scratch files
+/build/
+/export/
+*.tmp
+*.log
+*.bak

@@ -1,0 +1,16 @@
+config_version=5
+[application]
+config/name="Unfit for Habitation"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Unfit for Habitation/First Landing"
+run/main_scene="res://landing.tscn"
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+[rendering]
+renderer/rendering_method="forward_plus"
+anti_aliasing/quality/msaa_3d=1
+environment/defaults/default_clear_color=Color(0.12,0.2,0.3,1)
+

@@ -1,0 +1,208 @@
+extends Control
+var game
+var regular=SystemFont.new()
+var bold=SystemFont.new()
+var mono=SystemFont.new()
+const ICE=Color("7fffe4")
+const PALE=Color("e4f0f3")
+const DIM=Color("acc1cc")
+const PANEL=Color("07151fea")
+const ORANGE=Color("ffae68")
+const SIGNAL=[
+ ["UNIDENTIFIED   /   DISTRESS BAND","Anyone receiving? Nine survivors. Our hull is open. We have six hours of heat. Please tell us you have a ship."],
+ ["YOU   /   HUMAN","I’ve got a roof and a working heater. Send coordinates. I’ll build a bigger roof."],
+ ["MARA   /   SHIP AI","The survey says a human cannot survive here. You’ve been awake ten minutes and you’re starting a subdivision."]]
+func _ready():
+ regular.font_names=PackedStringArray(["Segoe UI","Arial"])
+ bold.font_names=regular.font_names
+ bold.font_weight=700
+ mono.font_names=PackedStringArray(["Consolas","Courier New"])
+ mouse_filter=Control.MOUSE_FILTER_IGNORE
+
+func txt(p,s,px=16,color=PALE,font=null,align=HORIZONTAL_ALIGNMENT_LEFT,width=-1):
+ draw_string(font if font else regular,p,s,align,width,px,color)
+func rect(x,y,w,h,col):
+ draw_rect(Rect2(x,y,w,h),col)
+func label(x,y,s,col=ICE):
+ txt(Vector2(x,y),s,15,col,mono)
+func panel(x,y,w,h,c=ICE):
+ rect(x,y,w,h,PANEL)
+ rect(x,y,3,h,c)
+func center(y,s,px=19,color=PALE,font=null):
+ txt(Vector2(0,y),s,px,color,font,HORIZONTAL_ALIGNMENT_CENTER,1280)
+func comms(p,channel,line,wide=690):
+ panel(p.x,p.y,wide,120)
+ var icon=p+Vector2(40,57)
+ draw_arc(icon,23,0,TAU,36,Color("30646a"),1.6,true)
+ for i in 7:
+  var h=5.+9.*abs(sin(i*1.55+game.world.world_time*2.4))
+  rect(icon.x-15+i*4.5,icon.y-h,2.4,h*2,ICE)
+ label(p.x+82,p.y+27,channel)
+ draw_multiline_string(regular,p+Vector2(82,54),line,HORIZONTAL_ALIGNMENT_LEFT,wide-104,18,3,PALE)
+func projection(p):
+ if game.cam.is_position_behind(p): return Vector2(-1000,-1000)
+ return (game.cam.unproject_position(p)-offset_hud)/factor
+var factor=1.
+var offset_hud=Vector2.ZERO
+func _draw():
+ if not game: return
+ var g=game
+ var size_px=get_viewport_rect().size
+ factor=min(size_px.x/1280.,size_px.y/720.)
+ offset_hud=(size_px-Vector2(1280,720)*factor)*.5
+ draw_set_transform(offset_hud,0,Vector2.ONE*factor)
+ if g.mode=="intro":
+  if not g.touchdown:
+   rect(0,0,1280,69,Color("09151aff"))
+   rect(0,648,1280,72,Color("09151aff"))
+   center(44,"AUTUMN STAR     /     ORBITAL ENTRY FAILED",20,ORANGE,mono)
+   center(689,"BRACE FOR IMPACT     •     "+str(ceili(g.cam.position.y))+" m",21,PALE,mono)
+   for i in 2:
+    for j in 7:
+     var px=414 if i==0 else 846
+     rect(px,280+25*j,24 if j==3 else 11,2,PALE)
+   return
+  rect(0,0,1280,720,Color("00112517"))
+  panel(48,42,331,39)
+  label(65,67,"SURVEY  /  019     •     KHEPRI  IX")
+  if g.page==0:
+   rect(0,369,1280,351,Color("030f1dbb"))
+   label(64,413,"H U M A N    E X P E D I T I O N       /       0 1")
+   txt(Vector2(60,486),"UNFIT FOR HABITATION",66,PALE,bold)
+   comms(Vector2(63,510),"MARA   /   FLIGHT RECORD" if g.has_save else g.INTRO[0][0],"Your base and supplies are recorded. Ready to reconnect?" if g.has_save else g.INTRO[0][1],768)
+  else:
+   comms(Vector2(62,487),g.INTRO[g.page][0],g.INTRO[g.page][1],765)
+  var action="ENTER    Continue" if g.has_save else ("ENTER    Release harness" if g.page==2 else "ENTER    Next transmission")
+  txt(Vector2(64,673),action,21,ICE,bold)
+  label(485,671,("N AGAIN    Replace saved run" if g.reset_armed else "N    New landing") if g.has_save else "ESC    Skip opening",ORANGE)
+  label(1055,671,"FIRST LANDING  /  01",DIM)
+  return
+ if g.mode=="pause":
+  rect(-1000,-1000,3280,2720,Color("030d19bb"))
+  panel(345,106,590,510)
+  label(383,152,"SUIT   /   STANDBY")
+  txt(Vector2(381,204),"Flight & Build Controls",36,PALE,bold)
+  var keys=["WASD  /  MOUSE","SHIFT  /  SPACE","Q  /  F","E","B","1-0  /  R / WHEEL","LMB  /  RMB","ALT","F5  /  F11","X  /  ESC"]
+  var desc=["Move and look","Run and jump","Scan and toggle lamp","Gather or interact","Toggle Build Mode","Select piece / rotate","Place / dismantle (in Build)","Free place without snap","Save / fullscreen","Quit / Resume"]
+  for i in keys.size():
+   label(385,250+31*i,keys[i])
+   txt(Vector2(582,250+31*i),desc[i],17)
+  label(385,582,"Autosave every 20 seconds",DIM)
+  return
+ if g.mode=="contact":
+  rect(0,0,1280,720,Color("0710214c"))
+  comms(Vector2(265,448),SIGNAL[g.page][0],SIGNAL[g.page][1],750)
+  rect(446,578,388,50,PANEL)
+  center(613,"ENTER    "+("Keep building" if g.page==2 else "Continue"),21,ICE,bold)
+  return
+ var cold=g.day<.44
+ panel(26,24,315,118)
+ label(44,49,"DAY %02d   /   KHEPRI IX"%(1+int(g.elapsed/360.)))
+ var t=fmod(g.elapsed,360.)
+ label(44,75,("DARK   /   %ds to dawn"%ceili(360.-t) if cold else ("Dawn breaking" if t>270 else "%ds to sunset"%maxi(0,ceili(225.-t)))),ORANGE)
+ for i in 2:
+  var yy=99+i*23
+  label(44,yy,["HEAT","STAMINA"][i],DIM)
+  rect(125,yy-9,196,7,Color("294151"))
+  rect(125,yy-9,1.96*[g.warmth,g.stamina][i],7,[ORANGE,ICE][i])
+ panel(909,24,346,130)
+ var env_tag="SHELTERED" if g.shelter.sheltered else ("ROOF ONLY" if g.shelter.roof else "OUTSIDE")
+ if g.shelter.warm_heater: env_tag+="  •  WARM"
+ label(928,49,"FIELD LOG   /   "+env_tag,ICE if g.shelter.sheltered else (ORANGE if cold else PALE))
+ var has_beacon=g.builder.count_of("beacon")>0
+ var task="Build your shelter"
+ var step="Gather alloy, press B to build"
+ if g.heard:
+  task="First contact established"
+  step="Expand your base or rest at beacon"
+ elif has_beacon:
+  task="Answer the signal"
+  step="Press E at your Distress Beacon"
+ elif g.builder.pieces.size()>0:
+  task="Finish shelter & beacon"
+  step="Add walls, roof, heater & Beacon (0)"
+ txt(Vector2(927,82),task,22,PALE,bold)
+ txt(Vector2(928,109),step,16,PALE)
+ var prog=0
+ if g.builder.pieces.size()>0: prog+=1
+ if g.shelter.sheltered or g.builder.count_of("roof")+g.builder.count_of("floor")>0: prog+=1
+ if has_beacon: prog+=1
+ if g.heard: prog+=1
+ for i in 4:
+  rect(929+i*78,127,72,4,ICE if i<prog else Color("405764"))
+ # Resource counters
+ for i in 3:
+  var x=26+i*141
+  var ry=585 if g.building else 647
+  panel(x,ry,134,44,Color(g.TINT[i]))
+  label(x+13,ry+27,["ALLOY","REEDS","CRYSTAL"][i],PALE)
+  txt(Vector2(x+98,ry+29),str(g.bag[i]),21,Color(g.TINT[i]),bold)
+ if g.building:
+  # Build Mode piece bar (10 pieces)
+  var bx=26
+  var by=642
+  var bw=118
+  var gap=5
+  for i in g.builder.PIECES.size():
+   var pd=g.builder.PIECES[i]
+   var sx=bx+i*(bw+gap)
+   var sel=(i==g.builder.selected)
+   var can_pay=g.bag[0]>=pd.cost[0] and g.bag[1]>=pd.cost[1] and g.bag[2]>=pd.cost[2]
+   rect(sx,by,bw,56,Color("0d2738f0") if sel else PANEL)
+   rect(sx,by,bw,3,ICE if sel else (Color("486372") if can_pay else Color("8a3b32")))
+   var key_lbl=str((i+1)%10)
+   label(sx+7,by+21,key_lbl+"  "+pd.short,ICE if sel else (PALE if can_pay else DIM))
+   txt(Vector2(sx+7,by+43),g.builder.cost_text(pd.cost),12,PALE if can_pay else ORANGE,mono)
+  rect(460,590,795,38,PANEL)
+  label(476,614,"LMB/E Place   •   RMB Dismantle   •   R/Wheel Rotate   •   ALT Free   •   ESC Exit",PALE)
+  if g.builder.aim_dismantle:
+   var dname=g.builder.piece_def(g.builder.aim_dismantle.id).name
+   var dtxt="RMB    Dismantle "+dname
+   var dw=mono.get_string_size(dtxt,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+30
+   rect(640-dw*.5,488,dw,32,PANEL)
+   txt(Vector2(0,509),dtxt,15,ORANGE,mono,HORIZONTAL_ALIGNMENT_CENTER,1280)
+ else:
+  rect(684,652,571,39,PANEL)
+  label(700,676,"Q  Scan     E  Use     B  Build     F  Light     ESC  Menu",PALE)
+ if g.scanner>0.:
+  var nearby=[]
+  for n in g.world.nodes:
+   if n.taken: continue
+   var d=g.pos.distance_to(n.root.position)
+   if d<32: nearby.append([d,n])
+  nearby.sort_custom(func(a,b):return a[0]<b[0])
+  var amounts=[0,0,0]
+  var drawn=[]
+  for row in nearby:
+   var n=row[1]
+   if amounts[n.type]>=2: continue
+   var xy=projection(n.marker.global_position)
+   if xy.x<87 or xy.x>1195 or xy.y<174 or xy.y>560: continue
+   if drawn.any(func(pt):return abs(xy.y-pt.y)<29 and abs(xy.x-pt.x)<154): continue
+   drawn.append(xy)
+   amounts[n.type]+=1
+   rect(xy.x-71,xy.y-37,142,25,PANEL)
+   label(xy.x-65,xy.y-19,["Alloy","Silk reed","Crystal"][n.type]+"  %dm"%ceili(row[0]),Color(g.TINT[n.type]))
+  rect(504,24,272,34,PANEL)
+  label(521,46,"SCANNING   /   %d s   •   32 m"%ceili(g.scanner))
+ # Compass marker to nearest beacon or foundation
+ var anchor=g.builder.nearest_piece(g.pos,"beacon",999.0)
+ if not anchor: anchor=g.builder.nearest_piece(g.pos,"foundation",999.0)
+ if anchor:
+  var diff=anchor.pos-g.pos
+  var heading=atan2(g.aim.cross(Vector3.UP).dot(diff),g.aim.dot(diff))
+  if diff.length()>5.5:
+   var x=clamp(640+heading*310,410,846)
+   rect(x-55,72,110,28,PANEL)
+   label(x-47,91,("< " if heading<-.62 else "")+"BASE %dm"%ceili(diff.length())+(" >" if heading>.62 else ""))
+ draw_circle(Vector2(640,360),4,Color("082331"))
+ draw_circle(Vector2(640,360),2.45,ICE if (g.target or (g.building and g.valid_site)) else PALE)
+ if g.prompt!="":
+  var w=bold.get_string_size(g.prompt,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x+40
+  rect(640-w*.5,435,w,44,PANEL)
+  center(464,g.prompt,19,ORANGE if g.building and not g.valid_site else ICE,bold)
+ var msg_y=450 if g.building else 510
+ if g.message_time>0: comms(Vector2(26,msg_y),g.channel,g.message,675)
+ elif cold and not g.shelter.sheltered and not g.shelter.warm_heater:
+  rect(26,520 if g.building else 581,420,45,PANEL)
+  label(44,548 if g.building else 609,"COLD   /   Seek shelter, heater, or wreck heat",ORANGE)

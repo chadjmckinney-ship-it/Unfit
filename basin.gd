@@ -1,0 +1,360 @@
+extends Node3D
+
+var rng=RandomNumberGenerator.new()
+var mats={}
+var blockers=[]
+var nodes=[]
+var lights=[]
+var birds=[]
+var sky_mat
+var sun
+var env
+var world_time=0.
+var grass=[]
+var smoke=[]
+
+func paint(tone,glow=0.0):
+ var k=str(tone)+str(glow)
+ if not mats.has(k):
+  var m=StandardMaterial3D.new()
+  m.albedo_color=Color(tone)
+  m.roughness=.84
+  if glow>0:
+   m.emission_enabled=true
+   m.emission=Color(tone)
+   m.emission_energy_multiplier=glow
+  mats[k]=m
+ return mats[k]
+
+func part(parent,mesh,pos,sz,tone,glow=0.0):
+ var o=MeshInstance3D.new()
+ o.mesh=mesh
+ o.material_override=paint(tone,glow)
+ parent.add_child(o)
+ o.position=pos
+ o.scale=sz
+ return o
+
+var cube=BoxMesh.new()
+var ball=SphereMesh.new()
+func box(parent,pos,sz,tone,glow=0.):
+ return part(parent,cube,pos,sz,tone,glow)
+func orb(parent,pos,sz,tone,glow=0.):
+ return part(parent,ball,pos,sz,tone,glow)
+func taper(parent,pos,high,low,len_y,tone,glow=0.,sides=8):
+ var m=CylinderMesh.new()
+ m.radial_segments=sides
+ m.rings=0
+ m.top_radius=high
+ m.bottom_radius=low
+ m.height=len_y
+ return part(parent,m,pos,Vector3.ONE,tone,glow)
+func rod(parent,a,b,r,tone,glow=0.):
+ var d=b-a
+ var obj=taper(parent,(a+b)/2,r,r,d.length(),tone,glow,6)
+ obj.quaternion=Quaternion(Vector3.UP,d.normalized())
+ return obj
+func group(parent,pos):
+ var g=Node3D.new()
+ parent.add_child(g)
+ g.position=pos
+ return g
+func lamp(parent,pos,tone,energy,r):
+ var l=OmniLight3D.new()
+ parent.add_child(l)
+ l.position=pos
+ l.light_color=Color(tone)
+ l.light_energy=energy
+ l.omni_range=r
+ return l
+
+func height(x,z):
+ var r=sqrt(x*x+z*z)
+ var h=1.45*sin(.165*x-.11*z)+.73*cos(.33*z+.07*x)+.77*sin(.19*x+.17*z)
+ return h*smoothstep(9.,26.,r)+.10*sin(.5*x)*cos(.51*z)+smoothstep(33.,49.,r)*4.
+func ground(x,z):
+ return Vector3(x,height(x,z),z)
+func clear_at(p,r):
+ for b in blockers:
+  if Vector2(p.x-b.x,p.z-b.z).length()<r+b.y: return false
+ return true
+func clear_for_build(p,r):
+ return clear_at(p,r)
+func block(p,r):
+ blockers.append(Vector3(p.x,r,p.z))
+ var sb=StaticBody3D.new()
+ sb.collision_layer=1
+ sb.collision_mask=0
+ var cs=CollisionShape3D.new()
+ var sh=CylinderShape3D.new()
+ sh.radius=r
+ sh.height=6.0
+ cs.shape=sh
+ sb.add_child(cs)
+ sb.position=Vector3(p.x,height(p.x,p.z)+2.5,p.z)
+ add_child(sb)
+
+func terrain():
+ var st=SurfaceTool.new()
+ st.begin(Mesh.PRIMITIVE_TRIANGLES)
+ for x in range(-54,54):
+  for z in range(-54,54):
+   var a=ground(x,z)
+   var b=ground(x+1,z)
+   var c=ground(x+1,z+1)
+   var d=ground(x,z+1)
+   var ridge=.5+.22*sin(x*.23+z*.41)+.18*sin(x*.5-z*.21)+.11*sin(z*.78)+rng.randf_range(-.065,.065)
+   var col=Color("21434e").lerp(Color("4b9891"),ridge)
+   var strip=abs(x+.4*z-1.4*sin(.38*z))
+   col=col.lerp(Color("cf8a64"),(1.-smoothstep(1.,3.8,strip+rng.randf()))*.70)
+   col=col.lerp(Color("655069"),smoothstep(1.,4.,a.y)*.85)
+   for point in [a,b,c,a,c,d]:
+    st.set_color(col)
+    st.add_vertex(point)
+ st.generate_normals()
+ var o=MeshInstance3D.new()
+ var terrain_mesh=st.commit()
+ o.mesh=terrain_mesh
+ var mat=StandardMaterial3D.new()
+ mat.vertex_color_use_as_albedo=true
+ mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+ o.material_override=mat
+ add_child(o)
+ var tb=StaticBody3D.new()
+ tb.collision_layer=1
+ tb.collision_mask=0
+ var tcs=CollisionShape3D.new()
+ tcs.shape=terrain_mesh.create_trimesh_shape()
+ tb.add_child(tcs)
+ add_child(tb)
+
+func grassland():
+ var st=SurfaceTool.new()
+ st.begin(Mesh.PRIMITIVE_TRIANGLES)
+ for i in 17000:
+  var x=rng.randf_range(-39,39)
+  var z=rng.randf_range(-39,39)
+  if abs(x+.4*z-1.4*sin(.38*z))<1.9 or sin(.5*x+.27*z)+cos(.6*z)<-.6: continue
+  var tone=Color("3cc8a6").lerp(Color("91b4be"),rng.randf())
+  if sin(x*.4+z*.35)>.82: tone=Color("fb9660")
+  for blade in 4:
+   var p=ground(x+rng.randf_range(-.17,.17),z+rng.randf_range(-.17,.17))
+   p.y-=.055
+   var h=rng.randf_range(.14,.49)
+   var w=Vector3(.048,0,0).rotated(Vector3.UP,rng.randf()*TAU)
+   st.set_color(Color("1d4856"))
+   st.add_vertex(p-w)
+   st.add_vertex(p+w)
+   st.set_color(tone)
+   st.add_vertex(p+Vector3(.16,h,0)+w*2)
+ st.generate_normals()
+ var o=MeshInstance3D.new()
+ o.mesh=st.commit()
+ var mat=ShaderMaterial.new()
+ mat.shader=load("res://grass.gdshader")
+ o.material_override=mat
+ o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ grass.append(mat)
+ add_child(o)
+
+func tree(p,s):
+ var g=group(self,p)
+ g.scale=Vector3.ONE*s
+ g.rotation.y=rng.randf()*TAU
+ block(p,.52*s)
+ var fork=Vector3(.46,2.6,0)
+ rod(g,Vector3.DOWN*.3,fork,.32,"342940")
+ for i in 4:
+  var a=Vector3(.95,-.18,0).rotated(Vector3.UP,i*1.571)
+  rod(g,a,Vector3(.16,1.35,0),.15,"473453")
+ for i in 3:
+  var top=[Vector3(0,5.6,0),Vector3(1.95,4.,.4),Vector3(-1.2,3.3,-.6)][i]
+  var r=[2.18,1.31,.92][i]
+  rod(g,fork,top,.16,"402844")
+  var cap=group(g,top)
+  cap.rotation.z=.15*(i-1)
+  taper(cap,Vector3.ZERO,r,.29,.72,"9d3556",0,12)
+  taper(cap,Vector3(0,.38,0),r*.98,r,.09,"ff9969",.50,12)
+  taper(cap,Vector3(0,.65,0),r*.64,r,.49,"eb5860",.08,12)
+  taper(cap,Vector3(0,.97,0),.16,r*.65,.2,"ff8564",.13,12)
+  for k in 6:
+   var pt=Vector3(.78*r,.18,0).rotated(Vector3.UP,k*TAU/6)
+   var end=pt+Vector3.DOWN*rng.randf_range(.42,1.52)
+   rod(cap,pt,end,.017,"df707f",.26)
+   orb(cap,end,Vector3(.085,.18,.085),"ffd489",1.9)
+
+func wreck():
+ var g=group(self,Vector3(-5.9,.25,-4.9))
+ g.rotation=Vector3(-.21,-.52,-.23)
+ for j in range(-3,4):
+  var z=j*1.36
+  var rad=1.68 if j<2 else 1.68-(j-1)*.32
+  var hull=taper(g,Vector3(0,1.2,z),rad,rad,1.31,"c6ccc5" if j!=0 else "db522c",0,8)
+  hull.rotation.x=PI/2
+  for side in [-1,1]:
+   box(g,Vector3(side*rad*.935,1.48,z),Vector3(.15,.49,1.28),"1a2730")
+   box(g,Vector3(side*(rad*.94+.08),1.5,z),Vector3(.04,.06,.96),"a2ffef",1.2)
+   box(g,Vector3(side*rad*.67,2.18,z),Vector3(.19,.37,1.4),"263b47").rotation.z=side*.65
+  block(g.to_global(Vector3(0,1.2,z)),rad+.1)
+ box(g,Vector3(0,1.95,4.84),Vector3(1.35,.69,.78),"102938").rotation.x=.51
+ for i in [-1,1]:
+  var wing=group(g,Vector3(i*1.35,.83,-1))
+  wing.rotation.z=i*.39
+  wing.rotation.y=i*.48
+  box(wing,Vector3(i*1.6,0,0),Vector3(3.65,.29,2.6),"556574")
+  box(wing,Vector3(i*3.32,0,0),Vector3(.42,.38,2.65),"e95627")
+  for k in 3:
+   box(wing,Vector3(i*1.65,.17,-.75+.72*k),Vector3(2.5,.05,.09),"1b3441")
+  for k in 4: block(wing.to_global(Vector3(i*k,0,0)),1.14)
+ for x in [-.95,.95]:
+  var eng=group(g,Vector3(x,2.85,-3.3))
+  for j in 3:
+   taper(eng,Vector3(0,0,-j*.72),.58,.6,.68,["29303c","fb6229","4d5261"][j]).rotation.x=PI/2
+  taper(eng,Vector3(0,0,-1.82),.39,.39,.1,"fa481c",2.).rotation.x=PI/2
+ rod(g,Vector3(0,2.6,-1.),Vector3(.6,4.75,-1),.04,"17232e")
+ orb(g,Vector3(.6,4.75,-1),Vector3.ONE*.18,"ff5632",4.)
+ for i in 12:
+  var ember=Vector3(rng.randf_range(-.45,.45),3.,rng.randf_range(-2.,-1.))
+  taper(g,ember,0,.26,rng.randf_range(.6,1.9),"ff6a27",1.3)
+ lamp(g,Vector3(0,3.8,-1.6),"ff5924",4,7)
+ for j in 17:
+  var puff=orb(self,Vector3.ZERO,Vector3.ONE,"534e60")
+  var m=paint("534e60").duplicate()
+  m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+  puff.material_override=m
+  puff.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  smoke.append(puff)
+
+func resource_node(p,type):
+ var g=group(self,p)
+ g.rotation.y=rng.randf()*TAU
+ if type==0:
+  box(g,Vector3(0,.33,0),Vector3(1.32,.63,.91),"e65725")
+  box(g,Vector3(0,.67,0),Vector3(1.28,.10,.88),"e3d4b1")
+  for side in [-1,1]:
+   box(g,Vector3(side*.44,.35,0),Vector3(.12,.76,.99),"192d39")
+   box(g,Vector3(0,.34,side*.46),Vector3(.52,.27,.06),"2e3642")
+   box(g,Vector3(0,.34,side*.51),Vector3(.32,.09,.03),"ffba4e",2.)
+ elif type==1:
+  for j in 9:
+   var root=group(g,Vector3.ZERO)
+   root.rotation.y=j*TAU/9
+   var tip=Vector3(.63,rng.randf_range(.64,1.4),0)
+   rod(root,Vector3.ZERO,tip,.034,"39c995")
+   var leaf=orb(root,tip*.7,Vector3(.28,.93,.077),"6fe6ad",.18)
+   leaf.rotation.z=-.61
+   orb(root,tip,Vector3(.16,.32,.16),"dfef77",1.35)
+ else:
+  for j in 5:
+   var rock=group(g,Vector3.ZERO)
+   rock.rotation.y=j*TAU/5
+   rock.rotation.z=-j*.19
+   var h=rng.randf_range(.72,1.4)
+   taper(rock,Vector3(0,h*.5,0),.16,.22,h,"19aada",.55,5)
+   taper(rock,Vector3(0,h+.15,0),0,.16,.31,"83faff",1.9,5)
+ var marker=group(g,Vector3.UP*[1.17,1.92,2.18][type])
+ var tone=["ffbd62","eafa8c","70eaff"][type]
+ for i in 4:
+  var v=Vector3(0,.115,0).rotated(Vector3.FORWARD,i*PI/2)
+  rod(marker,v,v.rotated(Vector3.FORWARD,PI/2),.018,tone,2.)
+ nodes.append({"root":g,"type":type,"marker":marker,"taken":false})
+
+func build():
+ rng.seed=91214
+ ball.radial_segments=10
+ ball.rings=5
+ var world=WorldEnvironment.new()
+ add_child(world)
+ env=Environment.new()
+ world.environment=env
+ env.background_mode=Environment.BG_SKY
+ env.sky=Sky.new()
+ sky_mat=ShaderMaterial.new()
+ sky_mat.shader=load("res://sky.gdshader")
+ env.sky.sky_material=sky_mat
+ env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+ env.ambient_light_color=Color("aec9ff")
+ env.tonemap_mode=Environment.TONE_MAPPER_ACES
+ env.tonemap_exposure=.84
+ env.tonemap_white=4.0
+ env.fog_enabled=true
+ env.fog_density=.009
+ env.fog_sky_affect=.05
+ env.glow_enabled=true
+ env.glow_intensity=.52
+ sun=DirectionalLight3D.new()
+ add_child(sun)
+ sun.rotation_degrees=Vector3(-35,-42,0)
+ sun.shadow_enabled=true
+ sun.directional_shadow_max_distance=72.
+ sun.light_color=Color("ffe2b8")
+ terrain()
+ grassland()
+ wreck()
+ for i in 86:
+  var xz=Vector3(0,0,-rng.randf_range(52,99)).rotated(Vector3.UP,i*TAU/86.)
+  var h=rng.randf_range(6.,29.)
+  var spire=taper(self,xz+Vector3.UP*h*.36,rng.randf_range(.4,4.),rng.randf_range(6,22),h,"3e495e" if i%2 else "5d5265",0,6)
+  spire.rotation.z=rng.randf_range(-.24,.24)
+ for v in [Vector2(-10,1),Vector2(8,-6),Vector2(14,3),Vector2(-14,-18),Vector2(-6,9)]:
+  tree(ground(v.x,v.y),1.29)
+ for i in 90:
+  var p=ground(rng.randf_range(-36.,36.),rng.randf_range(-36.,36.))
+  if p.length()>13 and clear_at(p,2.4): tree(p,rng.randf_range(.66,1.6))
+ for i in 138:
+  var p=ground(rng.randf_range(-36.,36.),rng.randf_range(-36.,36.))
+  if p.length()<10. or not clear_at(p,1.6): continue
+  var radius=rng.randf_range(.39,1.55)
+  var stone=taper(self,p,radius*.56,radius,radius*1.54,"3e4f64",0,6)
+  stone.rotation.z=rng.randf_range(-.46,.46)
+  block(p,radius*.82)
+ for info in [[-1.8,2,0],[2.4,-1,0],[-1.9,-4.3,0],[4.4,2.3,1],[1.4,-5.,1],[-2.,-8.,1],[5.,-5.,2],[.4,-11.,2]]:
+  resource_node(ground(info[0],info[1]),info[2])
+ for i in 62:
+  var p=ground(rng.randf_range(-30.,30.),rng.randf_range(-30.,30.))
+  if p.length()>12. and clear_at(p,1.25): resource_node(p,i%3)
+ for i in 10:
+  var animal=group(self,Vector3.ZERO)
+  orb(animal,Vector3.ZERO,Vector3(.21,.22,.9),"261d3c")
+  for side in [-1,1]:
+   var wing=orb(animal,Vector3(side*.69,0,.13),Vector3(1.48,.075,.59),"201b39")
+   wing.rotation.y=side*-.34
+  birds.append(animal)
+ set_day(1.)
+
+func set_day(day):
+ sky_mat.set_shader_parameter("day",day)
+ sun.light_energy=.17+day*1.02
+ env.ambient_light_energy=.31+day*.26
+ env.fog_light_color=Color("283077").lerp(Color("cdada8"),day)
+ env.fog_light_energy=.55+day*.25
+ for mat in grass: mat.set_shader_parameter("light_level",day)
+
+func set_grass_decks(decks):
+ var arr=[]
+ var count=mini(decks.size(),64)
+ for i in 64:
+  arr.append(decks[i] if i<count else Vector4(1000.,1000.,0.,0.))
+ for mat in grass:
+  mat.set_shader_parameter("deck_count",count)
+  mat.set_shader_parameter("decks",arr)
+
+func _process(delta):
+ world_time+=delta
+ for i in smoke.size():
+  var age=fmod(world_time*.135+i/17.,1.)
+  var puff=smoke[i]
+  puff.position=Vector3(-5.05+sin(age*15+i)*.38+age*age*3.,3.56+age*8.,-6.-age*4.)
+  puff.scale=Vector3.ONE*(.64+age*2.9)
+  puff.material_override.albedo_color=Color(.21,.16,.22,.62*(1.-age))
+ for n in nodes:
+  if not n.taken:
+   n.marker.global_rotation.y=world_time*1.65
+ for i in birds.size():
+  var bird=birds[i]
+  var a=world_time*.113+i*.155
+  bird.position=Vector3(27*sin(a),12+cos(a*3)+i*.48,20*cos(a)-14)
+  bird.rotation.y=a-PI/2
+  bird.get_child(1).rotation.z=sin(world_time*3.+i)*.39
+  bird.get_child(2).rotation.z=-bird.get_child(1).rotation.z
+

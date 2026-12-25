@@ -1,0 +1,487 @@
+extends Node3D
+
+const GRID = 2.0
+const WALL_H = 2.5
+
+# Piece definitions: id, name, short, cost [alloy, reeds, crystal], snap_kinds, rot_step
+const PIECES = [
+	{"id": "foundation", "name": "Foundation", "short": "FOUND", "cost": [1, 0, 0], "snaps": ["deck_center"], "snap_rot": PI * 0.5},
+	{"id": "floor",      "name": "Floor / Roof", "short": "FLOOR", "cost": [1, 0, 0], "snaps": ["deck_center"], "snap_rot": PI * 0.5},
+	{"id": "wall",       "name": "Wall", "short": "WALL", "cost": [1, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
+	{"id": "doorway",    "name": "Doorway", "short": "DOOR", "cost": [1, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
+	{"id": "window",     "name": "Window Wall", "short": "WIN", "cost": [1, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
+	{"id": "pillar",     "name": "Pillar", "short": "POST", "cost": [1, 0, 0], "snaps": ["corner"], "snap_rot": PI * 0.5},
+	{"id": "roof",       "name": "Sloped Roof", "short": "ROOF", "cost": [0, 1, 0], "snaps": ["roof_center", "deck_center", "surface_center"], "snap_rot": PI * 0.5},
+	{"id": "stairs",     "name": "Stairs", "short": "STAIR", "cost": [1, 0, 0], "snaps": ["deck_center", "surface_center"], "snap_rot": PI * 0.5},
+	{"id": "heater",     "name": "Heater", "short": "HEAT", "cost": [1, 0, 1], "snaps": [], "snap_rot": PI / 12.0},
+	{"id": "beacon",     "name": "Distress Beacon", "short": "BEACON", "cost": [1, 0, 1], "snaps": [], "snap_rot": PI / 12.0},
+]
+
+var world
+var pieces = [] # Array of dicts: {id, node, body, pos, rot_y, sockets}
+var selected = 0
+var free_rot = 0.0
+var snap_steps = 0
+var ghost_root = Node3D.new()
+var ghost_piece = null
+var ghost_type = ""
+var preview_pos = Vector3.ZERO
+var preview_rot = 0.0
+var preview_valid = false
+var preview_snapped = false
+var preview_reason = ""
+var aim_dismantle = null
+var ghost_ok_mat = StandardMaterial3D.new()
+var ghost_bad_mat = StandardMaterial3D.new()
+
+func setup(basin):
+	world = basin
+	add_child(ghost_root)
+	ghost_root.visible = false
+	for pair in [[ghost_ok_mat, Color("56ffea", 0.45), Color("56ffea")], [ghost_bad_mat, Color("ff5c47", 0.45), Color("ff5c47")]]:
+		var m = pair[0]
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = pair[1]
+		m.emission_enabled = true
+		m.emission = pair[2]
+		m.emission_energy_multiplier = 1.15
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	rebuild_ghost()
+
+func piece_def(id_or_idx):
+	if id_or_idx is int:
+		return PIECES[clampi(id_or_idx, 0, PIECES.size() - 1)]
+	for d in PIECES:
+		if d.id == id_or_idx:
+			return d
+	return PIECES[0]
+
+func select_piece(idx):
+	selected = posmod(idx, PIECES.size())
+	snap_steps = 0
+	rebuild_ghost()
+
+func rotate_piece(dir):
+	free_rot = wrapf(free_rot + dir * (PI / 12.0), -PI, PI)
+	snap_steps = posmod(snap_steps + (1 if dir > 0 else -1), 4)
+
+func set_ghost_visible(v):
+	ghost_root.visible = v
+	if not v:
+		aim_dismantle = null
+
+func rebuild_ghost():
+	if ghost_piece:
+		ghost_piece.queue_free()
+		ghost_piece = null
+	var d = piece_def(selected)
+	ghost_type = d.id
+	ghost_piece = Node3D.new()
+	ghost_root.add_child(ghost_piece)
+	build_visuals(ghost_piece, d.id, true)
+	apply_ghost_mat(ghost_ok_mat)
+
+func apply_ghost_mat(mat):
+	if not ghost_piece:
+		return
+	for child in ghost_piece.get_children():
+		if child is MeshInstance3D:
+			child.material_override = mat
+			child.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func _add_box_col(body, pos, sz, rot = Vector3.ZERO):
+	var cs = CollisionShape3D.new()
+	var sh = BoxShape3D.new()
+	sh.size = sz
+	cs.shape = sh
+	cs.position = pos
+	cs.rotation = rot
+	body.add_child(cs)
+
+func build_visuals(parent, id, is_ghost = false):
+	match id:
+		"foundation":
+			# Top walking surface at y = 0.0
+			for j in 4:
+				world.box(parent, Vector3(0, -0.12, -0.75 + j * 0.5), Vector3(2.0, 0.24, 0.48), "687985" if j % 2 else "84949e")
+			for side in [-1, 1]:
+				world.box(parent, Vector3(side * 0.97, -0.10, 0), Vector3(0.08, 0.22, 2.02), "e97b37")
+				for z in [-0.82, 0.82]:
+					world.box(parent, Vector3(side * 0.82, -1.35, z), Vector3(0.24, 2.4, 0.24), "24334a")
+		"floor":
+			for j in 4:
+				world.box(parent, Vector3(0, -0.08, -0.75 + j * 0.5), Vector3(2.0, 0.16, 0.48), "73838f" if j % 2 else "8d9ca6")
+			world.box(parent, Vector3(0, -0.17, 0), Vector3(1.96, 0.06, 1.96), "2a3a4c")
+		"wall":
+			world.box(parent, Vector3(0, WALL_H * 0.5, 0), Vector3(2.0, WALL_H, 0.16), "3d5d6e")
+			world.box(parent, Vector3(0, 0.12, 0), Vector3(2.02, 0.24, 0.20), "273849")
+			world.box(parent, Vector3(0, WALL_H - 0.10, 0), Vector3(2.02, 0.20, 0.20), "c8cfba")
+			world.box(parent, Vector3(0, 1.32, 0), Vector3(1.96, 0.14, 0.19), "dd773a")
+		"doorway":
+			# 1.0m wide x 2.12m tall clear opening
+			for side in [-1, 1]:
+				world.box(parent, Vector3(side * 0.75, WALL_H * 0.5, 0), Vector3(0.50, WALL_H, 0.16), "3d5d6e")
+				world.box(parent, Vector3(side * 0.52, 1.06, 0), Vector3(0.08, 2.12, 0.22), "e97b37")
+			world.box(parent, Vector3(0, 2.31, 0), Vector3(2.0, 0.38, 0.18), "273849")
+			world.box(parent, Vector3(0, WALL_H - 0.08, 0), Vector3(2.02, 0.16, 0.20), "c8cfba")
+		"window":
+			world.box(parent, Vector3(0, 0.48, 0), Vector3(2.0, 0.96, 0.16), "3d5d6e")
+			world.box(parent, Vector3(0, 2.22, 0), Vector3(2.0, 0.56, 0.16), "3d5d6e")
+			for side in [-1, 1]:
+				world.box(parent, Vector3(side * 0.78, 1.45, 0), Vector3(0.44, 0.98, 0.16), "3d5d6e")
+			world.box(parent, Vector3(0, 0.96, 0), Vector3(1.18, 0.07, 0.22), "e97b37")
+			world.box(parent, Vector3(0, 1.94, 0), Vector3(1.18, 0.07, 0.22), "e97b37")
+			world.box(parent, Vector3(0, WALL_H - 0.08, 0), Vector3(2.02, 0.16, 0.20), "c8cfba")
+		"pillar":
+			world.box(parent, Vector3(0, WALL_H * 0.5, 0), Vector3(0.22, WALL_H, 0.22), "283749")
+			world.box(parent, Vector3(0, 0.35, 0), Vector3(0.26, 0.22, 0.26), "ff753f")
+			world.box(parent, Vector3(0, WALL_H - 0.12, 0), Vector3(0.26, 0.24, 0.26), "ced4bd")
+		"roof":
+			# Slopes from y=0.0 at z=+1.0 (eave) up to y=1.25 at z=-1.0 (ridge)
+			var slope_ang = atan2(1.25, 2.0)
+			var slope_len = sqrt(2.0 * 2.0 + 1.25 * 1.25)
+			for j in 4:
+				var p = world.box(parent, Vector3(-0.75 + j * 0.5, 0.625, 0), Vector3(0.48, 0.12, slope_len + 0.08), "e27b39" if j % 2 else "f1a14f")
+				p.rotation.x = slope_ang
+			for side in [-1, 1]:
+				var beam = world.box(parent, Vector3(side * 0.95, 0.54, 0), Vector3(0.10, 0.12, slope_len), "2b3c4f")
+				beam.rotation.x = slope_ang
+		"stairs":
+			# Rises from y=0.0 at z=+1.0 to y=2.5 at z=-1.0
+			var steps = 9
+			for i in steps:
+				var t = (i + 0.5) / float(steps)
+				var sy = t * WALL_H
+				var sz = lerpf(1.0, -1.0, t)
+				world.box(parent, Vector3(0, sy - 0.05, sz), Vector3(1.84, 0.10, 0.28), "7c8e99" if i % 2 else "62737f")
+			var ang = atan2(WALL_H, 2.0)
+			var rlen = sqrt(WALL_H * WALL_H + 4.0)
+			for side in [-1, 1]:
+				var strg = world.box(parent, Vector3(side * 0.94, WALL_H * 0.5 - 0.08, 0), Vector3(0.12, 0.18, rlen), "e97b37")
+				strg.rotation.x = ang
+		"heater":
+			world.box(parent, Vector3(0, 0.12, 0), Vector3(0.76, 0.24, 0.76), "253242")
+			world.taper(parent, Vector3(0, 0.55, 0), 0.28, 0.34, 0.66, "364657", 0.0, 8)
+			world.taper(parent, Vector3(0, 0.58, 0), 0.30, 0.30, 0.24, "ff8838", 2.4, 8)
+			world.taper(parent, Vector3(0, 0.96, 0), 0.16, 0.28, 0.18, "253242", 0.0, 8)
+			if not is_ghost:
+				world.lamp(parent, Vector3(0, 0.95, 0), "ff9d4d", 4.5, 9.5)
+		"beacon":
+			world.box(parent, Vector3(0, 0.48, 0), Vector3(1.24, 0.96, 0.62), "222e3f")
+			for i in 5:
+				world.box(parent, Vector3(-0.44 + i * 0.22, 0.52, 0.32), Vector3(0.12, 0.48, 0.04), "54ffee", 1.75)
+			world.rod(parent, Vector3(0, 0.9, -0.1), Vector3(0, 4.4, -0.1), 0.05, "ccd9da")
+			world.orb(parent, Vector3(0, 4.5, -0.1), Vector3(0.28, 0.28, 0.28), "62ffeb", 3.0)
+			if not is_ghost:
+				world.lamp(parent, Vector3(0, 4.5, -0.1), "64ffff", 2.4, 6.0)
+
+func build_colliders(body, id):
+	match id:
+		"foundation":
+			_add_box_col(body, Vector3(0, -0.12, 0), Vector3(2.0, 0.24, 2.0))
+		"floor":
+			_add_box_col(body, Vector3(0, -0.08, 0), Vector3(2.0, 0.16, 2.0))
+		"wall":
+			_add_box_col(body, Vector3(0, WALL_H * 0.5, 0), Vector3(2.0, WALL_H, 0.18))
+		"doorway":
+			_add_box_col(body, Vector3(-0.75, WALL_H * 0.5, 0), Vector3(0.50, WALL_H, 0.18))
+			_add_box_col(body, Vector3(0.75, WALL_H * 0.5, 0), Vector3(0.50, WALL_H, 0.18))
+			_add_box_col(body, Vector3(0, 2.31, 0), Vector3(2.0, 0.38, 0.18))
+		"window":
+			_add_box_col(body, Vector3(0, WALL_H * 0.5, 0), Vector3(2.0, WALL_H, 0.18))
+		"pillar":
+			_add_box_col(body, Vector3(0, WALL_H * 0.5, 0), Vector3(0.24, WALL_H, 0.24))
+		"roof":
+			var slope_ang = atan2(1.25, 2.0)
+			var slope_len = sqrt(2.0 * 2.0 + 1.25 * 1.25)
+			_add_box_col(body, Vector3(0, 0.625, 0), Vector3(2.0, 0.16, slope_len), Vector3(slope_ang, 0, 0))
+		"stairs":
+			# Smooth walkable ramp collider
+			var ang = atan2(WALL_H, 2.0)
+			var rlen = sqrt(WALL_H * WALL_H + 4.0)
+			_add_box_col(body, Vector3(0, WALL_H * 0.5 - 0.08, 0), Vector3(1.96, 0.16, rlen), Vector3(ang, 0, 0))
+		"heater":
+			_add_box_col(body, Vector3(0, 0.5, 0), Vector3(0.76, 1.0, 0.76))
+		"beacon":
+			_add_box_col(body, Vector3(0, 0.5, 0), Vector3(1.26, 1.0, 0.64))
+
+func local_sockets(id):
+	var s = []
+	match id:
+		"foundation", "floor":
+			for off in [Vector3(GRID, 0, 0), Vector3(-GRID, 0, 0), Vector3(0, 0, GRID), Vector3(0, 0, -GRID)]:
+				s.append({"pos": off, "rot": 0.0, "kind": "deck_center"})
+			s.append({"pos": Vector3.ZERO, "rot": 0.0, "kind": "surface_center"})
+			s.append({"pos": Vector3(0, 0, -1.0), "rot": 0.0, "kind": "wall_edge"})
+			s.append({"pos": Vector3(0, 0, 1.0), "rot": PI, "kind": "wall_edge"})
+			s.append({"pos": Vector3(-1.0, 0, 0), "rot": PI * 0.5, "kind": "wall_edge"})
+			s.append({"pos": Vector3(1.0, 0, 0), "rot": -PI * 0.5, "kind": "wall_edge"})
+			for sx in [-1.0, 1.0]:
+				for sz in [-1.0, 1.0]:
+					s.append({"pos": Vector3(sx, 0, sz), "rot": 0.0, "kind": "corner"})
+		"wall", "doorway", "window":
+			s.append({"pos": Vector3(0, WALL_H, 0), "rot": 0.0, "kind": "wall_edge"})
+			s.append({"pos": Vector3(GRID, 0, 0), "rot": 0.0, "kind": "wall_edge"})
+			s.append({"pos": Vector3(-GRID, 0, 0), "rot": 0.0, "kind": "wall_edge"})
+			s.append({"pos": Vector3(0, WALL_H, -1.0), "rot": 0.0, "kind": "deck_center"})
+			s.append({"pos": Vector3(0, WALL_H, 1.0), "rot": 0.0, "kind": "deck_center"})
+			s.append({"pos": Vector3(-1.0, 0, 0), "rot": 0.0, "kind": "corner"})
+			s.append({"pos": Vector3(1.0, 0, 0), "rot": 0.0, "kind": "corner"})
+		"pillar":
+			s.append({"pos": Vector3(0, WALL_H, 0), "rot": 0.0, "kind": "corner"})
+			for sx in [-1.0, 1.0]:
+				for sz in [-1.0, 1.0]:
+					s.append({"pos": Vector3(sx, WALL_H, sz), "rot": 0.0, "kind": "deck_center"})
+		"roof":
+			s.append({"pos": Vector3(GRID, 0, 0), "rot": 0.0, "kind": "roof_center"})
+			s.append({"pos": Vector3(-GRID, 0, 0), "rot": 0.0, "kind": "roof_center"})
+			s.append({"pos": Vector3(0, 0, -GRID), "rot": PI, "kind": "roof_center"})
+			s.append({"pos": Vector3(0, 1.25, -GRID), "rot": 0.0, "kind": "roof_center"})
+			s.append({"pos": Vector3(0, -1.25, GRID), "rot": 0.0, "kind": "roof_center"})
+		"stairs":
+			s.append({"pos": Vector3(0, WALL_H, -GRID), "rot": 0.0, "kind": "deck_center"})
+			s.append({"pos": Vector3(0, 0, GRID), "rot": 0.0, "kind": "deck_center"})
+			s.append({"pos": Vector3(GRID, 0, 0), "rot": 0.0, "kind": "deck_center"})
+			s.append({"pos": Vector3(-GRID, 0, 0), "rot": 0.0, "kind": "deck_center"})
+	return s
+
+func update_preview(cam, player_pos, bag, free_place = false):
+	var d = piece_def(selected)
+	if ghost_type != d.id:
+		rebuild_ghost()
+	ghost_root.visible = true
+	aim_dismantle = null
+
+	var space = get_world_3d().direct_space_state
+	var ray_from = cam.global_position
+	var ray_dir = -cam.global_basis.z
+	var ray_to = ray_from + ray_dir * 8.0
+	var q = PhysicsRayQueryParameters3D.create(ray_from, ray_to, 3) # layers 1 (world) + 2 (build)
+	var hit = space.intersect_ray(q)
+
+	var hit_pos = ray_from + ray_dir * 4.5
+	var hit_on_build = false
+	if not hit.is_empty():
+		hit_pos = hit.position
+		var col = hit.collider
+		if col and col.has_meta("piece"):
+			aim_dismantle = col.get_meta("piece")
+			hit_on_build = true
+	else:
+		hit_pos = world.ground(hit_pos.x, hit_pos.z)
+
+	var candidate_pos = hit_pos
+	var candidate_rot = free_rot
+	preview_snapped = false
+
+	if not free_place and d.snaps.size() > 0 and pieces.size() > 0:
+		var best_dist = 1.55
+		var best_sock = null
+		for p in pieces:
+			if p.pos.distance_to(hit_pos) > 5.5:
+				continue
+			for s in p.sockets:
+				if not (s.kind in d.snaps):
+					continue
+				var dist = s.world_pos.distance_to(hit_pos)
+				if dist < best_dist:
+					best_dist = dist
+					best_sock = s
+		if best_sock != null:
+			candidate_pos = best_sock.world_pos
+			candidate_rot = wrapf(best_sock.world_rot + snap_steps * d.snap_rot, -PI, PI)
+			preview_snapped = true
+
+	if not preview_snapped:
+		if d.id == "foundation":
+			var g = world.ground(candidate_pos.x, candidate_pos.z)
+			candidate_pos = Vector3(g.x, g.y + 0.30, g.z)
+		elif d.id in ["heater", "beacon"]:
+			if not hit_on_build:
+				candidate_pos = world.ground(candidate_pos.x, candidate_pos.z)
+		elif not hit_on_build:
+			candidate_pos = world.ground(candidate_pos.x, candidate_pos.z)
+
+	preview_pos = candidate_pos
+	preview_rot = candidate_rot
+	ghost_root.position = preview_pos
+	ghost_root.rotation = Vector3(0, preview_rot, 0)
+
+	preview_valid = validate_placement(d, preview_pos, preview_rot, player_pos, bag)
+	apply_ghost_mat(ghost_ok_mat if preview_valid else ghost_bad_mat)
+	return preview_valid
+
+func _same_slot_group(a, b):
+	var walls = ["wall", "doorway", "window"]
+	if a in walls and b in walls:
+		return true
+	var decks = ["foundation", "floor"]
+	if a in decks and b in decks:
+		return true
+	return a == b
+
+func validate_placement(d, p, rot_y, player_pos, bag):
+	preview_reason = ""
+	for i in 3:
+		if bag[i] < d.cost[i]:
+			preview_reason = "Need " + cost_text(d.cost)
+			return false
+	if Vector2(p.x, p.z).length() > 35.0:
+		preview_reason = "Outside survey tether"
+		return false
+	if d.id == "foundation":
+		if p.y - world.height(p.x, p.z) > 2.2:
+			preview_reason = "Too high above ground"
+			return false
+		if not world.clear_for_build(p, 1.35):
+			preview_reason = "Blocked by wreck or obstacle"
+			return false
+	elif d.id in ["heater", "beacon"]:
+		if not world.clear_for_build(p, 0.55):
+			preview_reason = "Obstructed"
+			return false
+	else:
+		if not world.clear_for_build(p, 0.65):
+			preview_reason = "Obstructed"
+			return false
+	# Prevent duplicate overlap in the same slot
+	for existing in pieces:
+		if existing.pos.distance_to(p) < 0.22 and _same_slot_group(existing.id, d.id):
+			preview_reason = "Already built here"
+			return false
+	# Prevent trapping player inside solid wall/heater/beacon
+	if d.id in ["wall", "heater", "beacon"] and player_pos.distance_to(p + Vector3.UP * 0.9) < 0.72:
+		preview_reason = "Too close to you"
+		return false
+	return true
+
+func place_piece(id, p, rot_y):
+	var root = Node3D.new()
+	root.position = p
+	root.rotation = Vector3(0, rot_y, 0)
+	add_child(root)
+	build_visuals(root, id, false)
+
+	var body = StaticBody3D.new()
+	body.collision_layer = 2
+	body.collision_mask = 0
+	root.add_child(body)
+	build_colliders(body, id)
+
+	var basis = Basis(Vector3.UP, rot_y)
+	var world_socks = []
+	for s in local_sockets(id):
+		world_socks.append({
+			"world_pos": p + basis * s.pos,
+			"world_rot": wrapf(rot_y + s.rot, -PI, PI),
+			"kind": s.kind
+		})
+
+	var rec = {
+		"id": id,
+		"node": root,
+		"body": body,
+		"pos": p,
+		"rot_y": rot_y,
+		"sockets": world_socks
+	}
+	body.set_meta("piece", rec)
+	pieces.append(rec)
+	if id == "foundation":
+		sync_grass_decks()
+	return rec
+
+func remove_piece(rec):
+	if not rec or not (rec in pieces):
+		return null
+	var d = piece_def(rec.id)
+	pieces.erase(rec)
+	if is_instance_valid(rec.node):
+		rec.node.queue_free()
+	if rec.id == "foundation":
+		sync_grass_decks()
+	return d.cost
+
+func clear_all():
+	for rec in pieces:
+		if is_instance_valid(rec.node):
+			rec.node.queue_free()
+	pieces.clear()
+	sync_grass_decks()
+
+func sync_grass_decks():
+	if not world or not world.has_method("set_grass_decks"):
+		return
+	var decks = []
+	for rec in pieces:
+		if rec.id == "foundation":
+			decks.append(Vector4(rec.pos.x, rec.pos.z, rec.rot_y, 1.15))
+	world.set_grass_decks(decks)
+
+func count_of(id):
+	var c = 0
+	for rec in pieces:
+		if rec.id == id:
+			c += 1
+	return c
+
+func nearest_piece(p, id, max_dist = 999.0):
+	var best = null
+	var bd = max_dist
+	for rec in pieces:
+		if rec.id != id:
+			continue
+		var d = rec.pos.distance_to(p)
+		if d < bd:
+			bd = d
+			best = rec
+	return best
+
+func has_heater_near(p, radius = 8.0):
+	return nearest_piece(p, "heater", radius) != null
+
+func shelter_state(p):
+	# Returns {sheltered: bool, roof: bool, walls: int, warm_heater: bool}
+	var space = get_world_3d().direct_space_state
+	var origin = p + Vector3.UP * 1.15
+	var up_q = PhysicsRayQueryParameters3D.create(origin, origin + Vector3.UP * 10.0, 2)
+	var roof = not space.intersect_ray(up_q).is_empty()
+	var walls = 0
+	for dir in [Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK]:
+		var hq = PhysicsRayQueryParameters3D.create(origin, origin + dir * 6.5, 2)
+		if not space.intersect_ray(hq).is_empty():
+			walls += 1
+	var warm_heater = has_heater_near(p, 8.0)
+	return {
+		"sheltered": roof and walls >= 2,
+		"roof": roof,
+		"walls": walls,
+		"warm_heater": warm_heater
+	}
+
+func serialize():
+	var arr = []
+	for rec in pieces:
+		arr.append({
+			"id": rec.id,
+			"p": [snappedf(rec.pos.x, 0.001), snappedf(rec.pos.y, 0.001), snappedf(rec.pos.z, 0.001)],
+			"r": snappedf(rec.rot_y, 0.0001)
+		})
+	return arr
+
+func deserialize(arr):
+	clear_all()
+	if not (arr is Array):
+		return
+	for row in arr:
+		if row is Dictionary and row.has("id") and row.has("p") and row.has("r"):
+			var p = row.p
+			place_piece(str(row.id), Vector3(float(p[0]), float(p[1]), float(p[2])), float(row.r))
+
+func cost_text(cost):
+	var names = ["alloy", "reed", "crystal"]
+	var parts = []
+	for i in 3:
+		if cost[i] > 0:
+			parts.append(str(cost[i]) + " " + names[i])
+	return ", ".join(parts)
