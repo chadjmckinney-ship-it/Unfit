@@ -1,0 +1,122 @@
+extends RefCounted
+
+const RADII=[100,150,200,300]
+const TIERS=["Basic","Advanced","Expanded","Metropolitan"]
+const COSTS=[[4,2,0,1,0,0],[8,4,0,2,1,0],[12,6,0,3,2,0]]
+const BUFFER={"fleetling":50,"grimmaw":100}
+const LOCAL=25.
+
+static func flat(p):
+ return Vector2(p.x,p.z)
+
+static func eligible(level,region):
+ return level=="Easy" or (level=="Normal" and region==0)
+
+static func refund(rec,base):
+ var total=base.duplicate()
+ for step in rec.tier:
+  for i in total.size(): total[i]+=COSTS[step][i]
+ return total
+
+# Check the bed, not the player. Use structural pieces only so a cluster
+# of stations or low furniture cannot masquerade as walls or roofing.
+static func covered(b,p):
+ var roof=false
+ var walls=0
+ for rec in b.pieces:
+  if rec.id not in ["roof","wall","window","doorway"]: continue
+  var local=(p-rec.pos).rotated(Vector3.UP,-rec.rot_y)
+  if rec.id=="roof":
+   if local.y< -1. and local.y>= -5. and absf(local.x)<=1.05 and absf(local.z)<=1.05: roof=true
+  elif local.y> -1. and local.y<1.6 and absf(local.x)<=1.1 and absf(local.z)<=6.5:
+   var normal=Vector3.BACK.rotated(Vector3.UP,rec.rot_y)*signf(local.z)
+   if absf(normal.z)>=absf(normal.x): walls|=1 if normal.z>0 else 2
+   else: walls|=4 if normal.x>0 else 8
+ return roof and (walls & (walls-1))!=0
+
+# Recompute only when pieces change. Overlapping cores extend an established
+# settlement when placed inside its footprint. Orphaned chains go offline.
+static func refresh(b):
+ if not b.claims_dirty: return
+ b.claims_dirty=false
+ var online=[]
+ for c in b.cores:
+  c.bench=b.nearest_piece(c.pos,"workbench",LOCAL)!=null
+  c.bed=false
+  c.roof=false
+  c.heat=false
+  c.link=null
+  for bed in b.beds:
+   if bed.pos.distance_to(c.pos)>LOCAL: continue
+   c.bed=true
+   if not covered(b,bed.pos): continue
+   c.roof=true
+   if b.has_heater_near(bed.pos):
+    c.heat=true
+    break
+  c.active=c.bench and c.heat
+  if c.active: online.append(c)
+ var i=0
+ while i<online.size():
+  var parent=online[i]
+  i+=1
+  for c in b.cores:
+   if c.active or flat(c.pos).distance_to(flat(parent.pos))>RADII[parent.tier]: continue
+   c.active=true
+   c.link=parent
+   online.append(c)
+
+static func upgrade(g,c):
+ if c not in g.builder.cores or not c.active or c.tier>=COSTS.size(): return false
+ var cost=COSTS[c.tier]
+ for i in cost.size():
+  if g.bag[i]<cost[i]: return false
+ for i in cost.size(): g.bag[i]-=cost[i]
+ c.tier+=1
+ g.builder.claims_dirty=true
+ refresh(g.builder)
+ return true
+
+# Query for wildlife integration. Pass absolute map coordinates in metres.
+# Returns zero outside coverage, otherwise the strongest field's outward normal.
+static func avoid(g,p,kind,extra=0.):
+ var b=g.builder
+ if b.cores.is_empty() or g.difficulty in ["Hard","Hardcore"] or not BUFFER.has(kind): return Vector3.ZERO
+ refresh(b)
+ var here=flat(p)
+ if g.difficulty=="Normal" and g.world.Landscape.distance_left(here)<0.: return Vector3.ZERO
+ var best=0.
+ var way=Vector3.ZERO
+ for c in b.cores:
+  if not c.active or not eligible(g.difficulty,c.region): continue
+  var diff=here-flat(c.pos)
+  var depth=RADII[c.tier]+BUFFER[kind]+extra-diff.length()
+  if depth>best:
+   best=depth
+   way=Vector3(diff.x,0.,diff.y).normalized() if diff.length_squared()>.001 else Vector3.RIGHT
+ return way
+
+static func model(w,parent,id):
+ if id=="bed":
+  for side in [-1,1]:
+   w.box(parent,Vector3(.42*side,.24,0),Vector3(.08,.17,1.86),"945946")
+   for end in [-1,1]:
+    w.box(parent,Vector3(.4*side,.15,.83*end),Vector3(.11,.3,.11),"413847")
+  w.box(parent,Vector3(0,.32,0),Vector3(.84,.18,1.81),"ddd0ad")
+  w.box(parent,Vector3(0,.42,.23),Vector3(.89,.12,1.32),"28757b")
+  w.box(parent,Vector3(0,.485,-.34),Vector3(.88,.02,.09),"e3ad6f")
+  w.orb(parent,Vector3(0,.46,-.67),Vector3(.7,.15,.38),"fff0cf")
+  return
+ w.taper(parent,Vector3.UP*.11,.5,.62,.22,"22364a",0.,8)
+ w.taper(parent,Vector3.UP*.43,.34,.44,.46,"537184",0.,8)
+ w.taper(parent,Vector3.UP*.7,.47,.36,.12,"e59a62",0.,8)
+ w.taper(parent,Vector3.UP*.78,.41,.46,.06,"16293c")
+ w.orb(parent,Vector3.UP*1.15,Vector3.ONE*.38,"52ffdd",2.)
+ for i in 3:
+  var axis=Vector3.RIGHT.rotated(Vector3.UP,TAU*i/3.)
+  w.rod(parent,axis*.4+Vector3.UP*.74,axis*.56+Vector3.UP*1.34,.052,"8aabb4")
+  w.orb(parent,axis*.56+Vector3.UP*1.34,Vector3.ONE*.11,"ffbc71",1.7)
+ for i in 16:
+  var a=Vector3.RIGHT.rotated(Vector3.UP,TAU*i/16.)*.355
+  var b=a.rotated(Vector3.UP,TAU*.86/16.)
+  w.rod(parent,a+Vector3.UP*(1.15+a.z*.56),b+Vector3.UP*(1.15+b.z*.56),.013,"85fff0",2.)

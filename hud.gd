@@ -39,6 +39,24 @@ func comms(p,channel,line,wide=690):
   rect(icon.x-15+i*4.5,icon.y-h,2.4,h*2,ICE)
  label(p.x+82,p.y+27,channel)
  draw_multiline_string(regular,p+Vector2(82,54),line,HORIZONTAL_ALIGNMENT_LEFT,wide-104,18,3,PALE)
+# Project the footprint onto the actual terrain, including shifted origins.
+func core_preview(g):
+ var pos=g.builder.preview_pos
+ var base=g.Settlement.flat(pos)
+ var color=ICE if g.valid_site else ORANGE
+ var last=Vector2.ZERO
+ var visible_last=false
+ for i in 97:
+  var p=base+Vector2.from_angle(TAU*i/96.)*g.Settlement.RADII[0]
+  var ground=g.world.ground(p.x,p.y)+g.position+Vector3.UP*.65
+  var in_front=g.world.margin(p)>0 and -g.cam.global_basis.z.dot(ground-g.cam.global_position)>5.
+  if in_front:
+   var pt=projection(ground)
+   if visible_last and i%3!=0 and pt.y>205. and last.y>205.:
+    draw_line(last,pt,Color(color,.82),2.,true)
+   last=pt
+  visible_last=in_front
+
 func projection(p):
  if game.cam.is_position_behind(p): return Vector2(-1000,-1000)
  return (game.cam.unproject_position(p)-offset_hud)/factor
@@ -47,7 +65,7 @@ var offset_hud=Vector2.ZERO
 func _draw():
  if not game: return
  var g=game
- if g.mode in ["menu","pause","pack","cook","catalog","bench"]: return
+ if g.mode in ["menu","pause","pack","cook","catalog","bench","core","fallen"]: return
  var size_px=get_viewport_rect().size
  factor=min(size_px.x/1280.,size_px.y/720.)
  offset_hud=(size_px-Vector2(1280,720)*factor)*.5
@@ -145,6 +163,17 @@ func _draw():
   txt(Vector2(x+8,ry+27),short_res[i],12,PALE,mono)
   txt(Vector2(x+66,ry+29),str(g.bag[i]),19,Color(g.TINT[i]),bold)
  if g.building:
+  if g.builder.ghost_type=="core" and g.world.rescued:
+   core_preview(g)
+   var center_point=g.Settlement.flat(g.builder.preview_pos)
+   var hint="100 m radius    /    Build a homestead here"
+   g.Settlement.refresh(g.builder)
+   for core in g.builder.cores:
+    if core.active and center_point.distance_to(g.Settlement.flat(core.pos))<=g.Settlement.RADII[core.tier]:
+     hint="100 m radius    /    Link to "+core.title
+     break
+   rect(368,392,544,34,PANEL)
+   txt(Vector2(368,414),hint,16,ICE,mono,HORIZONTAL_ALIGNMENT_CENTER,544)
   rect(660,585,595,44,PANEL)
   rect(660,585,156,44,ICE)
   txt(Vector2(674,613),"TAB   Catalog",18,Color("071c25"),bold)
@@ -203,7 +232,8 @@ func _draw():
   rect(504,24,272,34,PANEL)
   label(521,46,"SCANNING   /   %d s   •   %d m"%[ceili(g.scanner),int(srange)])
  # Compass marker to nearest beacon, workbench, or foundation
- var anchor=g.builder.nearest_piece(g.pos,"beacon",999.0)
+ var anchor=g.builder.nearest_piece(g.pos,"core",999.)
+ if not anchor: anchor=g.builder.nearest_piece(g.pos,"beacon",999.0)
  if not anchor: anchor=g.builder.nearest_piece(g.pos,"workbench",999.0)
  if not anchor: anchor=g.builder.nearest_piece(g.pos,"foundation",999.0)
  var tracking=g.rescue.draw_navigation(self)
@@ -224,8 +254,12 @@ func _draw():
   var w=bold.get_string_size(g.prompt,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x+40
   rect(640-w*.5,435,w,44,PANEL)
   center(464,g.prompt,19,ORANGE if g.building and not g.valid_site else ICE,bold)
- var msg_y=450 if g.building else 510
- if g.message_time>0: comms(Vector2(26,msg_y),g.channel,g.message,675)
+ if g.message_time>0:
+  if g.building:
+   panel(26,211,440,135)
+   label(44,238,g.channel)
+   draw_multiline_string(regular,Vector2(44,264),g.message,HORIZONTAL_ALIGNMENT_LEFT,403,17,4,PALE)
+  else: comms(Vector2(26,510),g.channel,g.message,675)
  elif cold and not g.shelter.sheltered and not g.shelter.warm_heater:
   rect(26,520 if g.building else 581,420,45,PANEL)
   label(44,548 if g.building else 609,"COLD   /   Seek shelter, heater, or wreck heat",ORANGE)

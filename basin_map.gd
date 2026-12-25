@@ -119,6 +119,8 @@ const MARKERS=[Color("76ffe3"),Color("ffb666"),Color("ceafff"),Color("ffdf7b"),C
 var zoom=0
 var view=Vector2.ZERO
 var atlas
+var preview=null
+const Settlement=preload("res://settlement.gd")
 var labels={}
 var selected=0
 var drag=false
@@ -186,6 +188,11 @@ func handle(g,event):
     if d<closest:
      closest=d
      p=s.p
+   for c in g.builder.cores:
+    var d=screen(Settlement.flat(c.pos)).distance_to(anchor)
+    if d<closest:
+     closest=d
+     p=Settlement.flat(c.pos)
    t.set_pin(p)
   pan=Vector2.ZERO
   atlas=null
@@ -279,6 +286,37 @@ func bake(t):
    image.set_pixel(i,j,c)
  atlas=ImageTexture.create_from_image(image)
 
+func draw_cores(h,g):
+ var builder=g.builder
+ Settlement.refresh(builder)
+ var list=builder.cores.duplicate()
+ if preview!=null:
+  list.append({"pos":preview,"tier":0,"title":"PROPOSED CORE","active":true,"region":g.world.wilds.index_at(Settlement.flat(preview)),"preview":true})
+ for c in list:
+  var loc=Settlement.flat(c.pos)
+  var p=screen(loc)
+  var radius=Settlement.RADII[c.tier]
+  var extent=radius*scale_factor()
+  if not BOUNDS.grow(extent+45.).has_point(p): continue
+  var guarded=c.active and Settlement.eligible(g.difficulty,c.region)
+  var color=GOLD if c.has("preview") else (h.ICE if guarded else (h.PALE if c.active else h.ORANGE))
+  if zoom<=2:
+   h.draw_circle(p,extent,Color(color,.12))
+   h.draw_arc(p,extent,0.,TAU,72,color,2.,true)
+   if guarded:
+    for buffer in Settlement.BUFFER.values():
+     var edge=extent+buffer*scale_factor()
+     for i in 48:
+      var a=TAU*i/48.
+      if g.difficulty=="Normal" and g.world.Landscape.distance_left(loc+Vector2.from_angle(a)*(radius+buffer))<0.: continue
+      h.draw_arc(p,edge,a,a+.069,3,Color(color,.68),1.,true)
+  h.draw_rect(Rect2(p-Vector2.ONE*6.,Vector2.ONE*12.),INK)
+  h.draw_rect(Rect2(p-Vector2.ONE*4.,Vector2.ONE*8.),color)
+  if zoom==0:
+   var label_at=p-Vector2(100,extent+18.)
+   h.draw_rect(Rect2(label_at-Vector2(0,15),Vector2(200,21)),INK)
+   h.txt(label_at,c.title,14,color,h.bold,HORIZONTAL_ALIGNMENT_CENTER,200)
+
 func atlas_map(h,r):
  var t=r.game.trip
  if not atlas: bake(t)
@@ -304,6 +342,7 @@ func atlas_map(h,r):
   if origin.distance_to(dest)<5200.:
    h.draw_dashed_line(origin,dest,GOLD,1.65,6.,true)
   h.draw_arc(dest,12.,0.,TAU,32,GOLD,2.,true)
+ draw_cores(h,r.game)
  var wreck=screen(r.w.WRECK)
  if BOUNDS.has_point(wreck):
   pin(h,wreck,h.PALE)
@@ -360,4 +399,9 @@ func atlas_map(h,r):
   h.txt(Vector2(909,465),"Press E at a waystation to link it.",17,h.PALE)
   h.txt(Vector2(909,493),"Travel from linked stations or",17,h.DIM)
   h.txt(Vector2(909,518),"from the wreck on M.",17,h.DIM)
- h.label(909,645,"M  /  ESC     CLOSE MAP",h.ICE)
+ if preview!=null or not r.game.builder.cores.is_empty():
+  var note="CORE PREVIEW   /   100 m" if preview!=null else "SETTLEMENT CORES   /   "+str(r.game.builder.cores.size())
+  h.label(909,593,note,GOLD if preview!=null else h.ICE)
+  var detail={"Easy":"Dashed rings show planned buffers.","Normal":"Planned buffers stop at the Basin rim.","Hard":"No wildlife protection on Hard.","Hardcore":"No wildlife protection on Hardcore."}
+  h.txt(Vector2(909,618),detail[r.game.difficulty],16,h.DIM)
+ h.label(909,645,"M  /  ESC     "+("BACK TO PLACEMENT" if preview!=null else "CLOSE MAP"),h.ICE)

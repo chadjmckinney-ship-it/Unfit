@@ -17,6 +17,8 @@ const DETAILS={
  "stairs":"Connect two floors with a flight of timber steps.",
  "workbench":"Craft weapons, clothing and tool upgrades. Leave Build Mode and press E at the bench.",
  "heater":"Warm the area and cook meals. Leave Build Mode and press E nearby to cook.",
+ "core":"Rescue Issa first. Place near a sheltered, heated bed and a workbench. Press E to manage.",
+ "bed":"Rest after sunset. Add a roof, walls and a nearby heater to house a settlement.",
  "beacon":"Pick up the survivors’ distress call. Leave Build Mode and press E to listen."
 }
 
@@ -234,7 +236,7 @@ func draw_card(slot):
  var y=b.position.y
  var on=inspecting==idx
  var equipped=game.builder.selected==idx
- var enough=true
+ var enough=d.id!="core" or game.world.rescued
  for k in d.cost.size():
   if game.bag[k]<d.cost[k]: enough=false
  draw_rect(b.get_rect(),Color("183e4b" if on else "102937"))
@@ -256,7 +258,7 @@ func draw_card(slot):
  else:
   picture(d.id,x+10,y+17,151)
   text_at(x+3,y+138,d.name,16,WHITE,hud.bold,165,HORIZONTAL_ALIGNMENT_CENTER)
-  text_at(x+3,y+162,game.builder.cost_text(d.cost),14,ICE if enough else RED,hud.mono,165,HORIZONTAL_ALIGNMENT_CENTER)
+  text_at(x+3,y+162,"Rescue Issa" if d.id=="core" and not game.world.rescued else game.builder.cost_text(d.cost),14,ICE if enough else RED,hud.mono,165,HORIZONTAL_ALIGNMENT_CENTER)
 
 func draw_details(d):
  box(830,201,356,453,Color("0d2532"))
@@ -286,6 +288,7 @@ func draw_details(d):
    var available=int(game.bag[k]/d.cost[k])
    count=available if count<0 else mini(count,available)
   box(853,604,309,1,LINE)
-  if count>=0: tag(853,632,"CAN BUILD    ×%d"%count,ICE if count>0 else RED)
+  if d.id=="core" and not game.world.rescued: tag(853,632,"LOCKED    /    RESCUE ISSA",RED)
+  elif count>=0: tag(853,632,"CAN BUILD    ×%d"%count,ICE if count>0 else RED)
  draw_button(prev_button,"Previous")
  draw_button(next_button,"Next")

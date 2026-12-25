@@ -4,6 +4,10 @@ const GRID = 2.0
 const WALL_H = 2.5
 
 # Piece definitions: id, name, short, cat ("structure"|"station"), cost [timber, stone, reed, alloy, crystal, hide], snap_kinds, rot_step
+const Settlement = preload("res://settlement.gd")
+var cores = []
+var beds = []
+var claims_dirty = false
 const PIECES = [
 	{"id": "foundation", "name": "Stone Foundation", "short": "FOUND", "cat": "structure", "cost": [0, 1, 0, 0, 0, 0], "snaps": ["deck_center"], "snap_rot": PI * 0.5},
 	{"id": "floor",      "name": "Timber Floor",     "short": "FLOOR", "cat": "structure", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["deck_center"], "snap_rot": PI * 0.5},
@@ -16,6 +20,8 @@ const PIECES = [
 	{"id": "workbench",  "name": "Workbench",        "short": "BENCH", "cat": "station",   "cost": [2, 1, 0, 0, 0, 0], "snaps": [], "snap_rot": PI / 12.0},
 	{"id": "heater",     "name": "Heater",           "short": "HEAT",  "cat": "station",   "cost": [0, 0, 0, 1, 1, 0], "snaps": [], "snap_rot": PI / 12.0},
 	{"id": "beacon",     "name": "Distress Beacon",  "short": "BEACON","cat": "station",   "cost": [0, 0, 0, 1, 1, 0], "snaps": [], "snap_rot": PI / 12.0},
+	{"id": "core", "name": "Settlement Core", "short": "CORE", "cat": "station", "cost": [0, 0, 0, 2, 1, 0], "snaps": [], "snap_rot": PI / 12.0},
+	{"id": "bed", "name": "Field Bed", "short": "BED", "cat": "station", "cost": [2, 0, 2, 0, 0, 0], "snaps": [], "snap_rot": PI / 12.0},
 ]
 const CATS = ["structure", "station"]
 const CAT_NAMES = ["STRUCTURE", "STATIONS"]
@@ -128,6 +134,8 @@ func _add_box_col(body, pos, sz, rot = Vector3.ZERO):
 
 func build_visuals(parent, id, is_ghost = false):
 	match id:
+		"core", "bed":
+			Settlement.model(world, parent, id)
 		"foundation":
 			# Slate-stone deck, top walking surface at y = 0.0
 			for j in 4:
@@ -219,6 +227,10 @@ func build_visuals(parent, id, is_ghost = false):
 
 func build_colliders(body, id):
 	match id:
+		"core":
+			_add_box_col(body, Vector3(0, 0.74, 0), Vector3(0.88, 1.48, 0.88))
+		"bed":
+			_add_box_col(body, Vector3(0, 0.24, 0), Vector3(0.92, 0.48, 1.84))
 		"foundation":
 			_add_box_col(body, Vector3(0, -0.12, 0), Vector3(2.0, 0.24, 2.0))
 		"floor":
@@ -366,6 +378,9 @@ func _same_slot_group(a, b):
 
 func validate_placement(d, p, rot_y, player_pos, bag):
 	preview_reason = ""
+	if d.id == "core" and not world.rescued:
+		preview_reason = "Rescue Issa to unlock the Core"
+		return false
 	for i in 6:
 		if bag[i] < d.cost[i]:
 			preview_reason = "Need " + cost_text(d.cost)
@@ -390,11 +405,14 @@ func validate_placement(d, p, rot_y, player_pos, bag):
 			return false
 	# Prevent duplicate overlap in the same slot
 	for existing in pieces:
+		if d.id in ["core", "bed"] and existing.id in ["heater", "workbench", "beacon", "core", "bed"] and existing.pos.distance_to(p) < 1.05:
+			preview_reason = "Leave room between stations"
+			return false
 		if existing.pos.distance_to(p) < 0.22 and _same_slot_group(existing.id, d.id):
 			preview_reason = "Already built here"
 			return false
 	# Prevent trapping player inside solid wall/station
-	if d.id in ["wall", "workbench", "heater", "beacon"] and player_pos.distance_to(p + Vector3.UP * 0.9) < 0.72:
+	if d.id in ["wall", "workbench", "heater", "beacon", "core", "bed"] and player_pos.distance_to(p + Vector3.UP * 0.9) < 0.72:
 		preview_reason = "Too close to you"
 		return false
 	return true
@@ -431,6 +449,12 @@ func place_piece(id, p, rot_y):
 	}
 	body.set_meta("piece", rec)
 	pieces.append(rec)
+	if id == "core":
+		rec.merge({"title": "Settlement %02d" % (cores.size()+1), "tier": 0, "active": false, "region": world.wilds.index_at(Vector2(p.x,p.z))})
+		cores.append(rec)
+	elif id == "bed":
+		beds.append(rec)
+	claims_dirty = true
 	if id == "foundation":
 		sync_grass_decks()
 	return rec
@@ -440,17 +464,25 @@ func remove_piece(rec):
 		return null
 	var d = piece_def(rec.id)
 	pieces.erase(rec)
+	if rec.id == "core":
+		cores.erase(rec)
+	elif rec.id == "bed":
+		beds.erase(rec)
+	claims_dirty = true
 	if is_instance_valid(rec.node):
 		rec.node.queue_free()
 	if rec.id == "foundation":
 		sync_grass_decks()
-	return d.cost
+	return Settlement.refund(rec, d.cost) if rec.id == "core" else d.cost
 
 func clear_all():
 	for rec in pieces:
 		if is_instance_valid(rec.node):
 			rec.node.queue_free()
 	pieces.clear()
+	cores.clear()
+	beds.clear()
+	claims_dirty = true
 	sync_grass_decks()
 
 func sync_grass_decks():
@@ -511,6 +543,8 @@ func serialize():
 			"p": [snappedf(rec.pos.x, 0.001), snappedf(rec.pos.y, 0.001), snappedf(rec.pos.z, 0.001)],
 			"r": snappedf(rec.rot_y, 0.0001)
 		})
+		if rec.id == "core":
+			arr[-1].merge({"title": rec.title, "tier": rec.tier})
 	return arr
 
 func deserialize(arr):
@@ -520,7 +554,10 @@ func deserialize(arr):
 	for row in arr:
 		if row is Dictionary and row.has("id") and row.has("p") and row.has("r"):
 			var p = row.p
-			place_piece(str(row.id), Vector3(float(p[0]), float(p[1]), float(p[2])), float(row.r))
+			var rec = place_piece(str(row.id), Vector3(float(p[0]), float(p[1]), float(p[2])), float(row.r))
+			if rec.id == "core":
+				rec.title = row.get("title",rec.title)
+				rec.tier = int(row.get("tier",0))
 
 func cost_text(cost):
 	var names = ["timber", "stone", "reed", "alloy", "crystal", "hide"]

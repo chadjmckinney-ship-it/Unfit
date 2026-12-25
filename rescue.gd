@@ -141,7 +141,7 @@ func interact():
   CARRYING:
    stage=SAFE
    home=game.pos
-   game.say("Power rerouted. No more tether. Follow the %s pass to the Capwood. There’s a working waystation out there."%w.layout.pass_name(),10.,"ISSA   /   VELN ENGINEER")
+   game.say("Suit fixed. You’re free to roam. I added a Settlement Core to your plans. B, then Tab, then Stations.",10.,"ISSA   /   VELN ENGINEER")
   SAFE:
    game.say("The survey says no one can live here. You brought me home on foot. I’m filing a correction.",7.,"ISSA   /   VELN ENGINEER")
    return true

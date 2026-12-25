@@ -16,6 +16,9 @@ var index=0
 var notice
 var entry
 var seed_entry
+var level="Normal"
+var difficulty_buttons=[]
+var rule_label
 const Layout=preload("res://world_layout.gd")
 var prefs=ConfigFile.new()
 var sensitivity=1.
@@ -189,7 +192,11 @@ func draw_icon(b,icon,primary):
 func home():
  start_page("home")
  records=store.list_slots()
- latest=records[0] if records.size()>0 and records[0].valid else null
+ latest=null
+ for rec in records:
+  if store.can_play(rec):
+   latest=rec
+   break
  words("H U M A N   E X P E D I T I O N     /    0 1",126,66,440,15,ICE,game.hud.mono)
  words("UNFIT FOR",64,101,535,69,WHITE,ui_font)
  words("HABITATION",64,164,570,69,ICE,ui_font)
@@ -208,7 +215,8 @@ func paused(saved):
  words("F L I G H T   R E C O R D",126,65,510,16,ICE,game.hud.mono)
  words("Paused",65,111,510,63,WHITE,ui_font)
  words("%s   /   Day %d"%[game.slot_name,1+int(game.elapsed/game.Clock.DAY)],69,214,550,21,ICE,game.hud.bold)
- words("WORLD SEED   /   V%d    "%game.world.layout.generator+game.world.layout.key if game.world.layout.key!="" else "ORIGINAL WORLD",69,249,480,15,SOFT,game.hud.mono)
+ var seed_text="V%d    "%game.world.layout.generator+game.world.layout.key if game.world.layout.key!="" else "ORIGINAL WORLD"
+ words(game.difficulty.to_upper()+"   /   "+seed_text,69,249,530,15,SOFT,game.hud.mono)
  choice("Resume",0,"play",game.resume_play,true)
  choice("Save Game",1,"save",func(): saved_status(game.save_game()))
  choice("Settings",2,"settings",settings)
@@ -223,7 +231,7 @@ func saved_status(ok):
  notice.add_theme_color_override("font_color",WHITE if ok else ORANGE)
 
 func return_title():
- if not game.save_game():
+ if game.fallen=="" and not game.save_game():
   saved_status(false)
   return
  game.mode="menu"
@@ -251,7 +259,7 @@ func back():
 
 func new_game():
  start_page("new")
- heading("KHEPRI IX    /    LANDFALL BASIN","New Game")
+ heading("KHEPRI IX    /    30 × 30 KM    /    30-MINUTE DAYS","New Game")
  words("Name your landing",292,197,680,23,WHITE,game.hud.bold)
  entry=LineEdit.new()
  entry.max_length=28
@@ -280,11 +288,118 @@ func new_game():
  seed_entry.text=Layout.random_key()
  seed_entry.text_submitted.connect(func(_s): create_slot())
  button("Randomize",774,349,212,54,reroll)
- words("Landfall Basin   /   800 × 600 m      •      World   /   30 × 30 km",292,419,700,18,ICE,game.hud.bold)
- words("Rescue Issa to leave the Basin.   •   30-minute days   •   Esc skips the opening",292,456,700,16,SOFT)
- notice=words("",292,496,700,17,ORANGE)
+ words("Difficulty",292,409,400,21,WHITE,game.hud.bold)
+ words("Fixed for this save    /    Wildlife avoidance pending",472,413,514,16,SOFT,null,HORIZONTAL_ALIGNMENT_RIGHT)
+ difficulty_buttons.clear()
+ for i in store.DIFFICULTIES.size():
+  var label=store.DIFFICULTIES[i]
+  var b=button(label,292+176*i,448,166,44,choose_level.bind(label))
+  difficulty_buttons.append(b)
+ rule_label=words("",292,497,702,17,ICE)
+ notice=words("",292,524,700,16,ORANGE)
+ choose_level("Normal")
  button("Back",292,558,148,52,back)
  button("Start Game",748,558,238,52,create_slot,true)
+
+func choose_level(value):
+ level=value
+ for b in difficulty_buttons:
+  var active=b.text==value
+  var accent=ORANGE if b.text=="Hardcore" else ICE
+  b.add_theme_stylebox_override("hover",style(accent if active else Color("245361"),accent))
+  b.add_theme_color_override("font_hover_color",INK if active else WHITE)
+  b.add_theme_stylebox_override("normal",style(accent if active else Color("112c3b"),accent if active else Color("426171")))
+  for state in ["font_color","font_focus_color"]:
+   b.add_theme_color_override(state,INK if active else WHITE)
+ rule_label.text={
+  "Easy":"Core coverage in every biome. Emergency recovery is available.",
+  "Normal":"Core coverage in Landfall Basin only. Emergency recovery is available.",
+  "Hard":"No Core protection in any biome. Emergency recovery is available.",
+  "Hardcore":"Permanent death from combat or cold. No Core protection or recovery."
+ }[value]
+ rule_label.add_theme_color_override("font_color",ORANGE if value=="Hardcore" else ICE)
+
+const Settlement=preload("res://settlement.gd")
+
+func manage_core(c):
+ start_page("core")
+ var builder=game.builder
+ Settlement.refresh(builder)
+ var tier=c.tier
+ var protected_area=Settlement.eligible(game.difficulty,c.region)
+ var biome=game.world.Wilds.NAMES[c.region]
+ heading("SETTLEMENT CORE    /    "+biome.to_upper()+"    /    "+game.difficulty.to_upper(),Settlement.TIERS[tier]+"   ·   %d m radius"%Settlement.RADII[tier])
+ var name_box=LineEdit.new()
+ name_box.text=c.title
+ name_box.max_length=24
+ name_box.add_theme_font_override("font",game.hud.bold)
+ name_box.add_theme_font_size_override("font_size",21)
+ name_box.add_theme_stylebox_override("normal",style(Color("102e3b"),ICE))
+ place(name_box,292,212,480,48)
+ button("Rename",788,212,198,48,func(): rename_core(c,name_box.text))
+ name_box.text_submitted.connect(func(value): rename_core(c,value))
+ var state="LINKED    /    "+c.link.title if c.link else ("ONLINE" if c.active else "OFFLINE    /    Build nearby or link to an active Core")
+ words(state,292,279,690,17,ICE if c.active else ORANGE,game.hud.mono)
+ if c.link:
+  words("This Core extends the settlement. Keep the parent Core online.",292,315,685,18)
+ else:
+  var reqs=[["Bed within 25 m",c.bed],["Roof and 2 walls",c.roof],["Heater within 8 m of bed",c.heat],["Workbench within 25 m",c.bench]]
+  for i in 4:
+   var item=reqs[i]
+   words(("OK    " if item[1] else "Need    ")+item[0],292+350*(i%2),311+30*(i/2),345,17,ICE if item[1] else ORANGE)
+ var field="No wildlife protection here on "+game.difficulty+"."
+ if protected_area:
+  field="Planned buffers   /   Fleetlings +50 m   •   Grimmaws +100 m"
+  if game.difficulty=="Normal": field+="   •   Basin only"
+ words(field,292,383,700,17,SOFT)
+ words("Place another Core inside this radius to extend your settlement.",292,414,690,16,SOFT)
+ var can_upgrade=c.active and tier<Settlement.COSTS.size()
+ if tier<Settlement.COSTS.size():
+  var cost=Settlement.COSTS[tier]
+  words("Next   /   %s    ·    %d m"%[Settlement.TIERS[tier+1],Settlement.RADII[tier+1]],292,459,690,20,WHITE,game.hud.bold)
+  var x=292
+  for i in cost.size():
+   if cost[i]==0: continue
+   var enough=game.bag[i]>=cost[i]
+   if not enough: can_upgrade=false
+   words("%s  %d / %d"%[game.LABELS[i],game.bag[i],cost[i]],x,493,166,16,ICE if enough else ORANGE)
+   x+=169
+ else:
+  words("Maximum radius reached",292,464,690,20,ICE,game.hud.bold)
+ notice=words("",292,524,694,16,ORANGE)
+ button("Close",292,564,154,48,game.resume_play)
+ button("View map",462,564,170,48,func():
+  hide()
+  game.show_map()
+  game.rescue.chart.view=Settlement.flat(c.pos))
+ button("Upgrade" if tier<3 else "Max tier",756,564,230,48,upgrade_core.bind(c),true,false,can_upgrade)
+
+func rename_core(c,value):
+ var title=value.strip_edges().left(24)
+ if title=="":
+  notice.text="Enter a settlement name."
+  return
+ c.title=title
+ manage_core(c)
+ notice.text="Settlement renamed." if game.save_game() else "Save failed. Check disk space."
+
+func upgrade_core(c):
+ if not game.Settlement.upgrade(game,c): return
+ manage_core(c)
+ notice.text="Core upgraded." if game.save_game() else "Save failed. Check disk space."
+
+func memorial(saved):
+ start_page("fallen")
+ heading("HARDCORE    /    FINAL TRANSMISSION","Life signs lost")
+ words(game.slot_name,292,215,694,28,WHITE,game.hud.bold)
+ words("Day %d    /    %s    /    %s played"%[1+int(game.elapsed/game.Clock.DAY),game.fallen,store.duration(game.played)],292,275,690,19,ORANGE)
+ words("World seed    /    "+game.world.layout.key,292,317,680,17,SOFT,game.hud.mono)
+ if saved:
+  words("Your run has ended. This landing stays in Load Game as a fallen record.",292,409,700,18)
+  button("Main Menu",720,558,266,52,return_title,true)
+ else:
+  words("Could not save your final record. Check disk space and retry.",292,409,700,18,RED)
+  button("Retry save",720,558,266,52,game.record_death,true)
 
 func reroll():
  seed_entry.text=Layout.random_key()
@@ -305,7 +420,7 @@ func create_slot():
   seed_entry.grab_focus()
   return
  seed_entry.text=key
- if not game.start_landing(title,key):
+ if not game.start_landing(title,key,level):
   notice.text="Could not create the save. Check disk space and try again."
   return
  hide()
@@ -332,9 +447,11 @@ func show_load(offset):
    var seed_label="V%d  "%r.generator+r.world_seed if r.world_seed!="" else "Original world"
    words(seed_label,543,y+10,201,14,ICE,game.hud.mono,HORIZONTAL_ALIGNMENT_RIGHT)
   var desc="Unreadable save   /   "+store.local_date(r.stamp)
-  if r.valid: desc="Day %d    •    %s%s played    •    %s"%[r.day,"~" if r.estimated else "",store.duration(r.played),store.local_date(r.stamp)]
-  words(desc,307,y+38,440,15,SOFT)
-  button("Load",759,y+13,94,46,launch.bind(r),false,false,r.valid)
+  if r.valid:
+   desc="%s   •   Day %d   •   %s%s   •   %s"%[r.difficulty,r.day,"~" if r.estimated else "",store.duration(r.played),store.local_date(r.stamp)]
+   if r.fallen!="": desc="Hardcore   /   Fallen on day %d   /   %s"%[r.day,r.fallen]
+  words(desc,307,y+38,440,15,ORANGE if r.valid and r.fallen!="" else SOFT)
+  button("Fallen" if r.valid and r.fallen!="" else "Load",759,y+13,94,46,launch.bind(r),false,false,store.can_play(r))
   button("Delete",866,y+13,105,46,confirm_delete.bind(r),false,true)
  var note="No saved landings" if records.is_empty() else ""
  if records.any(func(r): return r.valid and r.estimated): note="~   Playtime estimated from the original save’s world clock."

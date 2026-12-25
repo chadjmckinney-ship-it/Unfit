@@ -5,6 +5,7 @@ const Clock=preload("res://planet_clock.gd")
 # Display names never become file paths. The original save stays in its own slot.
 const LEGACY="user://landing_01.json"
 const DIRECTORY="user://landings"
+const DIFFICULTIES=["Easy","Normal","Hard","Hardcore"]
 const CONFIG="user://interface.cfg"
 
 func is_number(v):
@@ -15,6 +16,8 @@ func numbers(a):
 
 func readable(d):
  if not d is Dictionary or not d.has_all(["pos","bag","elapsed","taken","pieces","yaw","pitch","warmth","heard","recoveries"]): return false
+ if not d.get("difficulty","Normal") in DIFFICULTIES: return false
+ if d.has("fallen") and (d.get("difficulty")!="Hardcore" or d.fallen not in ["Exposure","Combat"]): return false
  var version=d.get("version",2)
  if not is_number(version) or version!=floor(version) or version<2 or version>6: return false
  if version==6:
@@ -31,6 +34,10 @@ func readable(d):
  for piece in d.pieces:
   if not piece is Dictionary or not piece.get("id") is String or not is_number(piece.get("r")): return false
   if not numbers(piece.get("p")) or piece.p.size()!=3: return false
+  if piece.id=="core":
+   var tier=piece.get("tier",0)
+   if not is_number(tier) or tier!=floor(tier) or tier<0 or tier>3: return false
+   if not piece.get("title","") is String: return false
  for key in ["gear","combat","creatures"]:
   if not d.get(key,{}) is Dictionary: return false
  var f=d.get("food",{})
@@ -56,6 +63,8 @@ func info(path):
  var data=read_slot(path)
  var rec={"path":path,"title":"First Landing" if path==LEGACY else path.get_file().get_basename(),"valid":data!=null,"stamp":float(FileAccess.get_modified_time(path))}
  if data!=null:
+  rec.difficulty=data.get("difficulty","Normal")
+  rec.fallen=data.get("fallen","")
   rec.world_seed=data.get("world_seed","")
   rec.generator=int(data.get("generator",0))
   rec.title=data.get("slot_name",rec.title)
@@ -65,6 +74,9 @@ func info(path):
   rec.stamp=data.get("saved_at",rec.stamp)
   rec.count=data.pieces.size()
  return rec
+
+func can_play(rec):
+ return rec.valid and rec.fallen==""
 
 func list_slots():
  var slots=[]

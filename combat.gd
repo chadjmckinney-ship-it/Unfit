@@ -139,6 +139,7 @@ func take(amount,from):
  return result
 
 func down():
+ if g.end_run("Combat"): return
  g.recoveries+=1
  g.food.active=[]
  g.food.coffee_left=0.

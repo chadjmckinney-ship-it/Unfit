@@ -1,4 +1,7 @@
 extends Node3D
+const Settlement=preload("res://settlement.gd")
+var difficulty="Normal"
+var fallen=""
 var save_path=""
 var slot_name="First Landing"
 var played=0.
@@ -246,10 +249,12 @@ func select_world(key:String,revision=BASIN.Layout.VERSION,force=false):
  set_player_pos(world.ground(SPAWN.x,SPAWN.z)+Vector3.UP*.05)
  if menu: menu.apply_prefs()
 
-func start_landing(title,key=""):
+func start_landing(title,key="",level="Normal"):
  if mode!="menu": return false
  if key=="": key=BASIN.Layout.random_key()
  if not BASIN.Layout.valid(key): return false
+ if level not in records.DIFFICULTIES: return false
+ difficulty=level
  select_world(key)
  save_path=records.new_path()
  slot_name=title
@@ -287,6 +292,10 @@ func pause_play():
  if menu: menu.paused(ok)
 
 func resume_play():
+ if mode=="map" and rescue.chart.preview!=null:
+  rescue.chart.preview=null
+  building=true
+  builder.set_ghost_visible(true)
  provisions.hide()
  workbench.hide()
  mode="play"
@@ -307,10 +316,14 @@ func close_catalog(exit_build):
 
 func _notification(what):
  if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT and mode=="play" and not diagnostic: pause_play()
- if what==NOTIFICATION_WM_CLOSE_REQUEST and mode not in ["intro","menu"]: save_game()
+ if what==NOTIFICATION_WM_CLOSE_REQUEST and mode not in ["intro","menu"]:
+  if fallen!="" and not last_saved: record_death()
+  else: save_game()
 
 func show_map(links=false):
+ var preview=builder.preview_pos if building and builder.ghost_type=="core" and world.rescued else null
  open_screen("map")
+ rescue.chart.preview=preview
  trip.driving=false
  rescue.chart.open(self,links)
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
@@ -326,7 +339,11 @@ func _input(event):
    menu.back()
    get_viewport().set_input_as_handled()
    return
- if mode in ["menu","pause"]: return
+ if mode=="core" and event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
+  resume_play()
+  get_viewport().set_input_as_handled()
+  return
+ if mode in ["menu","pause","fallen","core"]: return
  if mode=="map":
   rescue.chart.handle(self,event)
   return
@@ -498,8 +515,10 @@ func find_target():
   if valid_site:
    var tag="SNAP" if builder.preview_snapped else "FREE"
    prompt="LMB / E    Place "+d.name+" ("+builder.cost_text(d.cost)+")  ["+tag+"]"
+   if d.id=="core": prompt="LMB / E    Place Core    /    2 alloy, 1 crystal"
   else:
    prompt=d.name+"    /    "+(builder.preview_reason if builder.preview_reason!="" else "Cannot place here")
+  if d.id=="core" and world.rescued: prompt+="    /    M  Preview area"
   return
  prompt=trip.prompt()
  if prompt!="": return
@@ -531,8 +550,8 @@ func find_target():
   return
  var fixture=near_fixture()
  if fixture!="":
-  prompt={"beacon":"E    Listen for survivors","heater":"E    Cook","workbench":"E    Use Workbench"}[fixture]
- if can_rest(): prompt+=("    /    " if prompt!="" else "")+"R    Rest until morning"
+  prompt={"core":"E    Manage settlement","bed":"R    Rest after sunset","beacon":"E    Listen for survivors","heater":"E    Cook","workbench":"E    Use Workbench"}[fixture]
+ if fixture!="bed" and can_rest(): prompt+=("    /    " if prompt!="" else "")+"R    Rest until morning"
  if prompt!="": return
  find_harvest()
  if harvest_target:
@@ -544,9 +563,9 @@ func find_target():
 func near_fixture():
  var best=""
  var score=-9.
- for id in ["workbench","heater","beacon"]:
+ for id in ["workbench","heater","beacon","core","bed"]:
   if id=="beacon" and heard: continue
-  var f=builder.nearest_piece(pos,id,3.2 if id=="workbench" else 3.5)
+  var f=builder.nearest_piece(pos,id,2.5 if id=="bed" else (3.2 if id=="workbench" else 3.5))
   if not f: continue
   var to=f.pos-pos
   to.y=0.
@@ -557,7 +576,7 @@ func near_fixture():
  return best
 
 func can_rest():
- if trip.active_station(): return true
+ if trip.active_station() or builder.nearest_piece(pos,"bed",2.5): return true
  if not heard: return false
  return builder.nearest_piece(pos,"beacon",3.5)!=null or (shelter.sheltered and builder.nearest_piece(pos,"heater",3.5)!=null)
 
@@ -680,7 +699,9 @@ func interact():
   var d=builder.piece_def(builder.selected)
   for i in 6: bag[i]-=d.cost[i]
   builder.place_piece(d.id,builder.preview_pos,builder.preview_rot)
-  if d.id=="workbench":
+  if d.id=="core":
+   say("Settlement Core placed. Leave Build Mode and press E at the Core to check its status.",6.)
+  elif d.id=="workbench":
    say("Workbench ready. Exit build mode (B) and press E at the bench to craft tools, weapons, and armor.",6.)
   elif builder.pieces.size()==1:
    say("First piece down. Tab opens the build catalog. Use R or the mouse wheel to rotate a piece.",7.)
@@ -726,6 +747,14 @@ func interact():
   find_target()
   return
  var fixture=near_fixture()
+ if fixture=="core":
+  open_screen("core")
+  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+  menu.manage_core(builder.nearest_piece(pos,"core",3.5))
+  return
+ if fixture=="bed":
+  rest()
+  return
  if fixture=="workbench":
   open_bench()
   return
@@ -770,6 +799,7 @@ func climate(dt):
   else:
    warmth-=dt*.202*(1.-food.cold_resist())*cold_mult()
  if warmth<=0.:
+  if end_run("Exposure"): return
   recoveries+=1
   warmth=80.
   creatures.clear_wild()
@@ -805,16 +835,32 @@ func _process(delta):
  find_target()
  update_harvest(dt)
  climate(dt)
+ if fallen!="": return
  food.tick(dt)
  combat.tick(dt)
  creatures.tick(dt)
+ if fallen!="": return
  scanner=max(0.,scanner-dt)
  message_time-=dt
  save_timer+=dt
  if save_timer>20: save_game()
 
+func end_run(reason):
+ if difficulty!="Hardcore": return false
+ if fallen!="": return true
+ fallen=reason
+ open_screen("fallen")
+ Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+ record_death()
+ return true
+
+func record_death():
+ if fallen=="": return
+ var saved=persist()
+ if menu: menu.memorial(saved)
+
 func save_game():
- if mode in ["intro","menu"] or save_path=="": return false
+ if fallen!="" or mode in ["intro","menu"] or save_path=="": return false
  return persist()
 
 func persist():
@@ -825,6 +871,8 @@ func persist():
  for i in world.harvestables.size():
   if world.harvestables[i].taken: harvested.append(i)
  var data={"version":5,"pos":[pos.x,pos.y,pos.z],"yaw":yaw,"pitch":pitch,"bag":bag,"gear":gear,"elapsed":elapsed,"warmth":warmth,"taken":taken,"harvested":harvested,"pieces":builder.serialize(),"heard":heard,"recoveries":recoveries,"food":food.serialize(),"combat":combat.serialize(),"creatures":creatures.serialize()}
+ data["difficulty"]=difficulty
+ if fallen!="": data["fallen"]=fallen
  data["issa"]=rescue.serialize()
  data["journey"]=trip.serialize()
  data["world_km"]=world.Wilds.WIDTH_KM
@@ -841,7 +889,8 @@ func persist():
 
 func load_game():
  var data=records.read_slot(save_path)
- if data==null: return false
+ if data==null or data.has("fallen") or fallen!="": return false
+ difficulty=data.get("difficulty","Normal")
  select_world(data.get("world_seed",""),int(data.get("generator",0)))
  slot_name=data.get("slot_name","First Landing")
  played=data.get("played",data.elapsed)
@@ -1040,6 +1089,7 @@ func verify():
  verify_basin()
  verify_layouts()
  assert(save_game())
+ preload("res://test_settlement.gd").verify(self)
  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
  print("PASS harvest trees/rocks, pickups, timber/stone build, workbench, gear, build tabs, snapping, dismantle, physics, shelter, heater, beacon, food, creatures, combat, save and reload")
  get_tree().quit()
