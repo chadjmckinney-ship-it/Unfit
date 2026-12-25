@@ -21,7 +21,7 @@ const WRECK_POS=Vector3(BASIN.WRECK.x,0,BASIN.WRECK.y)
 const RECIPES=[
  {"id":"cutter_mk2","group":"Tools","name":"Alloy Cutter Mk II","desc":"2x harvest speed and +2 bonus timber/stone yield","cost":[0,0,0,2,1,0]},
  {"id":"grader","group":"Tools","name":"Ground Grader","desc":"Level, raise (1 stone) or lower terrain for building","cost":[2,1,0,0,0,0],"line":"A powered earth blade. Nothing says permanent habitation like moving the dirt around."},
- {"id":"spear","group":"Weapons","name":"Spear","desc":"12 damage up close, 8 stamina a strike","cost":[2,1,1,0,0,0],"line":"A sharpened stick. Your species conquered a planet with those. I’ve read the file twice."},
+ {"id":"spear","group":"Weapons","name":"Spear","desc":"15 damage up close, 6 stamina a strike. Double when it is winded or staggered","cost":[2,1,1,0,0,0],"line":"A sharpened stick. Your species conquered a planet with those. I’ve read the file twice."},
  {"id":"sling","group":"Weapons","name":"Sling","desc":"10 damage at range, 1 stone a shot","cost":[1,0,2,0,0,0],"line":"You intend to throw rocks at it. Statistically, for humans, this works."},
  {"id":"hide_vest","group":"Armor","name":"Hide Vest","desc":"20% less damage and 25% slower heat loss","cost":[0,0,2,0,0,3]},
  {"id":"hide_cloak","group":"Armor","name":"Hide Cloak","desc":"Heavy insulation: 40% slower heat loss at night","cost":[0,0,2,0,0,4]},
@@ -462,7 +462,9 @@ func _input(event):
   KEY_4: combat.select(3)
   KEY_Q: scanner=8.
   KEY_SPACE:
-   if player.is_on_floor() and stamina>=8:
+   if combat.ready_to_dodge():
+    if player.is_on_floor(): combat.dodge(walk_input())
+   elif player.is_on_floor() and stamina>=8:
     player.velocity.y=5.9
     stamina-=8
   KEY_B:
@@ -477,14 +479,25 @@ func _input(event):
    if save_game(): say("Flight record saved.",2.)
  if primary and building: interact()
 
+func walk_input():
+ var move=Vector3.ZERO
+ if Input.is_physical_key_pressed(KEY_W): move+=aim
+ if Input.is_physical_key_pressed(KEY_S): move-=aim
+ if Input.is_physical_key_pressed(KEY_D): move+=aim.cross(Vector3.UP)
+ if Input.is_physical_key_pressed(KEY_A): move-=aim.cross(Vector3.UP)
+ return move
+
 func update_camera():
  aim=Vector3(-sin(yaw),0,-cos(yaw))
  cam.position=player.position+Vector3.UP*(1.66+sin(bob)*.029)
- cam.rotation=Vector3(pitch,yaw,0)
+ cam.rotation=Vector3(pitch,yaw,0)+combat.kick
 
 func move_player(delta,move,sprint):
  var speed=2.2 if combat.blocking else 4.5
- if combat.blocking: pass
+ if combat.dodging>0.:
+  speed=combat.DODGE_SPEED
+  move=combat.dodge_dir
+ elif combat.blocking: pass
  elif trip.driving and not building:
   speed=trip.DRIVE_SPEED
  elif sprint and stamina>1 and move.length()>.1:
@@ -871,12 +884,7 @@ func _process(delta):
  var dt=min(delta,.06)
  elapsed+=dt
  played+=delta
- var move=Vector3.ZERO
- if Input.is_physical_key_pressed(KEY_W): move+=aim
- if Input.is_physical_key_pressed(KEY_S): move-=aim
- if Input.is_physical_key_pressed(KEY_D): move+=aim.cross(Vector3.UP)
- if Input.is_physical_key_pressed(KEY_A): move-=aim.cross(Vector3.UP)
- move_player(dt,move,Input.is_key_pressed(KEY_SHIFT))
+ move_player(dt,walk_input(),Input.is_key_pressed(KEY_SHIFT))
  rescue.tick()
  trip.tick()
  find_target()

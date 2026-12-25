@@ -32,6 +32,8 @@ func hush():
  g.creatures.herd_day=g.creatures.night_day
  g.creatures.herd_wait=INF
  g.creatures.roam_wait=INF
+func jab():
+ return g.combat.attack() and g.combat.land()!=null
 func step(clock=1500.):
  g.elapsed=floor(g.elapsed/g.Clock.DAY)*g.Clock.DAY+clock
  g.creatures.tick(DT)
@@ -82,9 +84,9 @@ func run(game,home):
   walk_at(c)
   fight.cooldown=max(0.,fight.cooldown-DT)
   g.stamina=75.
-  if g.pos.distance_to(c.position)<2.4 and fight.attack(): blows+=1
+  if g.pos.distance_to(c.position)<2.4 and jab(): blows+=1
   step(100.)
- assert(c.state=="dead" and blows==2,"Fleetling blows "+str(blows)+" "+c.state)
+ assert(c.state=="dead" and blows==1,"Fleetling blows "+str(blows)+" "+c.state)
  # Nothing reaches the pack until the work is done: hide first, then meat
  assert(g.food.pantry.haunch==0 and g.bag[5]==0)
  g.find_target()
@@ -149,16 +151,16 @@ func run(game,home):
   step()
   secs+=DT
  print("Grimmaw winded after ",snappedf(secs,.1)," s, health ",fight.health," stamina ",g.stamina)
- assert(c.state=="winded" and fight.health==35. and g.stamina==0.)
+ assert(c.state=="winded" and fight.health==41.25 and g.stamina==25.)
  fight.blocking=false
  g.stamina=75.
  blows=0
  while c.state=="winded":
   walk_at(c)
   fight.cooldown=max(0.,fight.cooldown-DT)
-  if g.pos.distance_to(c.position)<2.4 and fight.attack(): blows+=1
+  if g.pos.distance_to(c.position)<2.4 and jab(): blows+=1
   step()
- assert(c.state=="dead" and blows==4,"Grimmaw blows "+str(blows)+" "+c.state)
+ assert(c.state=="dead" and blows==3,"Grimmaw blows "+str(blows)+" "+c.state)
  # Blocking with your back turned does nothing
  fight.health=60.
  g.stamina=75.
@@ -167,7 +169,8 @@ func run(game,home):
  assert(fight.take(20.,g.pos+Vector3(0,0,3))=="hit" and fight.health==40. and g.stamina==75.)
  fight.blocking=false
 
- # Three open hits: down, next morning, meals gone, supplies kept
+ await defense()
+ # Four open bites: down, next morning, meals gone, supplies kept
  c=await fresh("grimmaw",g.world.ground(0.,-13.))
  c.state="stalk"
  place(g.world.ground(0.,-3.))
@@ -497,7 +500,13 @@ func roamers(home):
  for i in 700: step(100.)
  var pack=b.all.filter(func(c): return c.roams)
  assert(pack.size()==b.ROAMERS and pack.all(func(c): return c.state=="roam" and not b.hunting(c)),"Roamers "+str(pack.size()))
- for c in pack: assert(c.position.distance_to(g.pos)>25.)
+ for c in pack:
+  assert(c.position.distance_to(g.pos)>25.)
+  assert(c.anchor.distance_to(g.pos)>=44. and pack.all(func(o): return o==c or o.anchor.distance_to(c.anchor)>20.),"Roamers bunched up")
+ # A killed one stays gone a while; the others are still about
+ b.hurt(pack[0],999.)
+ for i in 300: step(100.)
+ assert(b.all.filter(func(c): return c.roams and c.state!="dead").size()==b.ROAMERS-1)
  hush()
  var c=await fresh("grimmaw",g.world.ground(0.,-17.))
  c.roams=true
@@ -529,9 +538,116 @@ func roamers(home):
  b.hurt(c,5.,"sling")
  assert(c.state=="stalk")
  b.settle_down(c)
- step(1500.)
+ for i in 3: step(1500.)
  assert(c.state=="leave" and not c.roams)
  b.clear_wild()
  b.companion=pet
  b.all.append(pet)
  g.elapsed=g.Clock.DAY
+
+# Dodge, parry, and a thrust that connects mid-swing
+func defense():
+ var b=g.creatures
+ var f=g.combat
+ f.blocking=false
+ f.dodging=0.
+ f.dodge_wait=0.
+ f.health=60.
+ f.select(1)
+ # A lunge that meets a dodge costs it more wind and does nothing to you
+ for way in ["dodged","parried","sidestep"]:
+  var c=await fresh("grimmaw",g.world.ground(0.,-8.))
+  place(g.world.ground(0.,-3.),c.position)
+  g.stamina=75.
+  f.health=60.
+  c.state="crouch"
+  c.t=b.CROUCH
+  c.wind=100.
+  var ticks=0
+  while c.state=="crouch" and ticks<90:
+   step()
+   ticks+=1
+  assert(ticks>=35 and c.flared and c.state=="lunge")
+  if way=="dodged":
+   assert(f.dodge(Vector3.RIGHT) and not f.dodge(Vector3.RIGHT) and g.stamina==63.)
+   f.dodging=1.
+  elif way=="parried":
+   f.lowered=1.
+   f.blocking=true
+   f.guard(DT)
+  else: place(g.pos+Vector3(4.,0,0))
+  ticks=0
+  while c.state=="lunge" and ticks<60:
+   step()
+   ticks+=1
+  assert(f.health==60.,way+" still hurt")
+  assert(is_equal_approx(c.wind,60. if way=="parried" else 70.),way+" wind "+str(c.wind))
+  assert(c.state==("stagger" if way=="parried" else "recover"),way+" "+c.state)
+  if way=="parried":
+   assert(g.stamina==75.)
+   f.cooldown=0.
+   b.hurt(c,f.SPEAR_DAMAGE,"spear")
+   assert(c.hp==60. and c.push.length()>1. and f.mark==1.)
+  f.dodging=0.
+  f.dodge_wait=0.
+  f.blocking=false
+  f.guard(1.)
+ # Holding the block is only a block, and so is tapping it quickly
+ f.blocking=true
+ f.guard(DT)
+ for i in 12: f.guard(DT)
+ g.stamina=75.
+ place(g.world.ground(0.,-3.),g.pos+Vector3(0,0,-5))
+ assert(f.take(15.,g.pos+g.aim*2.)=="blocked" and g.stamina==65.)
+ f.blocking=false
+ f.guard(DT)
+ f.blocking=true
+ f.guard(DT)
+ assert(f.take(15.,g.pos+g.aim*2.)=="blocked")
+ f.blocking=false
+ f.guard(1.)
+ # The thrust lands partway through, not on the click
+ var c=await fresh("fleetling",g.world.ground(0.,-5.8))
+ c.state="winded"
+ c.t=99.
+ place(g.world.ground(0.,-3.),c.position)
+ f.cooldown=0.
+ g.stamina=75.
+ assert(f.attack() and c.hp==30. and g.stamina==69.)
+ for i in 3: f.tick(DT)
+ assert(c.hp==30.)
+ for i in 3: f.tick(DT)
+ assert(c.hp<=0. and c.state=="dead" and f.mark_big and not f.bits.is_empty())
+ for i in 30: f.tick(DT)
+ assert(f.bits.is_empty() and f.kick.length()<.002)
+ # The quick obstacle lookup must agree with the full one everywhere
+ var spots=RandomNumberGenerator.new()
+ spots.seed=9
+ var blocked=0
+ for i in 3000:
+  var q=Vector3(spots.randf_range(-440.,440.),0.,spots.randf_range(-320.,320.))
+  if i%2: q=Vector3(spots.randf_range(-60.,60.),0.,spots.randf_range(-60.,60.))
+  var r=[.5,.6,1.2][i%3]
+  var plain=g.world.clear_at(q,r)
+  assert(b.clear_at(q,r)==plain,"Lookup disagrees at "+str(q))
+  if not plain: blocked+=1
+ assert(blocked>50)
+ # A real dodge moves you about three and a half metres
+ place(g.world.ground(0.,-3.))
+ await beat(2)
+ var from=g.pos
+ g.stamina=75.
+ f.dodge_wait=0.
+ assert(f.dodge(Vector3.BACK))
+ var n=0
+ while f.dodging>0.:
+  # The body moves by real frame time, so match it
+  g.move_player(1./60.,Vector3.ZERO,false)
+  f.tick(1./60.)
+  n+=1
+ var far=Vector2(g.pos.x-from.x,g.pos.z-from.z).length()
+ print("Dodge covers ",snappedf(far,.1)," m in ",n," ticks")
+ assert(far>2.5 and far<4.5)
+ f.kick=Vector3.ZERO
+ f.health=60.
+ b.clear_wild()

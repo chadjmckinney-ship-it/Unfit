@@ -8,6 +8,12 @@ const HEATER_RING=8.
 const HERD=3
 const BOLT=100./6.
 const LUNGE=20.
+# A lunge that finds nothing, or gets turned aside, costs it more
+const MISS=30.
+const PARRIED=40.
+const BITE=15.
+const CROUCH=1.2
+const FLARE=.4
 const FEEDS=3
 const Clock=preload("res://planet_clock.gd")
 const DUSK=Clock.SUNSET
@@ -22,7 +28,12 @@ const HERD_AGAIN=360.
 const PATIENCE=90.
 const LOST=110.
 # By day a few wander their own ground. Come close and they warn you, then they mean it.
-const ROAMERS=2
+const ROAMERS=5
+const ROAM_FAR=150.
+const ROAM_LOST=190.
+const ELBOW_ROOM=35.
+# A killed one leaves its ground empty this long
+const VACANT=300.
 const WARN=12.
 const LOSE_INTEREST=28.
 const PROWL_RING=HEATER_RING+2.
@@ -63,6 +74,9 @@ class Creature extends CharacterBody3D:
  var roams=false
  var anchor=Vector3.ZERO
  var stare=0.
+ var hold=0.
+ var push=Vector3.ZERO
+ var flared=false
  var growl=0.
  # Where it was a moment ago, to notice it is walking into something
  var before=Vector3.ZERO
@@ -85,6 +99,7 @@ var arrived=0
 var herd_wait=0.
 var spawn_wait=0.
 var roam_wait=0.
+var vacant=[]
 var growl_wait=0.
 var working=false
 var skinned_one=false
@@ -107,6 +122,10 @@ func setup(game):
  sounds.howl=tone(2.4,func(u): return 150.+190.*sin(PI*min(1.,u*1.25)),.5,.05)
  sounds.growl=tone(1.,func(u): return 62.+20.*u,.6,.45)
  sounds.thud=tone(.16,func(u): return 130.-90.*u,.7,.3)
+ sounds.rise=tone(CROUCH,func(u): return 58.+95.*u*u,.85,.4)
+ sounds.stab=tone(.13,func(u): return 210.-150.*u,.9,.5)
+ sounds.whiff=tone(.16,func(u): return 420.-180.*u,.16,.9)
+ sounds.clang=tone(.28,func(u): return 760.-60.*u,.5,.12)
  sounds.yelp=tone(.3,func(u): return 620.-260.*u,.35,.04)
 
 func tone(secs,pitch,loud,rough):
@@ -143,7 +162,9 @@ func spawn(kind,p):
  var c=Creature.new()
  c.kind=kind
  c.collision_layer=8
- c.collision_mask=3
+ # Buildings only. Height places the feet, and shift() keeps it out of trees and rocks;
+ # sweeping against the valley floor mesh cost milliseconds a step.
+ c.collision_mask=2
  var cs=CollisionShape3D.new()
  var cap=CapsuleShape3D.new()
  # The capsule floats above the feet, so a foundation lip never stops a creature
@@ -235,10 +256,58 @@ func floor_at(p):
 func flat(v):
  v.y=0.
  return v.normalized() if v.length()>.001 else Vector3.ZERO
+# Same answer as world.clear_at, but only looks at trees and rocks near p. A felled one keeps
+# its slot with a negative radius, so the live radius is read every time.
+const CELL=12.
+const WIDEST=1.5
+var near_blocks={}
+var blocks_for=[]
+func clear_at(p,r):
+ var w=g.world
+ if r>WIDEST or maxf(absf(p.x),absf(p.z))>421.: return w.clear_at(p,r)
+ for i in blocks_near(p):
+  var b=w.blockers[i]
+  if b.y>0. and Vector2(p.x-b.x,p.z-b.z).length()<r+b.y: return false
+ return true
+func blocks_near(p):
+ var w=g.world
+ var stamp=[w.get_instance_id(),w.blockers.size()]
+ if blocks_for!=stamp:
+  blocks_for=stamp
+  near_blocks.clear()
+  for i in w.blockers.size():
+   var b=w.blockers[i]
+   var reach=absf(b.y)+WIDEST
+   for x in range(floori((b.x-reach)/CELL),floori((b.x+reach)/CELL)+1):
+    for z in range(floori((b.z-reach)/CELL),floori((b.z+reach)/CELL)+1):
+     var id=Vector2i(x,z)
+     if not near_blocks.has(id): near_blocks[id]=[]
+     near_blocks[id].append(i)
+ return near_blocks.get(Vector2i(floori(p.x/CELL),floori(p.z/CELL)),[])
+# Move, sliding along walls and round trunks
+func shift(c,step):
+ var was=c.position
+ var hit=c.move_and_collide(step)
+ if hit:
+  var rest=hit.get_remainder().slide(hit.get_normal())
+  rest.y=0.
+  c.move_and_collide(rest)
+ var p=c.position
+ if maxf(absf(p.x),absf(p.z))>421.:
+  if not clear_at(p,.35) and clear_at(was,.35): c.position=was
+  return
+ for i in blocks_near(p):
+  var b=g.world.blockers[i]
+  var gap=Vector2(p.x-b.x,p.z-b.z)
+  if b.y<=0. or gap.length()>=b.y+.35: continue
+  gap=(gap.normalized() if gap.length()>.01 else Vector2.RIGHT)*(b.y+.35)
+  # Through the body, so being pushed off a trunk can't push it through a wall
+  c.move_and_collide(Vector3(b.x+gap.x-p.x,0,b.z+gap.y-p.z))
+  p=c.position
 func open_way(p,d,reach):
  var end=p+d*reach
  if g.world.margin(Vector2(end.x,end.z))<2.: return false
- if not g.world.clear_at(p+d*min(reach,1.6),.5) or not g.world.clear_at(end,.5): return false
+ if not clear_at(p+d*min(reach,1.6),.5) or not clear_at(end,.5): return false
  return ray(p+Vector3.UP*1.,end+Vector3.UP*1.,2).is_empty()
 func steer(c,want,reach=2.6):
  for a in [0.,.45,-.45,.9,-.9,1.4,-1.4,2.,-2.]:
@@ -252,11 +321,7 @@ func turn(c,d,dt,rate=8.):
  c.rotation.y=atan2(-c.dir.x,-c.dir.z)
 func go(c,d,speed,dt):
  if d==Vector3.ZERO: return
- var hit=c.move_and_collide(d*speed*dt)
- if hit:
-  var rest=hit.get_remainder().slide(hit.get_normal())
-  rest.y=0.
-  c.move_and_collide(rest)
+ shift(c,d*speed*dt)
  var out=Vector2(c.position.x,c.position.z)
  if g.world.margin(out)<1.:
   out=g.world.confine(out,1.)
@@ -291,14 +356,16 @@ func tick(dt):
   clear_wild(false)
   herd_wait=0.
   roam_wait=0.
+  vacant.clear()
  if not night and clock<DUSK-26.:
   if not all.any(func(c): return c.kind=="fleetling" and c.state!="dead" and c.position.distance_to(g.pos)<LOST):
    herd_wait-=dt
    if herd_wait<=0.: spawn_herd()
   roam_wait-=dt
+  vacant=vacant.map(func(t): return t-dt).filter(func(t): return t>0.)
   if day_num>=1 and roam_wait<=0.:
-   roam_wait=10.
-   if all.filter(func(c): return c.roams and c.state!="dead").size()<ROAMERS: spawn_roamer()
+   roam_wait=2.
+   if all.filter(func(c): return c.roams and c.state!="dead").size()<ROAMERS-vacant.size(): spawn_roamer()
  if night:
   if day_num==0 and not howled and clock>DUSK+22.:
    howled=true
@@ -319,6 +386,12 @@ func tick(dt):
      spawn_wait=45.
  for c in all:
   c.pace=0.
+  if c.hold>0.:
+   c.hold-=dt
+   continue
+  if c.push!=Vector3.ZERO:
+   shift(c,c.push*dt)
+   c.push=c.push.move_toward(Vector3.ZERO,dt*22.)
   if c.state=="dead": rot(c,dt)
   elif c.pet: run_pet(c,dt)
   elif c.kind=="fleetling": run_fleetling(c,dt,night)
@@ -345,7 +418,7 @@ func spot(kind,near,far):
  for i in 300:
   var p=Vector3(rng.randf_range(near,far),0,0).rotated(Vector3.UP,rng.randf()*TAU)+g.pos
   if warded(p,kind,3.): continue
-  if g.world.margin(Vector2(p.x,p.z))<5. or not g.world.clear_at(p,1.2): continue
+  if g.world.margin(Vector2(p.x,p.z))<5. or not clear_at(p,1.2): continue
   if heater_near(g.world.ground(p.x,p.z),HEATER_RING+3.): continue
   if g.builder.pieces.any(func(b): return Vector2(b.pos.x-p.x,b.pos.z-p.z).length()<3.5): continue
   return g.world.ground(p.x,p.z)
@@ -357,7 +430,7 @@ func spawn_herd():
  if center==null: return
  for i in HERD:
   var p=center+Vector3(1.8,0,0).rotated(Vector3.UP,i*TAU/HERD)
-  if g.world.clear_at(p,.6): spawn("fleetling",g.world.ground(p.x,p.z))
+  if clear_at(p,.6): spawn("fleetling",g.world.ground(p.x,p.z))
 # Seconds after dusk. Drawn from the world seed and the day, so a reload meets the same night.
 func night_plan(day_num):
  var r=RandomNumberGenerator.new()
@@ -366,7 +439,14 @@ func night_plan(day_num):
  if day_num>=4: plan.append(r.randf_range(420.,510.))
  return plan
 func spawn_roamer():
- var p=spot("grimmaw",45.,80.)
+ var p=null
+ for i in 12:
+  p=spot("grimmaw",45.,ROAM_FAR)
+  if p==null: return false
+  # Never appear in plain view, or on top of another one
+  var way=flat(p-g.pos)
+  if (p.distance_to(g.pos)<100. and way.dot(g.aim)>.3) or all.any(func(o): return o.kind=="grimmaw" and not o.pet and o.state!="dead" and o.position.distance_to(p)<ELBOW_ROOM): p=null
+  else: break
  if p==null: return false
  var c=spawn("grimmaw",p)
  c.roams=true
@@ -470,7 +550,7 @@ func run_grimmaw(c,dt,night):
  var to=at-c.position
  to.y=0.
  var d=to.length()
- if c.position.distance_to(g.pos)>LOST:
+ if c.position.distance_to(g.pos)>(ROAM_LOST if c.roams else LOST):
   c.state="gone"
   return
  if c.roams and night:
@@ -487,7 +567,7 @@ func run_grimmaw(c,dt,night):
   settle_down(c)
   return
  # Settlement ground: it turns back at the line, paces there, and in the end goes elsewhere
- if c.state not in ["winded","eat","leave"]:
+ if c.state not in ["winded","stagger","eat","leave"]:
   var out=ward(c.position,c.kind)
   if out!=Vector3.ZERO:
    if c.state in ["crouch","lunge","circle","recover"]: c.state="stalk"
@@ -509,7 +589,7 @@ func run_grimmaw(c,dt,night):
    return
  # Light and heat keep wild ones back, even mid-hunt
  var fire=heater_near(c.position,HEATER_RING+.6)
- if fire and c.state not in ["winded","eat"]:
+ if fire and c.state not in ["winded","stagger","eat"]:
   if c.state in ["crouch","lunge"]: c.state="stalk"
   var out=flat(c.position-fire.pos)
   if out==Vector3.ZERO: out=Vector3.BACK
@@ -565,9 +645,12 @@ func run_grimmaw(c,dt,night):
    elif c.t<=0.:
     if can_reach(c,at): 
      c.state="crouch"
-     c.t=1.
+     c.t=CROUCH
      c.bored=0.
-     sound("growl",c.position)
+     sound("rise",c.position)
+     if not c.foe and not g.combat.taught:
+      g.combat.taught=true
+      g.say("It’s winding up to lunge. Hold right mouse to block. With it held, Space dodges the way you’re moving.",7.)
     else: c.t=1.
   "crouch":
    turn(c,flat(to),dt)
@@ -587,15 +670,24 @@ func run_grimmaw(c,dt,night):
     else:
      var day_was=int(g.elapsed/Clock.DAY)
      sound("thud",c.position)
-     g.combat.take(20.,c.position)
+     var met_with=g.combat.take(BITE,c.position)
+     if met_with=="dodged": c.struck=false
+     elif met_with=="parried":
+      c.push=flat(c.position-g.pos)*8.
+      if not wear(c,PARRIED):
+       c.state="stagger"
+       c.t=1.7
+      return
      if int(g.elapsed/Clock.DAY)!=day_was: return # the player went down and the night was cleared
    if c.t<=0.:
-    if not wear(c,LUNGE):
+    if not wear(c,LUNGE if c.struck else MISS):
      c.state="recover"
-     c.t=1.4
+     c.t=1.4 if c.struck else 1.9
   "recover":
    turn(c,flat(to),dt,3.)
    if d<3.2: go(c,steer(c,-flat(to)),3.,dt)
+   if c.t<=0.: c.state="stalk"
+  "stagger":
    if c.t<=0.: c.state="stalk"
   "winded":
    if c.t<=0.:
@@ -864,9 +956,9 @@ func finish_name():
 
 # ---- what the player can do to them ----
 
-func aimed(reach):
+func aimed(reach,wide=.78):
  var best=null
- var score=.78
+ var score=wide
  var look=-g.cam.global_basis.z
  for c in all:
   if c.state in ["dead","gone"]: continue
@@ -879,8 +971,8 @@ func aimed(reach):
    score=s
    best=c
  return best
-func in_reach(reach):
- var c=aimed(reach)
+func in_reach(reach,wide=.78):
+ var c=aimed(reach,wide)
  return null if c and c.pet else c
 func on_path(a,b):
  for c in all:
@@ -891,12 +983,20 @@ func on_path(a,b):
 
 func hurt(c,amount,by=""):
  if c.pet or c.state in ["dead","gone"]: return
- if c.state=="winded": amount*=2.
+ if c.state in ["winded","stagger"]: amount*=2.
  c.hp-=amount
  if by=="sling": c.stoned+=amount
  c.knock=1.
- sound("thud",c.position)
- if c.hp<=0.: return kill(c)
+ sound("stab" if by=="spear" else "thud",c.position)
+ if by!="":
+  # It feels every hit, but only a parry or its own exhaustion stops a lunge
+  c.hold=.07 if by=="spear" else .03
+  c.push=flat(c.position-g.pos)*(4.6 if by=="spear" else 2.6)
+ if c.hp<=0.:
+  kill(c)
+  if by!="": g.combat.felt(c,by)
+  return
+ if by!="": g.combat.felt(c,by)
  if c.kind=="fleetling" and c.state=="idle": start_bolt(c)
  elif c.kind=="grimmaw" and c.state in ["eat","scent","feast","roam","warn"]: c.state="stalk"
  # No free shots from inside the line
@@ -904,7 +1004,7 @@ func hurt(c,amount,by=""):
   c.state="leave"
   c.t=12.
 func kill(c):
- if c.roams: roam_wait=300.
+ if c.roams: vacant.append(VACANT)
  c.state="dead"
  c.ragged=c.stoned>=c.max_hp*.5
  c.collision_layer=0
@@ -964,22 +1064,28 @@ func animate(c,dt):
  for i in c.legs.size(): c.legs[i].rotation.x=swing*(1. if i in [0,3] else -1.)
  var low=0.
  var nose=0.
- if c.state=="winded":
+ if c.state in ["winded","stagger"]:
   low=-.24
   nose=-.35+sin(g.world.world_time*9.)*.08
  elif c.state=="crouch":
-  low=-.22
-  nose=.12
+  # Rear back, then drop flat just before it comes
+  low=.1 if c.t>FLARE else -.3
+  nose=.4 if c.t>FLARE else -.1
  elif c.state=="sleep": low=-.42
  elif c.state=="eat": nose=-.6+sin(g.world.world_time*11.)*.12
  elif c.state=="idle" and c.kind=="fleetling" and c.goal==Vector3.ZERO: nose=-.9
  c.rig.position.y=lerpf(c.rig.position.y,low,min(1.,dt*8.))
- c.rig.position.x=sin(c.knock*22.)*.06*c.knock
- c.rig.rotation.x=lerpf(c.rig.rotation.x,.16 if c.state=="lunge" else (-.1 if c.state=="crouch" else 0.),min(1.,dt*10.))
+ c.rig.position.x=sin(c.knock*22.)*.13*c.knock
+ c.rig.rotation.z=sin(c.knock*15.)*.16*c.knock
+ c.rig.rotation.x=lerpf(c.rig.rotation.x,.16 if c.state=="lunge" else ((.3 if c.t>FLARE else -.2) if c.state=="crouch" else 0.),min(1.,dt*10.))
  c.head.rotation.x=lerpf(c.head.rotation.x,nose,min(1.,dt*7.))
- var bright=1.9 if c.state in ["crouch","prowl","warn"] else (.35 if c.state in ["winded","sleep"] else 1.)
+ var flare=c.kind=="grimmaw" and not c.pet and (c.state=="lunge" or (c.state=="crouch" and c.t<=FLARE))
+ if flare!=c.flared:
+  c.flared=flare
+  for e in c.eyes: e.material_override=g.world.paint("ff3626" if flare else "ffb84d",7. if flare else 4.)
+ var bright=2.8 if flare else 1.9 if c.state in ["crouch","prowl","warn"] else (.35 if c.state in ["winded","stagger","sleep"] else 1.)
  for e in c.eyes: e.scale=Vector3.ONE*(.075 if c.kind=="grimmaw" else .06)*bright
- if c.state in ["winded","sleep","crouch"]:
+ if c.state in ["winded","stagger","sleep"] or (c.state=="crouch" and c.t<=FLARE):
   for i in c.legs.size(): c.legs[i].rotation.x=(-.55 if i in [0,2] else .55)*(1.4 if c.state=="sleep" else 1.)
  if c.has_meta("tail"):
   var happy=max(0.,c.get_meta("happy",0.)-dt)
@@ -1006,6 +1112,7 @@ func deserialize(d):
  herd_wait=0.
  spawn_wait=0.
  roam_wait=0.
+ vacant.clear()
  feeds=0
  last_fed=-1
  pet_name=""

@@ -302,9 +302,14 @@ func creature_bars(g):
   rect(562,390,156*clampf(g.carcass.work,0.,1.),6,ORANGE)
  if g.combat.blocking:
   draw_arc(Vector2(640,360),26,-PI*.85,-PI*.15,24,ICE if g.stamina>=g.combat.BLOCK_COST else ORANGE,3.,true)
+ if g.combat.mark>0.:
+  var tick=Color(ORANGE if g.combat.mark_big else PALE,g.combat.mark)
+  var far=17. if g.combat.mark_big else 13.
+  for s in [Vector2(1,1),Vector2(-1,1),Vector2(1,-1),Vector2(-1,-1)]: draw_line(Vector2(640,360)+s*7.,Vector2(640,360)+s*far,tick,3. if g.combat.mark_big else 2.,true)
  for c in g.creatures.all:
   if c.state in ["dead","gone"]: continue
   var d=c.position.distance_to(g.pos)
+  if c.kind=="grimmaw" and not c.pet and c.state in ["crouch","lunge"] and d<14.: threat(g,c)
   if d>(8. if c.pet else 22.): continue
   var xy=projection(c.global_position+Vector3.UP*(1.75 if c.kind=="grimmaw" else 2.15))
   if xy.x<60 or xy.x>1220 or xy.y<20 or xy.y>620: continue
@@ -315,8 +320,23 @@ func creature_bars(g):
   rect(xy.x-37,xy.y,74,13,Color("07151fcc"))
   rect(xy.x-35,xy.y+2,70.*clampf(c.hp/c.max_hp,0.,1.),4,Color("ff6f61"))
   rect(xy.x-35,xy.y+8,70.*clampf(c.wind/100.,0.,1.),3,ICE)
-  if c.state=="winded": txt(xy-Vector2(100,6),"WINDED",14,ORANGE,bold,HORIZONTAL_ALIGNMENT_CENTER,200)
+  if c.state=="stagger": txt(xy-Vector2(100,6),"STAGGERED",14,ICE,bold,HORIZONTAL_ALIGNMENT_CENTER,200)
+  elif c.state=="winded": txt(xy-Vector2(100,6),"WINDED",14,ORANGE,bold,HORIZONTAL_ALIGNMENT_CENTER,200)
   elif c.state=="crouch": txt(xy-Vector2(100,6),"!",26,Color("ff6f61"),bold,HORIZONTAL_ALIGNMENT_CENTER,200)
+# Something out of view is about to lunge: an arc on the side it is coming from
+func threat(g,c):
+ var to=c.position-g.pos
+ to.y=0.
+ to=to.normalized()
+ var ahead=g.aim.dot(to)
+ if ahead>.6: return
+ var a=atan2(g.aim.cross(Vector3.UP).dot(to),ahead)-PI*.5
+ var hot=c.state=="lunge" or c.t<=g.creatures.FLARE
+ var tone=Color("ff3626") if hot else ORANGE
+ draw_arc(Vector2(640,360),118,a-.38,a+.38,20,tone,9. if hot else 5.,true)
+ var tip=Vector2(640,360)+Vector2.from_angle(a)*140.
+ var side=Vector2.from_angle(a+PI*.5)*13.
+ draw_colored_polygon(PackedVector2Array([tip,Vector2(640,360)+Vector2.from_angle(a)*126.+side,Vector2(640,360)+Vector2.from_angle(a)*126.-side]),tone)
 func name_screen(g):
  rect(-1000,-1000,3280,2720,Color("030d198c"))
  panel(350,232,580,220)
