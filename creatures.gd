@@ -376,12 +376,15 @@ func tick(dt):
     night_day=day_num
     arrived=0
    arrivals=night_plan(day_num)
+   # With the Strider still on its rounds they are warier; with it gone they are bolder
+   if g.strider.spared: arrivals.pop_back()
+   elif g.strider.killed: arrivals.append(545.)
    spawn_wait-=dt
    var due=arrivals.filter(func(t): return clock>=DUSK+t).size()
    if due>arrived and spawn_wait<=0.:
     spawn_wait=5.
     # Any that were due while you were out of reach come as one
-    if all.filter(hunting).size()<2 and spawn_hunter():
+    if all.filter(hunting).size()<(3 if g.strider.killed else 2) and spawn_hunter():
      arrived=due
      spawn_wait=45.
  for c in all:
@@ -418,6 +421,7 @@ func spot(kind,near,far):
  for i in 300:
   var p=Vector3(rng.randf_range(near,far),0,0).rotated(Vector3.UP,rng.randf()*TAU)+g.pos
   if warded(p,kind,3.): continue
+  if kind=="grimmaw" and g.strider.scares(p,55.): continue
   if g.world.margin(Vector2(p.x,p.z))<5. or not clear_at(p,1.2): continue
   if heater_near(g.world.ground(p.x,p.z),HEATER_RING+3.): continue
   if g.builder.pieces.any(func(b): return Vector2(b.pos.x-p.x,b.pos.z-p.z).length()<3.5): continue
@@ -561,6 +565,15 @@ func run_grimmaw(c,dt,night):
  if not night and not c.roams and c.state not in ["leave","eat"]:
   c.state="leave"
   c.t=9.
+ # Nothing hunts under the Strider's feet
+ if c.state not in ["winded","stagger","eat","leave"] and g.strider.scares(c.position):
+  if c.state!="roam": c.state="roam" if c.roams else "stalk"
+  c.anchor=c.position
+  var from=flat(c.position-g.strider.p)
+  var run=steer(c,from if from!=Vector3.ZERO else Vector3.BACK)
+  turn(c,run,dt)
+  go(c,run,6.5,dt)
+  return
  if c.state in ["roam","warn"]: return roam(c,dt,c.position.distance_to(g.pos))
  # A roamer defends its patch; it doesn't chase you home
  if c.roams and c.state in ["stalk","circle"] and (d>LOSE_INTEREST or safe_ground(at)):

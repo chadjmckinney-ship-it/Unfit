@@ -193,7 +193,12 @@ func land():
  strike=-1.
  var c=g.creatures.in_reach(REACH,.62)
  if c: g.creatures.hurt(c,SPEAR_DAMAGE,"spear")
- else: g.creatures.sound("whiff")
+ else:
+  var at=g.strider.in_reach(REACH)
+  if at!=null:
+   g.strider.hurt(SPEAR_DAMAGE,"spear",at+Vector3.UP*1.2)
+   return g.strider
+  g.creatures.sound("whiff")
  return c
 
 func fly(dt):
@@ -213,20 +218,24 @@ func fly(dt):
   elif struck:
    g.creatures.hurt(struck,10.,"sling")
    s.life=0.
+  elif g.strider.on_path(from,to):
+   g.strider.hurt(10.,"sling",to)
+   s.life=0.
   s.node.position=to
  for s in shots:
   if s.life<=0.: s.node.queue_free()
  shots=shots.filter(func(s): return s.life>0.)
 
 # Returns "dodged", "parried", "blocked" or "hit". A block has to face the attacker and costs stamina.
-func take(amount,from):
+# Heavy blows can't be parried, and a block only takes half.
+func take(amount,from,heavy=false):
  var d=from-g.pos
  d.y=0.
  if dodging>0.: return "dodged"
  since_hit=0.
  var facing=g.aim.dot(d.normalized())>.3
  var hands=g.pos+Vector3.UP*1.35+g.aim*.9
- if blocking and facing and guard_age<=PARRY:
+ if blocking and facing and guard_age<=PARRY and not heavy:
   g.creatures.sound("clang")
   burst(hands,"fff0b0",14,4.5)
   kick=Vector3(.02,0,0)
@@ -237,9 +246,10 @@ func take(amount,from):
   return "parried"
  var result="hit"
  if g.has_gear("hide_vest"): amount*=.8
- if blocking and g.stamina>=BLOCK_COST and facing:
-  g.stamina-=BLOCK_COST
-  amount*=.25
+ var effort=BLOCK_COST*(2. if heavy else 1.)
+ if blocking and g.stamina>=effort and facing:
+  g.stamina-=effort
+  amount*=.5 if heavy else .25
   result="blocked"
   g.creatures.sound("clang")
   burst(hands,"ffd489",6)

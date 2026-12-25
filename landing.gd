@@ -36,6 +36,7 @@ var rescue=preload("res://rescue.gd").new()
 var builder=preload("res://build.gd").new()
 var food=preload("res://food.gd").new()
 var combat=preload("res://combat.gd").new()
+var strider=preload("res://strider.gd").new()
 var grader=preload("res://grader.gd").new()
 var creatures=preload("res://creatures.gd").new()
 var beast=null
@@ -233,13 +234,15 @@ func setup_world(key,revision=BASIN.Layout.VERSION):
  grader.setup(self)
  add_child(creatures)
  creatures.setup(self)
+ add_child(strider)
+ strider.setup(self)
 
 # The title scene previews the original world. Recreate its world-dependent
 # nodes together before restoring saved resource indices or building pieces.
 func select_world(key:String,revision=BASIN.Layout.VERSION,force=false):
  if key=="": revision=0
  if world.layout.key==key and world.layout.generator==revision and not force: return
- for node in [combat.view,combat,grader,creatures,food,builder,rescue,world]:
+ for node in [combat.view,combat,grader,strider,creatures,food,builder,rescue,world]:
   node.free()
  position=Vector3.ZERO
  world=BASIN.new()
@@ -250,6 +253,7 @@ func select_world(key:String,revision=BASIN.Layout.VERSION,force=false):
  combat=preload("res://combat.gd").new()
  grader=preload("res://grader.gd").new()
  creatures=preload("res://creatures.gd").new()
+ strider=preload("res://strider.gd").new()
  setup_world(key,revision)
  set_player_pos(world.ground(SPAWN.x,SPAWN.z)+Vector3.UP*.05)
  if menu: menu.apply_prefs()
@@ -502,7 +506,7 @@ func move_player(delta,move,sprint):
   speed=trip.DRIVE_SPEED
  elif sprint and stamina>1 and move.length()>.1:
   speed=7.6
-  stamina=max(0.,stamina-delta*12)
+  stamina=max(0.,stamina-delta*(7. if strider.relay else 12.))
  else: stamina+=delta*15*food.recovery()
  stamina=min(stamina,food.max_stamina())
  var horiz=move.normalized()*speed if move.length()>.01 else Vector3.ZERO
@@ -579,6 +583,8 @@ func find_target():
  prompt=trip.prompt()
  if prompt!="": return
  prompt=rescue.interaction()
+ if prompt!="": return
+ prompt=strider.prompt()
  if prompt!="": return
  beast=creatures.aimed(3.)
  if beast: prompt=creatures.prompt(beast)
@@ -692,6 +698,10 @@ func find_harvest():
    harvest_hit=rhit.position-position
 
 func update_harvest(dt):
+ if strider.work(dt,Input.is_physical_key_pressed(KEY_E)):
+  harvest_progress=0.
+  aim_beam(strider.work_at())
+  return
  if creatures.cut(dt,Input.is_physical_key_pressed(KEY_E)):
   harvest_progress=0.
   aim_beam(creatures.center(carcass))
@@ -775,6 +785,10 @@ func interact():
   save_game()
   return
  if trip.interact() or rescue.interact():
+  find_target()
+  return
+ if strider.prompt()!="":
+  strider.interact()
   find_target()
   return
  if beast and creatures.interact(beast):
@@ -895,6 +909,7 @@ func _process(delta):
  combat.tick(dt)
  grader.tick(dt)
  creatures.tick(dt)
+ strider.tick(dt)
  if fallen!="": return
  scanner=max(0.,scanner-dt)
  message_time-=dt
@@ -931,6 +946,7 @@ func persist():
  if fallen!="": data["fallen"]=fallen
  data["issa"]=rescue.serialize()
  data["journey"]=trip.serialize()
+ data["strider"]=strider.serialize()
  data["terrain"]=grader.serialize()
  data["world_km"]=world.Wilds.WIDTH_KM
  if world.layout.key!="":
@@ -986,6 +1002,7 @@ func load_game():
  warmth=float(data.warmth)
  heard=bool(data.heard)
  rescue.restore(data.get("issa"))
+ strider.deserialize(data.get("strider"),not data.has("strider") and trip.had_network(data.get("journey")))
  trip.restore(data.get("journey"))
  recoveries=int(data.recoveries)
  update_camera()
@@ -1154,7 +1171,7 @@ func verify():
  assert(heard and world.nodes[7].taken and world.nodes[0].taken)
  shelter=builder.shelter_state(pos)
  assert(shelter.sheltered and shelter.warm_heater)
- verify_basin()
+ await verify_basin()
  verify_layouts()
  assert(save_game())
  preload("res://test_settlement.gd").verify(self)
@@ -1294,6 +1311,14 @@ func verify_basin():
  var site=world.layout.station
  set_player_pos(world.ground(site.x-4.,site.y)+Vector3.UP*.06)
  trip.tick()
+ # Dead without the relay, and so is the drive
+ assert(not strider.relay and trip.interact() and trip.visited.is_empty() and not trip.can_jump())
+ trip.toggle_drive()
+ assert(not trip.driving)
+ strider.relay=true
+ trip.got_relay()
+ assert(trip.drive_ready)
+ trip.tick()
  assert(trip.interact() and trip.active_station() and trip.can_jump())
  var snapshot=records.read_slot(save_path)
  trip.restore(snapshot.journey)
@@ -1302,6 +1327,7 @@ func verify_basin():
  assert(trip.travel(trip.HOME) and pos.distance_to(SPAWN)<1.)
  assert(world.wilds.tiles.size()<=49)
  print("PASS 30 km bounds, day migration, streaming, station save and return")
+ await preload("res://test_strider.gd").new().run(self)
  print("PASS Basin, Strider route, tether, Issa pickup, delivery and saved unlock")
 
 func verify_food(home):

@@ -22,6 +22,19 @@ func setup(game):
  g=game
  reveal(Vector2.ZERO,420.)
 
+# Stations and the suit drive run off the long-range relay, and the Strider has it
+func powered(): return g.strider.relay
+func got_relay():
+ drive_ready=true
+ if g.world.rescued: open_world()
+func had_network(data):
+ if not data is Dictionary or not data.get("visited",[]) is Array: return false
+ for code in data.get("visited",[]):
+  if not code is String: continue
+  var point=g.world.wilds.site(Wilds.decode(code))
+  if point and point.kind in [0,3]: return true
+ return false
+
 func here():
  return Vector2(g.pos.x,g.pos.z)
 
@@ -41,7 +54,7 @@ func restore(data):
  scanned.clear()
  known.clear()
  visited.clear()
- drive_ready=false
+ drive_ready=powered()
  driving=false
  has_pin=false
  area=-1
@@ -79,7 +92,7 @@ func restore(data):
 func open_world(place_pin=true):
  var first=g.world.wilds.first_cell
  known[Wilds.code(first)]=g.world.wilds.site(first)
- if place_pin and visited.is_empty() and not has_pin: set_pin(g.world.layout.station)
+ if powered() and place_pin and visited.is_empty() and not has_pin: set_pin(g.world.layout.station)
 
 func set_pin(p):
  direction=g.world.confine(p)
@@ -133,6 +146,7 @@ func prompt():
  if visited.has(focus.key):
   if focus.site.kind in [0,3]: return "E    Waystation travel    /    R    Rest until morning"
   return ""
+ if focus.site.kind in [0,3] and not powered(): return "Dead station    /    It needs your long-range relay"
  return ["E    Link waystation and suit drive","E    Recover survey cargo","E    Download regional scan","E    Check in at the settlement","E    Survey the cave core"][focus.site.kind]
 
 func interact():
@@ -142,6 +156,9 @@ func interact():
   g.show_map(true)
   return true
  var point=focus.site
+ if point.kind in [0,3] and not powered():
+  g.say("No power. This runs off your ship’s long-range relay. The Strider in the Basin is still wearing it.",6.)
+  return true
  visited[focus.key]=true
  match point.kind:
   0,3:
@@ -176,7 +193,7 @@ func interact():
 
 func toggle_drive():
  if not drive_ready:
-  g.say("Link a waystation to power the suit drive. The first is %s of the wreck."%g.world.layout.pass_name(),5.)
+  g.say("The suit drive needs your long-range relay. It’s the orange light on the Strider’s back.",5.)
   return
  driving=not driving
  g.say("Suit drive engaged. V to walk." if driving else "Suit drive disengaged.",2.5)
@@ -222,6 +239,7 @@ func recover():
  focus={}
  nearest={}
  g.set_player_pos(g.world.ground(p.x,p.y)+Vector3.UP*.15)
+ g.strider.calm()
  g.yaw=0.
  g.pitch=0.
  g.update_camera()
@@ -231,12 +249,16 @@ func recover():
 
 func route():
  if has_pin: return {"p":direction,"label":"PIN"}
+ if not powered() and here().length()<900.: return {"p":Vector2(g.strider.p.x,g.strider.p.z),"label":"STRIDER"}
  if nearest: return {"p":nearest.p,"label":["RELAY","WRECK","ARRAY","DEPOT","CAVE"][nearest.kind]}
  return {}
 
 func objective():
  var p=here()
- if not drive_ready and p.length()<1100.: return [g.world.layout.pass_name().capitalize()+" pass","Link the Capwood waystation   /   E"]
+ if not powered() and p.length()<900.:
+  if g.strider.low(): return ["Cut the relay free","Hold E at the Strider’s shoulder"]
+  return ["Run down the Strider","It has your relay   /   Orange light"]
+ if visited.is_empty() and p.length()<1100.: return [g.world.layout.pass_name().capitalize()+" pass","Link the Capwood waystation   /   E"]
  var id=g.world.wilds.index_at(p)
  var sub=Wilds.ZONES[id][g.world.wilds.zone_at(p)]
  return [Wilds.NAMES[id],sub+("   /   V   Walk" if driving else "   /   V   Drive" if drive_ready else "   /   Q   Scan")]

@@ -343,6 +343,15 @@ func atlas_map(h,r):
    h.draw_dashed_line(origin,dest,GOLD,1.65,6.,true)
   h.draw_arc(dest,12.,0.,TAU,32,GOLD,2.,true)
  draw_cores(h,r.game)
+ var walker=r.game.strider
+ if walker.alive() and r.w.rescued:
+  var at=screen(Vector2(walker.p.x,walker.p.z))
+  if zoom==0 and BOUNDS.grow(-14).has_point(at):
+   var tone=h.ORANGE if not walker.relay else h.ICE
+   h.draw_arc(at,11.,0.,TAU,24,tone,2.,true)
+   h.draw_circle(at,5.,tone)
+   h.rect(at.x-62,at.y-37,124,21,INK)
+   h.txt(at-Vector2(62,22),"YOUR RELAY" if not walker.relay else "STRIDER",14,tone,h.mono,HORIZONTAL_ALIGNMENT_CENTER,124)
  var wreck=screen(r.w.WRECK)
  if BOUNDS.has_point(wreck):
   pin(h,wreck,h.PALE)
@@ -396,7 +405,7 @@ func atlas_map(h,r):
   h.txt(Vector2(909,522),"Travel   /   "+t.distance_text(dist) if dist>16. else "You are here",18,INK if dist>16. else h.DIM,h.bold,HORIZONTAL_ALIGNMENT_CENTER,314)
   h.label(909,565,"Trip time    "+h.clock(ceili(dist/t.DRIVE_SPEED)),h.DIM)
  else:
-  h.txt(Vector2(909,465),"Press E at a waystation to link it.",17,h.PALE)
+  h.txt(Vector2(909,465),"Press E at a waystation to link it." if t.powered() else "Dead. They need your long-range relay.",17,h.PALE)
   h.txt(Vector2(909,493),"Travel from linked stations or",17,h.DIM)
   h.txt(Vector2(909,518),"from the wreck on M.",17,h.DIM)
  if preview!=null or not r.game.builder.cores.is_empty():

@@ -143,6 +143,9 @@ func interact():
    home=game.pos
    game.say("Suit fixed. You’re free to roam. I added a Settlement Core to your plans. B, then Tab, then Stations.",10.,"ISSA   /   VELN ENGINEER")
   SAFE:
+   if not game.strider.relay:
+    game.say("See the orange light walking the rim? That’s your long-range relay, stuck in something very large. Nothing out there runs without it. You can’t catch it. You can make it regret running.",9.,"ISSA   /   VELN ENGINEER")
+    return true
    game.say("The survey says no one can live here. You brought me home on foot. I’m filing a correction.",7.,"ISSA   /   VELN ENGINEER")
    return true
  reset_state()

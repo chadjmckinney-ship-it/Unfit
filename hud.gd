@@ -293,7 +293,22 @@ func weapon_chips(g):
   rect(x,610,101,34,Color("0d2738f0") if on else PANEL)
   rect(x,610,101,3,ICE if on else Color("405764"))
   txt(Vector2(x+9,632),"%d %s"%[i+1,g.combat.WEAPONS[i].name.to_upper()],13,(ICE if on else PALE) if has else Color("5c707c"),mono)
+func boss_bar(g):
+ var b=g.strider
+ if not b.engaged() or b.dist()>150.: return
+ panel(430,112,420,37,ORANGE)
+ var word={"down":"DOWN","charge_up":"CHARGING","charge":"CHARGING","stomp_up":"STOMP","square":"CORNERED"}.get(b.state,"RUNNING")
+ label(444,130,"THE STRIDER")
+ txt(Vector2(690,130),word,13,Color("ff6f61") if word in ["CHARGING","STOMP"] else ORANGE,mono,HORIZONTAL_ALIGNMENT_RIGHT,146)
+ rect(444,137,392,5,Color("294151"))
+ var fill=b.cut if b.state=="down" and not b.relay else (b.hp/b.HEALTH if b.state=="down" else b.wind/100.)
+ rect(444,137,392*clampf(fill,0.,1.),5,(ORANGE if not b.relay else Color("ff6f61")) if b.state=="down" else ICE)
+ if b.state in ["charge_up","charge","stomp_up"]: threat(g,b.p,b.state=="charge" or b.t<=b.LOCK)
 func creature_bars(g):
+ boss_bar(g)
+ if g.strider.working:
+  rect(560,388,160,10,PANEL)
+  rect(562,390,156*clampf(g.strider.work_left if g.strider.relay else g.strider.cut,0.,1.),6,ORANGE)
  if g.combat.flash>0.:
   var a=g.combat.flash*.42
   for r in [[-1000,-1000,3280,1034],[-1000,686,3280,1034],[-1000,-1000,1034,2720],[1246,-1000,1034,2720]]: rect(r[0],r[1],r[2],r[3],Color(1.,.25,.18,a))
@@ -309,7 +324,7 @@ func creature_bars(g):
  for c in g.creatures.all:
   if c.state in ["dead","gone"]: continue
   var d=c.position.distance_to(g.pos)
-  if c.kind=="grimmaw" and not c.pet and c.state in ["crouch","lunge"] and d<14.: threat(g,c)
+  if c.kind=="grimmaw" and not c.pet and c.state in ["crouch","lunge"] and d<14.: threat(g,c.position,c.state=="lunge" or c.t<=g.creatures.FLARE)
   if d>(8. if c.pet else 22.): continue
   var xy=projection(c.global_position+Vector3.UP*(1.75 if c.kind=="grimmaw" else 2.15))
   if xy.x<60 or xy.x>1220 or xy.y<20 or xy.y>620: continue
@@ -324,14 +339,13 @@ func creature_bars(g):
   elif c.state=="winded": txt(xy-Vector2(100,6),"WINDED",14,ORANGE,bold,HORIZONTAL_ALIGNMENT_CENTER,200)
   elif c.state=="crouch": txt(xy-Vector2(100,6),"!",26,Color("ff6f61"),bold,HORIZONTAL_ALIGNMENT_CENTER,200)
 # Something out of view is about to lunge: an arc on the side it is coming from
-func threat(g,c):
- var to=c.position-g.pos
+func threat(g,at,hot):
+ var to=at-g.pos
  to.y=0.
  to=to.normalized()
  var ahead=g.aim.dot(to)
  if ahead>.6: return
  var a=atan2(g.aim.cross(Vector3.UP).dot(to),ahead)-PI*.5
- var hot=c.state=="lunge" or c.t<=g.creatures.FLARE
  var tone=Color("ff3626") if hot else ORANGE
  draw_arc(Vector2(640,360),118,a-.38,a+.38,20,tone,9. if hot else 5.,true)
  var tip=Vector2(640,360)+Vector2.from_angle(a)*140.
