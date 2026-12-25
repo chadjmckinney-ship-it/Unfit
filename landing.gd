@@ -12,6 +12,7 @@ const INTRO=[
  ["MARA   /   SHIP AI","I checked your homeworld. Earth rates a twelve. You can stop looking so pleased with yourself."]]
 var world=preload("res://basin.gd").new()
 var builder=preload("res://build.gd").new()
+var food=preload("res://food.gd").new()
 var hud=preload("res://hud.gd").new()
 var player=CharacterBody3D.new()
 var cam=Camera3D.new()
@@ -23,7 +24,7 @@ var bag=[0,0,0,0,0]
 var elapsed=0.
 var last_day_num=0
 var warmth=100.
-var stamina=100.
+var stamina=75.
 var mode="intro"
 var page=0
 var target=null
@@ -61,6 +62,8 @@ func _ready():
  world.build()
  add_child(builder)
  builder.setup(world)
+ add_child(food)
+ food.setup(world)
  setup_player()
  setup_beam()
  add_child(cam)
@@ -146,7 +149,7 @@ func resume_play():
 
 func _notification(what):
  if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT and mode=="play" and not diagnostic: pause_play()
- if what==NOTIFICATION_WM_CLOSE_REQUEST and mode=="play": save_game()
+ if what==NOTIFICATION_WM_CLOSE_REQUEST and mode!="intro": save_game()
 
 func _input(event):
  if diagnostic: return
@@ -200,6 +203,13 @@ func _input(event):
     say("New entry in the survey record. Permanent habitation confirmed. Population, one very stubborn human.",9.)
     save_game()
   return
+ if mode=="pack" or mode=="cook":
+  if key in [KEY_TAB,KEY_ESCAPE] or (mode=="cook" and key==KEY_E): resume_play()
+  else:
+   var pick=key-KEY_1
+   if mode=="pack" and pick>=0 and pick<food.FOODS.size(): eat_food(food.FOODS[pick])
+   elif mode=="cook" and pick>=0 and pick<food.cooked().size(): cook_food(food.cooked()[pick])
+  return
  if building:
   var num_keys=[KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9,KEY_0]
   var idx=num_keys.find(key)
@@ -216,6 +226,8 @@ func _input(event):
     builder.set_ghost_visible(false)
    else: pause_play()
   KEY_E: interact()
+  KEY_R: rest()
+  KEY_TAB: open_screen("pack")
   KEY_Q: scanner=8.
   KEY_SPACE:
    if player.is_on_floor() and stamina>=8:
@@ -242,7 +254,8 @@ func move_player(delta,move,sprint):
  if sprint and stamina>1 and move.length()>.1:
   speed=7.6
   stamina=max(0.,stamina-delta*12)
- else: stamina=min(100.,stamina+delta*15)
+ else: stamina+=delta*15*food.recovery()
+ stamina=min(stamina,food.max_stamina())
  var horiz=move.normalized()*speed if move.length()>.01 else Vector3.ZERO
  player.velocity.x=horiz.x
  player.velocity.z=horiz.z
@@ -277,7 +290,7 @@ func find_target():
    prompt=d.name+"    /    "+(builder.preview_reason if builder.preview_reason!="" else "Cannot place here")
   return
  var best=4.
- for n in world.nodes:
+ for n in world.nodes+food.plants:
   if n.taken: continue
   var d=n.root.position+Vector3.UP*.7-cam.position
   var dist=d.length()
@@ -288,17 +301,67 @@ func find_target():
    best=score
    target=n
  if target:
-  var bi=NODE_TO_BAG[target.type]
-  prompt="E    Gather "+LABELS[bi]+"    +"+str(NODE_YIELD[target.type])
+  if target.has("plant"): prompt="E    Gather "+food.KINDS[target.type].label+"    +"+str(target.amount)
+  else: prompt="E    Gather "+LABELS[NODE_TO_BAG[target.type]]+"    +"+str(NODE_YIELD[target.type])
+  find_harvest()
+  if harvest_target: prompt+="    /    HOLD LMB    "+("Cut tree" if harvest_target.kind=="tree" else "Mine")
   return
- var beacon=builder.nearest_piece(pos,"beacon",3.5)
- if beacon:
-  prompt="E    Listen for survivors" if not heard else "E    Rest until morning"
-  return
+ var fixture=near_fixture()
+ if fixture!="":
+  prompt="E    Listen for survivors" if fixture=="beacon" else "E    Cook"
+ if can_rest(): prompt+=("    /    " if prompt!="" else "")+"R    Rest until morning"
+ if prompt!="": return
+ find_harvest()
+ if harvest_target:
+  prompt="HOLD LMB    Cut Alien Tree    +4 Timber" if harvest_target.kind=="tree" else "HOLD LMB    Mine Boulder    +4 Stone"
+
+# The beacon only needs E until first contact; after that a heater beside it can be used.
+func near_fixture():
+ var beacon=builder.nearest_piece(pos,"beacon",3.5) if not heard else null
  var heater=builder.nearest_piece(pos,"heater",3.5)
- if heater and heard and shelter.sheltered:
-  prompt="E    Rest until morning"
+ if beacon and (not heater or beacon.pos.distance_to(pos)<=heater.pos.distance_to(pos)): return "beacon"
+ return "heater" if heater else ""
+
+func can_rest():
+ if not heard: return false
+ return builder.nearest_piece(pos,"beacon",3.5)!=null or (shelter.sheltered and builder.nearest_piece(pos,"heater",3.5)!=null)
+
+func rest():
+ if not can_rest(): return
+ if fmod(elapsed,360.)<225.:
+  say("The sun is still up, and you’re not tired. Rest opens at sunset.",4.)
   return
+ elapsed=(floor(elapsed/360.)+1.)*360.
+ warmth=100.
+ food.refresh(int(elapsed/360.))
+ say("Morning. Your shelter held through the cold. Reeds and capfruit have regrown in the basin.",5.)
+ save_game()
+
+func open_screen(which):
+ building=false
+ builder.set_ghost_visible(false)
+ beam.visible=false
+ harvest_progress=0.
+ mode=which
+
+func eat_food(d):
+ var result=food.eat(d.id)
+ if result=="none": return
+ if result=="full":
+  say("Three meals is your limit. Wait for one to wear off, or top up one you’ve already eaten.",4.)
+  return
+ var line=food.first_line(d.id)
+ if line!="": say(line,7.)
+ else: say(("Drank" if d.id=="coffee" else "Ate")+"  /  "+d.name,2.,"SUIT   /   PACK")
+ save_game()
+
+func cook_food(d):
+ if food.cook(d):
+  say("Cooked  /  "+d.name,2.,"SUIT   /   KITCHEN")
+  save_game()
+ else: say("You need "+food.need_text(d)+".",3.,"SUIT   /   KITCHEN")
+
+func find_harvest():
  # Raycast for harvestable tree or rock
  var space=get_world_3d().direct_space_state
  var rfrom=cam.global_position
@@ -310,17 +373,13 @@ func find_target():
   if not hrec.taken:
    harvest_target=hrec
    harvest_hit=rhit.position
-   if hrec.kind=="tree":
-    prompt="HOLD LMB    Cut Alien Tree    +4 Timber"
-   else:
-    prompt="HOLD LMB    Mine Boulder    +4 Stone"
 
 func update_harvest(dt):
  if building or not harvest_target:
   harvest_progress=0.
   beam.visible=false
   return
- var active=Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_physical_key_pressed(KEY_E)
+ var active=Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or (Input.is_physical_key_pressed(KEY_E) and not target)
  if not active:
   harvest_progress=max(0.,harvest_progress-dt*2.5)
   beam.visible=false
@@ -344,6 +403,7 @@ func complete_harvest(hrec):
  beam.visible=false
  if not done: return
  bag[done.bag_idx]+=done.amount
+ food.refresh(int(elapsed/360.))
  if done.bag_idx==0 and bag[0]==4 and builder.pieces.size()==0:
   say("Good timber. Mine a boulder for Stone foundations, then press B to open Build Mode.",6.)
  elif done.bag_idx==1 and bag[1]==4 and builder.pieces.size()==0:
@@ -384,6 +444,17 @@ func interact():
   find_target()
   save_game()
   return
+ if target and target.has("plant"):
+  var kind=food.KINDS[target.type]
+  var first=not food.seen.has("found_"+kind.food)
+  food.seen["found_"+kind.food]=true
+  food.gather(target,int(elapsed/360.))
+  if first and target.type==3: say("Edible, for you. Tab opens your pack. Two of them roasted at a heater go a lot further. Fell the tree and the fruit goes with it.",8.)
+  elif first and target.type==4: say("Emberroot. Your skin temperature went up just holding it. Eat some before a cold night.",7.)
+  elif first and target.type==5: say("Three tins of coffee survived reentry. Nothing else in that locker did. I’m told this is the correct priority.",7.)
+  else: say("Recovered  /  "+kind.label+"  +"+str(target.amount),1.8,"SUIT   /   PACK")
+  find_target()
+  return
  if target:
   var t=target.type
   var bi=NODE_TO_BAG[t]
@@ -391,30 +462,21 @@ func interact():
   target.taken=true
   target.root.visible=false
   bag[bi]+=amt
+  if t==1: food.pantry.reed_heart+=1
   if t==0 and bag[3]==2: say("Hull alloy is scarce until we build a smelter and refinery. Save it for key tech, weapons, and armor.",7.)
-  elif t==1 and bag[2]==2: say("Reed fiber is waterproof — good for roofing panels. Reeds regrow each morning.",5.)
+  elif t==1 and bag[2]==2: say("Reed fiber is waterproof — good for roofing panels. The heart is edible. Tab opens your pack.",6.)
   elif t==2 and bag[4]==1: say("Flux crystal — powers heaters and the distress beacon.",5.)
   else: say("Recovered  /  "+LABELS[bi]+"  +"+str(amt),1.8,"SUIT   /   PACK")
   find_target()
   return
- var beacon=builder.nearest_piece(pos,"beacon",3.5)
- if beacon:
-  if not heard:
-   mode="contact"
-   page=0
-   Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
-  else:
-   elapsed=(floor(elapsed/360.)+1.)*360.
-   warmth=100.
-   say("Morning. Your shelter held through the cold. Reeds have regrown in the basin.",5.)
-   save_game()
+ var fixture=near_fixture()
+ if fixture=="beacon":
+  mode="contact"
+  page=0
+  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
   return
- var heater=builder.nearest_piece(pos,"heater",3.5)
- if heater and heard and shelter.sheltered:
-  elapsed=(floor(elapsed/360.)+1.)*360.
-  warmth=100.
-  say("Morning. Warm and dry. Updating the survey.",5.)
-  save_game()
+ if fixture=="heater":
+  open_screen("cook")
   return
  if not harvest_target:
   scanner=5.
@@ -424,6 +486,7 @@ func climate(dt):
  if cur_day>last_day_num:
   last_day_num=cur_day
   world.regrow_reeds()
+  food.refresh(cur_day)
  var cycle=fmod(elapsed,360.)
  day=1.-smoothstep(195.,252.,cycle)+smoothstep(326.,360.,cycle)
  world.set_day(day)
@@ -443,7 +506,7 @@ func climate(dt):
   elif pos.distance_to(WRECK_POS)<7.5:
    warmth=min(100.,warmth+dt*3.)
   else:
-   warmth-=dt*1.85
+   warmth-=dt*1.85*(1.-food.cold_resist())
  if warmth<=0.:
   recoveries+=1
   warmth=80.
@@ -465,6 +528,7 @@ func _process(delta):
    touchdown=true
    update_camera()
   return
+ if mode in ["pack","cook"]: message_time-=delta
  if diagnostic or mode!="play": return
  var dt=min(delta,.06)
  elapsed+=dt
@@ -477,6 +541,7 @@ func _process(delta):
  find_target()
  update_harvest(dt)
  climate(dt)
+ food.tick(dt)
  scanner=max(0.,scanner-dt)
  message_time-=dt
  save_timer+=dt
@@ -490,7 +555,7 @@ func save_game():
  var harvested=[]
  for i in world.harvestables.size():
   if world.harvestables[i].taken: harvested.append(i)
- var data={"version":3,"pos":[pos.x,pos.y,pos.z],"yaw":yaw,"pitch":pitch,"bag":bag,"elapsed":elapsed,"warmth":warmth,"taken":taken,"harvested":harvested,"pieces":builder.serialize(),"heard":heard,"recoveries":recoveries}
+ var data={"version":3,"pos":[pos.x,pos.y,pos.z],"yaw":yaw,"pitch":pitch,"bag":bag,"elapsed":elapsed,"warmth":warmth,"taken":taken,"harvested":harvested,"pieces":builder.serialize(),"heard":heard,"recoveries":recoveries,"food":food.serialize()}
  var f=FileAccess.open(save_path+".tmp",FileAccess.WRITE)
  if not f:
   say("Could not write the save.",4.)
@@ -528,6 +593,7 @@ func load_game():
  pitch=float(data.pitch)
  elapsed=float(data.elapsed)
  last_day_num=int(elapsed/360.)
+ food.deserialize(data.get("food"),last_day_num)
  warmth=float(data.warmth)
  heard=bool(data.heard)
  recoveries=int(data.recoveries)
@@ -621,6 +687,7 @@ func verify():
  climate(10.)
  assert(shelter.sheltered and shelter.warm_heater and warmth==100.)
  await shot("Beacon")
+ await verify_food(base_p)
  # Trigger distress beacon
  interact()
  assert(mode=="contact")
@@ -630,6 +697,8 @@ func verify():
  assert(save_game())
  assert(FileAccess.file_exists(save_path))
  # Reload into fresh world/builder and verify harvested tree/rock stay harvested
+ var saved_food=JSON.stringify(food.serialize())
+ food.free()
  builder.free()
  world.free()
  world=preload("res://basin.gd").new()
@@ -638,17 +707,112 @@ func verify():
  builder=preload("res://build.gd").new()
  add_child(builder)
  builder.setup(world)
+ food=preload("res://food.gd").new()
+ add_child(food)
+ food.setup(world)
  bag=[0,0,0,0,0]
  heard=false
  load_game()
  await get_tree().physics_frame
  await get_tree().physics_frame
  assert(builder.pieces.size()==8)
+ assert(JSON.stringify(food.serialize())==saved_food,"Food did not reload")
  assert(world.harvestables[test_tree.id].taken and world.harvestables[test_rock.id].taken,"Harvested state did not reload")
  assert(heard and world.nodes[7].taken and world.nodes[0].taken)
  shelter=builder.shelter_state(pos)
  assert(shelter.sheltered and shelter.warm_heater)
  assert(save_game())
  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
- print("PASS harvest trees/rocks, pickups, timber/stone build, snapping, dismantle, physics, shelter, heater, beacon, save and reload")
+ print("PASS harvest trees/rocks, pickups, timber/stone build, snapping, dismantle, physics, shelter, heater, beacon, food, save and reload")
  get_tree().quit()
+
+func verify_food(home):
+ var was={"elapsed":elapsed,"last":last_day_num,"heard":heard}
+ # Felled tree loses its fruit; standing trees keep theirs
+ food.refresh(0)
+ var fruit=food.plants.filter(func(p): return p.type==3)
+ for p in fruit: assert(p.taken==world.harvestables[p.tree].taken)
+ assert(fruit.any(func(p): return p.taken) and fruit.size()>30,"Fruit count "+str(fruit.size()))
+ assert(food.plants.filter(func(p): return p.type==4).size()==14)
+ assert(food.pantry.reed_heart==2,"Reeds should give hearts")
+ # Gather one of each plant through the real interaction
+ for type in [3,4,5]:
+  var p=food.plants.filter(func(q): return q.type==type and not q.taken)[0]
+  var before=food.pantry[food.KINDS[type].food]
+  set_player_pos(p.root.position+Vector3(0,.05,.9))
+  yaw=0.
+  pitch=-.4
+  update_camera()
+  await get_tree().physics_frame
+  find_target()
+  assert(target==p,"Could not target plant "+str(type))
+  interact()
+  assert(p.taken and food.pantry[food.KINDS[type].food]==before+p.amount)
+ # Regrowth: fruit after 1 day, emberroot after 2, coffee never
+ var got=food.picked.keys()
+ food.refresh(1)
+ assert(not food.plants[got[0]].taken and food.plants[got[1]].taken and food.plants[got[2]].taken)
+ food.refresh(2)
+ assert(not food.plants[got[1]].taken and food.plants[got[2]].taken)
+ food.refresh(99)
+ assert(food.plants[got[2]].taken)
+ # Cooking opens from a heater, spends ingredients and refuses when short
+ set_player_pos(home+Vector3(-.5,.05,.3))
+ await get_tree().physics_frame
+ climate(.01)
+ heard=true
+ interact()
+ assert(mode=="cook")
+ for k in ["capfruit","reed_heart","emberroot"]: food.pantry[k]=3
+ for id in ["roast","broth","mash"]: cook_food(food.def(id))
+ assert(food.pantry.capfruit==1 and food.pantry.roast==1 and not food.can_cook(food.def("roast")))
+ cook_food(food.def("stew"))
+ assert(food.pantry.stew==1 and food.pantry.capfruit==0 and not food.cook(food.def("stew")))
+ await shot("Cook")
+ # Eating, stacking, the three-meal limit and coffee
+ mode="pack"
+ for id in ["mash","stew","roast"]: eat_food(food.def(id))
+ assert(food.max_stamina()==140. and is_equal_approx(food.cold_resist(),.55))
+ assert(food.eat("broth")=="full" and food.pantry.broth==1)
+ assert(food.eat("coffee")=="ok" and is_equal_approx(food.recovery(),2.15))
+ await shot("Pack")
+ mode="play"
+ # Resting waits for sunset, then moves to morning
+ elapsed=100.
+ rest()
+ assert(elapsed==100.)
+ elapsed=300.
+ rest()
+ assert(elapsed==360.)
+ # A fed night outdoors is survivable and an unfed one is not
+ set_player_pos(world.ground(8.,8.)+Vector3.UP*.05)
+ await get_tree().physics_frame
+ for fed in [true,false]:
+  if not fed: food.active=[]
+  elapsed=720.+215.
+  last_day_num=2
+  warmth=100.
+  var lost=recoveries
+  while elapsed<720.+350. and recoveries==lost:
+   elapsed+=.1
+   climate(.1)
+   if fed: food.tick(.1)
+  print("Night fed=",fed," warmth ",snappedf(warmth,.1)," recovered ",recoveries-lost)
+  assert((recoveries==lost)==fed)
+ # Meals run out and stamina settles back to unfed
+ food.eat("broth")
+ food.tick(361.)
+ assert(food.active.is_empty() and food.max_stamina()==food.BASE_STAMINA and food.coffee_left==0.)
+ # Leave something in every field for the reload check
+ food.pantry.mash=1
+ eat_food(food.def("mash"))
+ food.pantry.stew=2
+ recoveries=0
+ warmth=100.
+ mode="play"
+ elapsed=was.elapsed
+ last_day_num=was.last
+ heard=was.heard
+ set_player_pos(home+Vector3(0,.05,.2))
+ await get_tree().physics_frame
+ climate(.01)

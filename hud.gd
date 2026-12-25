@@ -79,21 +79,24 @@ func _draw():
   return
  if g.mode=="pause":
   rect(-1000,-1000,3280,2720,Color("030d19bb"))
-  panel(335,92,610,540)
+  panel(335,82,610,565)
   label(373,136,"SUIT   /   STANDBY")
   txt(Vector2(371,188),"Flight & Build Controls",36,PALE,bold)
-  var keys=["WASD  /  MOUSE","SHIFT  /  SPACE","HOLD LMB","E","Q  /  F","B","1-0  /  R / WHEEL","LMB  /  RMB","ALT","F5  /  F11","X  /  ESC"]
-  var desc=["Move and look","Run and jump","Cut trees & mine rocks","Gather pickups or interact","Scan and toggle lamp","Toggle Build Mode","Select piece / rotate","Place / dismantle (in Build)","Free place without snap","Save / fullscreen","Quit / Resume"]
+  var keys=["WASD  /  MOUSE","SHIFT  /  SPACE","HOLD LMB","E  /  R","TAB","Q  /  F","B","1-0  /  R / WHEEL","LMB  /  RMB","ALT","F5  /  F11","X  /  ESC"]
+  var desc=["Move and look","Run and jump","Cut trees & mine rocks","Gather, use or cook / rest","Eat from your pack","Scan and toggle lamp","Toggle Build Mode","Select piece / rotate","Place / dismantle (in Build)","Free place without snap","Save / fullscreen","Quit / Resume"]
   for i in keys.size():
-   label(375,234+30*i,keys[i])
-   txt(Vector2(578,234+30*i),desc[i],17)
-  label(375,596,"Autosave every 20 seconds",DIM)
+   label(375,226+30*i,keys[i])
+   txt(Vector2(578,226+30*i),desc[i],17)
+  label(375,612,"Autosave every 20 seconds",DIM)
   return
  if g.mode=="contact":
   rect(0,0,1280,720,Color("0710214c"))
   comms(Vector2(265,448),SIGNAL[g.page][0],SIGNAL[g.page][1],750)
   rect(446,578,388,50,PANEL)
   center(613,"ENTER    "+("Keep building" if g.page==2 else "Continue"),21,ICE,bold)
+  return
+ if g.mode=="pack" or g.mode=="cook":
+  food_screen(g)
   return
  var cold=g.day<.44
  panel(26,24,315,118)
@@ -103,8 +106,11 @@ func _draw():
  for i in 2:
   var yy=99+i*23
   label(44,yy,["HEAT","STAMINA"][i],DIM)
-  rect(125,yy-9,196,7,Color("294151"))
-  rect(125,yy-9,1.96*[g.warmth,g.stamina][i],7,[ORANGE,ICE][i])
+  # The stamina bar itself gets longer when you are well fed (160 is the most food can give)
+  var full=196.*(1. if i==0 else g.food.max_stamina()/160.)
+  rect(125,yy-9,full,7,Color("294151"))
+  rect(125,yy-9,full*clampf([g.warmth/100.,g.stamina/g.food.max_stamina()][i],0.,1.),7,[ORANGE,ICE][i])
+ meal_slots(26,148)
  panel(909,24,346,130)
  var env_tag="SHELTERED" if g.shelter.sheltered else ("ROOF ONLY" if g.shelter.roof else "OUTSIDE")
  if g.shelter.warm_heater: env_tag+="  •  WARM"
@@ -114,7 +120,7 @@ func _draw():
  var step="LMB trees/rocks, press B to build"
  if g.heard:
   task="First contact established"
-  step="Expand your base or rest at beacon"
+  step="Expand your base, or R to rest at night"
  elif has_beacon:
   task="Answer the signal"
   step="Press E at your Distress Beacon"
@@ -165,16 +171,16 @@ func _draw():
    rect(640-dw*.5,488,dw,32,PANEL)
    txt(Vector2(0,509),dtxt,15,ORANGE,mono,HORIZONTAL_ALIGNMENT_CENTER,1280)
  else:
-  rect(650,652,605,39,PANEL)
-  txt(Vector2(666,676),"LMB Harvest   E Use   Q Scan   B Build   F Light   ESC Menu",14,PALE,mono)
+  rect(646,652,609,39,PANEL)
+  txt(Vector2(657,676),"LMB Harvest  E Use  TAB Food  Q Scan  B Build  F Light  ESC Menu",14,PALE,mono)
  if g.scanner>0.:
   var nearby=[]
-  for n in g.world.nodes:
+  for n in g.world.nodes+g.food.plants:
    if n.taken: continue
    var d=g.pos.distance_to(n.root.position)
    if d<32: nearby.append([d,n])
   nearby.sort_custom(func(a,b):return a[0]<b[0])
-  var amounts=[0,0,0]
+  var amounts=[0,0,0,0,0,0]
   var drawn=[]
   for row in nearby:
    var n=row[1]
@@ -185,7 +191,8 @@ func _draw():
    drawn.append(xy)
    amounts[n.type]+=1
    rect(xy.x-71,xy.y-37,142,25,PANEL)
-   label(xy.x-65,xy.y-19,["Alloy","Silk reed","Crystal"][n.type]+"  %dm"%ceili(row[0]),Color(g.TINT[g.NODE_TO_BAG[n.type]]))
+   var tint=g.food.KINDS[n.type].tint if n.type>2 else g.TINT[g.NODE_TO_BAG[n.type]]
+   label(xy.x-65,xy.y-19,["Alloy","Silk reed","Crystal","Capfruit","Emberroot","Coffee"][n.type]+"  %dm"%ceili(row[0]),Color(tint))
   rect(504,24,272,34,PANEL)
   label(521,46,"SCANNING   /   %d s   •   32 m"%ceili(g.scanner))
  # Compass marker to nearest beacon or foundation
@@ -214,3 +221,49 @@ func _draw():
  elif cold and not g.shelter.sheltered and not g.shelter.warm_heater:
   rect(26,520 if g.building else 581,420,45,PANEL)
   label(44,548 if g.building else 609,"COLD   /   Seek shelter, heater, or wreck heat",ORANGE)
+
+func clock(secs):
+ return "%d:%02d"%[int(secs)/60,int(secs)%60]
+func meal_slots(x,y):
+ var f=game.food
+ for i in f.SLOTS:
+  var sx=x+i*106
+  rect(sx,y,103,38,PANEL)
+  if i<f.active.size():
+   var m=f.active[i]
+   var d=f.def(m.id)
+   txt(Vector2(sx+8,y+16),d.short,12,PALE,mono)
+   txt(Vector2(sx+60,y+16),clock(m.left),12,ORANGE if m.left<30. else DIM,mono)
+   rect(sx+8,y+26,87,4,Color("294151"))
+   rect(sx+8,y+26,87.*clampf(m.left/d.secs,0.,1.),4,ICE)
+  else: txt(Vector2(sx+8,y+24),"NO MEAL",12,Color("6f8592"),mono)
+ if f.coffee_left>0.:
+  rect(x,y+42,103,24,PANEL)
+  txt(Vector2(x+8,y+59),"COFFEE "+clock(f.coffee_left),12,ORANGE,mono)
+func food_screen(g):
+ var f=g.food
+ var cooking=g.mode=="cook"
+ var rows=f.cooked() if cooking else f.FOODS
+ rect(-1000,-1000,3280,2720,Color("030d19a6"))
+ var top=150 if cooking else 40
+ panel(250,top,780,104+rows.size()*46)
+ txt(Vector2(282,top+50),"Cook at the heater" if cooking else "Your pack",32,PALE,bold)
+ label(700,top+46,"1-%d %s    TAB Close"%[rows.size(),"Cook" if cooking else "Eat"],DIM)
+ for i in rows.size():
+  var d=rows[i]
+  var y=top+76+i*46
+  var ok=f.can_cook(d) if cooking else f.pantry[d.id]>0
+  rect(270,y,740,41,Color("0d2738f0") if ok else Color("0a1a26c0"))
+  label(284,y+26,str(i+1),ICE if ok else DIM)
+  txt(Vector2(312,y+27),d.name,18,PALE if ok else DIM,bold)
+  if cooking:
+   txt(Vector2(480,y+17),f.need_text(d),14,ICE if ok else ORANGE)
+   txt(Vector2(480,y+35),f.effect_text(d),13,DIM)
+   label(930,y+26,"HAVE %d"%f.pantry[d.id],DIM)
+  else:
+   txt(Vector2(490,y+27),f.effect_text(d),15,PALE if ok else DIM)
+   label(955,y+26,"x%d"%f.pantry[d.id],ICE if ok else DIM)
+ if cooking:
+  label(282,top+124+rows.size()*46,"IN PACK    Capfruit %d    Reed heart %d    Emberroot %d"%[f.pantry.capfruit,f.pantry.reed_heart,f.pantry.emberroot])
+ else: meal_slots(250,top+112+rows.size()*46)
+ if g.message_time>0.: comms(Vector2(295,570 if cooking else 592),g.channel,g.message,690)
