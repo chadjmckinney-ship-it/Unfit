@@ -1,0 +1,99 @@
+extends RefCounted
+
+# Display names never become file paths. The original save stays in its own slot.
+const LEGACY="user://landing_01.json"
+const DIRECTORY="user://landings"
+const CONFIG="user://interface.cfg"
+
+func is_number(v):
+ return (v is float or v is int) and is_finite(v)
+
+func numbers(a):
+ return a is Array and a.all(is_number)
+
+func readable(d):
+ if not d is Dictionary or not d.has_all(["pos","bag","elapsed","taken","pieces","yaw","pitch","warmth","heard","recoveries"]): return false
+ var version=d.get("version",2)
+ if version!=2 and version!=3: return false
+ if not numbers(d.pos) or not d.pos.size() in [2,3]: return false
+ if not numbers(d.bag) or not d.bag.size() in [3,5]: return false
+ if not numbers(d.taken) or not numbers(d.get("harvested",[])): return false
+ if not numbers([d.elapsed,d.yaw,d.pitch,d.warmth,d.recoveries,d.get("played",0),d.get("saved_at",0)]): return false
+ if not d.pieces is Array or not d.get("slot_name","") is String: return false
+ for piece in d.pieces:
+  if not piece is Dictionary or not piece.get("id") is String or not is_number(piece.get("r")): return false
+  if not numbers(piece.get("p")) or piece.p.size()!=3: return false
+ var f=d.get("food",{})
+ if not f is Dictionary or not f.get("active",[]) is Array or not is_number(f.get("coffee_left",0)): return false
+ for key in ["pantry","picked","seen"]:
+  if not f.get(key,{}) is Dictionary: return false
+ for key in ["pantry","picked"]:
+  if not numbers(f.get(key,{}).values()): return false
+ for item in f.get("active",[]):
+  if not item is Dictionary or not item.get("id") is String or not is_number(item.get("left")): return false
+ return true
+
+func read_slot(path):
+ if not FileAccess.file_exists(path): return null
+ var file=FileAccess.open(path,FileAccess.READ)
+ if not file: return null
+ var json=JSON.new()
+ if json.parse(file.get_as_text())!=OK or not readable(json.data): return null
+ return json.data
+
+func info(path):
+ var data=read_slot(path)
+ var rec={"path":path,"title":"First Landing" if path==LEGACY else path.get_file().get_basename(),"valid":data!=null,"stamp":float(FileAccess.get_modified_time(path))}
+ if data!=null:
+  rec.title=data.get("slot_name",rec.title)
+  rec.day=1+int(data.elapsed/360.)
+  rec.played=data.get("played",data.elapsed)
+  rec.estimated=data.get("estimated_playtime",not data.has("played"))
+  rec.stamp=data.get("saved_at",rec.stamp)
+  rec.count=data.pieces.size()
+ return rec
+
+func list_slots():
+ var slots=[]
+ if FileAccess.file_exists(LEGACY): slots.append(info(LEGACY))
+ if DirAccess.dir_exists_absolute(DIRECTORY):
+  for filename in DirAccess.get_files_at(DIRECTORY):
+   if filename.ends_with(".json"): slots.append(info(DIRECTORY.path_join(filename)))
+ slots.sort_custom(func(a,b): return a.stamp>b.stamp if a.valid==b.valid else a.valid)
+ return slots
+
+func new_path():
+ if DirAccess.make_dir_recursive_absolute(DIRECTORY)!=OK: return ""
+ var path=""
+ while path=="" or FileAccess.file_exists(path):
+  path=DIRECTORY.path_join("flight_%d_%08x.json"%[Time.get_unix_time_from_system(),randi()])
+ return path
+
+func write_slot(path,data):
+ if path=="" or not readable(data): return false
+ var temp=path+".tmp"
+ var f=FileAccess.open(temp,FileAccess.WRITE)
+ if not f: return false
+ var payload=JSON.stringify(data)
+ var ok=f.store_string(payload)
+ f.flush()
+ ok=ok and f.get_error()==OK and f.get_position()==payload.to_utf8_buffer().size()
+ f.close()
+ if not ok: return false
+ return DirAccess.rename_absolute(ProjectSettings.globalize_path(temp),ProjectSettings.globalize_path(path))==OK
+
+func remove_slot(rec):
+ if rec.path!=LEGACY and rec.path.get_base_dir()!=DIRECTORY: return false
+ if not FileAccess.file_exists(rec.path) or info(rec.path).stamp!=rec.stamp: return false
+ return DirAccess.remove_absolute(ProjectSettings.globalize_path(rec.path))==OK
+
+func local_date(stamp):
+ var d=Time.get_datetime_dict_from_unix_time(int(stamp)+int(Time.get_time_zone_from_system().bias)*60)
+ var hh=(d.hour+11)%12+1
+ return "%02d/%02d/%04d   %d:%02d %s"%[d.month,d.day,d.year,hh,d.minute,"AM" if d.hour<12 else "PM"]
+
+func duration(seconds):
+ var t=int(seconds)
+ if t<60: return "%ds"%t
+ if t<3600: return "%dm %02ds"%[t/60,t%60]
+ return "%dh %02dm"%[t/3600,t/60%60]

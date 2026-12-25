@@ -47,6 +47,7 @@ var offset_hud=Vector2.ZERO
 func _draw():
  if not game: return
  var g=game
+ if g.mode in ["menu","pause"]: return
  var size_px=get_viewport_rect().size
  factor=min(size_px.x/1280.,size_px.y/720.)
  offset_hud=(size_px-Vector2(1280,720)*factor)*.5
@@ -69,25 +70,13 @@ func _draw():
    rect(0,369,1280,351,Color("030f1dbb"))
    label(64,413,"H U M A N    E X P E D I T I O N       /       0 1")
    txt(Vector2(60,486),"UNFIT FOR HABITATION",66,PALE,bold)
-   comms(Vector2(63,510),"MARA   /   FLIGHT RECORD" if g.has_save else g.INTRO[0][0],"Your base and supplies are recorded. Ready to reconnect?" if g.has_save else g.INTRO[0][1],768)
+   comms(Vector2(63,510),g.INTRO[0][0],g.INTRO[0][1],768)
   else:
    comms(Vector2(62,487),g.INTRO[g.page][0],g.INTRO[g.page][1],765)
-  var action="ENTER    Continue" if g.has_save else ("ENTER    Release harness" if g.page==2 else "ENTER    Next transmission")
+  var action="ENTER    Release harness" if g.page==2 else "ENTER    Next transmission"
   txt(Vector2(64,673),action,21,ICE,bold)
-  label(485,671,("N AGAIN    Replace saved run" if g.reset_armed else "N    New landing") if g.has_save else "ESC    Skip opening",ORANGE)
+  label(485,671,"ESC    Skip opening",ORANGE)
   label(1055,671,"FIRST LANDING  /  01",DIM)
-  return
- if g.mode=="pause":
-  rect(-1000,-1000,3280,2720,Color("030d19bb"))
-  panel(335,82,610,565)
-  label(373,136,"SUIT   /   STANDBY")
-  txt(Vector2(371,188),"Flight & Build Controls",36,PALE,bold)
-  var keys=["WASD  /  MOUSE","SHIFT  /  SPACE","HOLD LMB","E  /  R","TAB","Q  /  F","B","1-0  /  R / WHEEL","LMB  /  RMB","ALT","F5  /  F11","X  /  ESC"]
-  var desc=["Move and look","Run and jump","Cut trees & mine rocks","Gather, use or cook / rest","Eat from your pack","Scan and toggle lamp","Toggle Build Mode","Select piece / rotate","Place / dismantle (in Build)","Free place without snap","Save / fullscreen","Quit / Resume"]
-  for i in keys.size():
-   label(375,226+30*i,keys[i])
-   txt(Vector2(578,226+30*i),desc[i],17)
-  label(375,612,"Autosave every 20 seconds",DIM)
   return
  if g.mode=="contact":
   rect(0,0,1280,720,Color("0710214c"))

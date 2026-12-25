@@ -1,5 +1,12 @@
 extends Node3D
-var save_path="user://landing_01.json"
+var save_path=""
+var slot_name="First Landing"
+var played=0.
+var estimated_playtime=false
+var last_saved=false
+var last_save_time=0.
+var records=preload("res://flight_records.gd").new()
+var menu
 const LABELS=["Timber","Stone","Silk reed","Hull alloy","Flux crystal"]
 const TINT=["d49b6a","9bb1bf","d4f18a","ffab64","65e8ff"]
 const NODE_TO_BAG=[3,2,4]
@@ -45,8 +52,7 @@ var night_seen=false
 var opening_time=0.
 var touchdown=false
 var heard=false
-var has_save=false
-var reset_armed=false
+
 var diagnostic=false
 var day=1.
 var aim=Vector3.FORWARD
@@ -79,8 +85,13 @@ func _ready():
  add_child(hud)
  hud.game=self
  if diagnostic: save_path="user://verify_"+str(OS.get_process_id())+".json"
- has_save=FileAccess.file_exists(save_path) and not diagnostic
- touchdown=has_save or diagnostic
+ touchdown=diagnostic
+ if not diagnostic:
+  mode="menu"
+  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+  menu=preload("res://flight_menu.gd").new()
+  add_child(menu)
+  menu.setup(self)
  set_player_pos(world.ground(SPAWN.x,SPAWN.z)+Vector3.UP*.05)
  update_camera()
  if diagnostic: call_deferred("verify")
@@ -126,13 +137,33 @@ func say(text,seconds=6.,sender="MARA   /   SHIP AI"):
  message_time=seconds
  channel=sender
 
+func start_landing(title):
+ if mode!="menu": return false
+ save_path=records.new_path()
+ slot_name=title
+ if save_path=="" or not persist():
+  save_path=""
+  return false
+ mode="intro"
+ touchdown=false
+ world.set_day(1.)
+ return true
+
+func open_landing(rec):
+ if mode!="menu": return false
+ save_path=rec.path
+ if not load_game():
+  save_path=""
+  return false
+ return true
+
 func begin():
  touchdown=true
  set_player_pos(world.ground(SPAWN.x,SPAWN.z)+Vector3.UP*.05)
  update_camera()
  mode="play"
  Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if not diagnostic else Input.MOUSE_MODE_VISIBLE
- reset_armed=false
+ if menu: menu.hide()
  say("Hold LMB on trees for timber and rocks for stone, then press B to build. Save salvaged Hull Alloy for tech and gear.",8.)
 
 func pause_play():
@@ -140,22 +171,34 @@ func pause_play():
  beam.visible=false
  harvest_progress=0.
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
- save_game()
+ var ok=save_game()
+ if menu: menu.paused(ok)
 
 func resume_play():
  mode="play"
- reset_armed=false
+ if menu: menu.hide()
  Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if not diagnostic else Input.MOUSE_MODE_VISIBLE
 
 func _notification(what):
  if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT and mode=="play" and not diagnostic: pause_play()
- if what==NOTIFICATION_WM_CLOSE_REQUEST and mode!="intro": save_game()
+ if what==NOTIFICATION_WM_CLOSE_REQUEST and mode not in ["intro","menu"]: save_game()
 
 func _input(event):
  if diagnostic: return
+ if event is InputEventKey and event.pressed and not event.echo:
+  if event.keycode==KEY_F11:
+   menu.fullscreen()
+   get_viewport().set_input_as_handled()
+   return
+  if event.keycode==KEY_ESCAPE and mode in ["menu","pause"]:
+   menu.back()
+   get_viewport().set_input_as_handled()
+   return
+ if mode in ["menu","pause"]: return
  if event is InputEventMouseMotion and mode=="play":
-  yaw-=event.relative.x*.00235
-  pitch=clamp(pitch-event.relative.y*.00235,-1.43,1.4)
+  var speed=.00235*menu.sensitivity
+  yaw-=event.relative.x*speed
+  pitch=clamp(pitch-event.relative.y*speed*(-1. if menu.inverted else 1.),-1.43,1.4)
   return
  if event is InputEventMouseButton and event.pressed and mode=="play" and building:
   if event.button_index==MOUSE_BUTTON_WHEEL_UP:
@@ -171,28 +214,14 @@ func _input(event):
  var key=0
  if event is InputEventKey and event.pressed and not event.echo: key=event.keycode
  if key==0 and not primary: return
- if key==KEY_F11:
-  DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
-  return
  if mode=="intro":
-  if not touchdown and (primary or key in [KEY_ESCAPE,KEY_SPACE,KEY_ENTER,KEY_E]):
-   touchdown=true
-   update_camera()
-   return
-  if has_save and key==KEY_N:
-   if reset_armed:
-    has_save=false
-    reset_armed=false
-   else: reset_armed=true
+  if key==KEY_ESCAPE: begin()
   elif primary or key in [KEY_E,KEY_ENTER,KEY_SPACE]:
-   if has_save: load_game()
+   if not touchdown:
+    touchdown=true
+    update_camera()
    elif page<INTRO.size()-1: page+=1
    else: begin()
-  elif key==KEY_ESCAPE and not has_save: begin()
-  return
- if mode=="pause":
-  if key==KEY_X: get_tree().quit()
-  if key in [KEY_ESCAPE,KEY_ENTER] or primary: resume_play()
   return
  if mode=="contact":
   if primary or key in [KEY_ENTER,KEY_E,KEY_SPACE]:
@@ -532,6 +561,7 @@ func _process(delta):
  if diagnostic or mode!="play": return
  var dt=min(delta,.06)
  elapsed+=dt
+ played+=delta
  var move=Vector3.ZERO
  if Input.is_physical_key_pressed(KEY_W): move+=aim
  if Input.is_physical_key_pressed(KEY_S): move-=aim
@@ -548,7 +578,10 @@ func _process(delta):
  if save_timer>20: save_game()
 
 func save_game():
- if mode=="intro": return false
+ if mode in ["intro","menu"] or save_path=="": return false
+ return persist()
+
+func persist():
  var taken=[]
  for i in world.nodes.size():
   if world.nodes[i].taken: taken.append(i)
@@ -556,22 +589,21 @@ func save_game():
  for i in world.harvestables.size():
   if world.harvestables[i].taken: harvested.append(i)
  var data={"version":3,"pos":[pos.x,pos.y,pos.z],"yaw":yaw,"pitch":pitch,"bag":bag,"elapsed":elapsed,"warmth":warmth,"taken":taken,"harvested":harvested,"pieces":builder.serialize(),"heard":heard,"recoveries":recoveries,"food":food.serialize()}
- var f=FileAccess.open(save_path+".tmp",FileAccess.WRITE)
- if not f:
-  say("Could not write the save.",4.)
-  return false
- f.store_string(JSON.stringify(data))
- f.close()
+ data.merge({"slot_name":slot_name,"played":played,"estimated_playtime":estimated_playtime,"saved_at":Time.get_unix_time_from_system()})
+ last_saved=records.write_slot(save_path,data)
+ if last_saved: last_save_time=data.saved_at
  save_timer=0.
- var err=DirAccess.rename_absolute(ProjectSettings.globalize_path(save_path+".tmp"),ProjectSettings.globalize_path(save_path))
- if err!=OK: say("Save could not be replaced.",4.)
- return err==OK
+ if not last_saved: say("Could not write this save. Check disk space.",4.)
+ return last_saved
 
 func load_game():
- var data=JSON.parse_string(FileAccess.get_file_as_string(save_path))
- if not data is Dictionary or not data.has("pieces"):
-  reset_armed=true
-  return
+ var data=records.read_slot(save_path)
+ if data==null: return false
+ slot_name=data.get("slot_name","First Landing")
+ played=data.get("played",data.elapsed)
+ estimated_playtime=data.get("estimated_playtime",not data.has("played"))
+ touchdown=true
+ world.set_day(1.)
  builder.deserialize(data.pieces)
  for i in data.taken:
   var idx=int(i)
@@ -600,6 +632,7 @@ func load_game():
  update_camera()
  resume_play()
  say("Link restored. Hold LMB on trees/rocks to harvest, B to build.",4.)
+ return true
 
 func shot(name):
  if test_arg!="--capture": return
