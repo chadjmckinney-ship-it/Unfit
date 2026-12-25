@@ -29,6 +29,9 @@ func fresh(kind,p):
 func hush():
  g.creatures.night_day=int(g.elapsed/g.Clock.DAY)
  g.creatures.arrived=99
+ g.creatures.herd_day=g.creatures.night_day
+ g.creatures.herd_wait=INF
+ g.creatures.roam_wait=INF
 func step(clock=1500.):
  g.elapsed=floor(g.elapsed/g.Clock.DAY)*g.Clock.DAY+clock
  g.creatures.tick(DT)
@@ -198,11 +201,14 @@ func run(game,home):
  c.state="stalk"
  fight.health=60.
  var closest=99.
- for i in 1800:
+ var looks=0
+ for i in 3000:
   step()
+  if c.state=="prowl" and c.stare>0.: looks+=1
   if not is_instance_valid(c) or c.state=="gone": break
   closest=min(closest,c.position.distance_to(fire.pos))
- print("Closest to the heater in a minute: ",snappedf(closest,.1)," m")
+ print("Closest to the heater: ",snappedf(closest,.1)," m, stood and stared for ",snappedf(looks*DT,.1)," s")
+ assert(looks>30,"It never found the door to look in")
  assert(closest>7.5 and fight.health==60.)
  assert(not is_instance_valid(c) or c.state in ["leave","gone"],"It never gave up on the heater")
 
@@ -302,6 +308,7 @@ func run(game,home):
  step(1500.)
  assert(beasts.all.size()==2)
  await settlements(home)
+ await roamers(home)
  beasts.clear_wild()
  beasts.herd_day=-1
  g.elapsed=2.*g.Clock.DAY
@@ -411,12 +418,12 @@ func settlements(home):
  place(at.call(-3.))
  var closest=INF
  var secs=0.
- while is_instance_valid(c) and c.state not in ["leave","gone"] and secs<90.:
+ while is_instance_valid(c) and c.state not in ["leave","gone"] and secs<130.:
   step()
   secs+=DT
   closest=min(closest,core.flat(c.position).distance_to(core.flat(rec.pos))-line)
  print("At the Core line: closest ",snappedf(closest,.1)," m, gave up after ",snappedf(secs,.1)," s")
- assert(closest>-1.5 and closest<5. and secs<80. and g.combat.health==60.)
+ assert(closest>-1.5 and closest<5. and secs<120. and g.combat.health==60.)
  # Shooting it from safety drives it off instead of giving you a free kill
  c=await fresh("grimmaw",at.call(3.))
  c.state="stalk"
@@ -455,11 +462,10 @@ func settlements(home):
  c=await fresh("fleetling",g.world.ground(from.x,from.z))
  var back=rec.pos+out*(edge-45.)
  place(g.world.ground(back.x,back.z))
- b.herd_day=7
- b.herd_wait=INF
  g.elapsed=g.Clock.DAY*7.
+ hush()
  for i in 450: step(100.)
- assert(not b.warded(c.position,"fleetling"),"Fleetling stayed on settlement ground")
+ assert(not b.warded(c.position,"fleetling"),"Fleetling stayed on settlement ground, "+str(core.flat(c.position).distance_to(core.flat(rec.pos))-edge)+" "+c.state)
  # Out of the field again, a herd turns up without waiting for tomorrow
  b.clear_wild()
  b.herd_wait=0.
@@ -473,4 +479,59 @@ func settlements(home):
  g.builder.cores.erase(rec)
  g.builder.claims_dirty=true
  g.difficulty=was
+ g.elapsed=g.Clock.DAY
+
+# Daytime: seen from afar, warned up close, attacked if you push it, left alone if you back off
+func roamers(home):
+ var b=g.creatures
+ var pet=b.companion
+ b.all.erase(pet)
+ b.companion=null
+ b.clear_wild()
+ b.herd_day=-1
+ place(g.world.ground(0.,-6.))
+ g.elapsed=0.
+ for i in 60: step(100.)
+ assert(not b.all.any(func(c): return c.kind=="grimmaw"),"Day one should be quiet")
+ g.elapsed=g.Clock.DAY*8.
+ for i in 700: step(100.)
+ var pack=b.all.filter(func(c): return c.roams)
+ assert(pack.size()==b.ROAMERS and pack.all(func(c): return c.state=="roam" and not b.hunting(c)),"Roamers "+str(pack.size()))
+ for c in pack: assert(c.position.distance_to(g.pos)>25.)
+ hush()
+ var c=await fresh("grimmaw",g.world.ground(0.,-17.))
+ c.roams=true
+ b.settle_down(c)
+ g.combat.health=60.
+ place(g.world.ground(0.,-6.),c.position)
+ step(100.)
+ assert(c.state=="warn")
+ # Backing off ends it
+ place(g.world.ground(0.,6.),c.position)
+ step(100.)
+ assert(c.state=="roam" and g.combat.health==60.)
+ # Standing there does not
+ place(g.world.ground(c.position.x,c.position.z+9.),c.position)
+ for i in 600:
+  if g.combat.health==60.: step(100.)
+ assert(g.combat.health<60.,"A roamer never followed through")
+ g.combat.health=60.
+ # Getting well clear calls it off, and so does reaching the heater
+ c.state="stalk"
+ place(g.world.ground(c.position.x,c.position.z)+Vector3(0,0,30.))
+ step(100.)
+ assert(c.state=="roam")
+ c.state="stalk"
+ place(home+Vector3(0,.05,.2))
+ step(100.)
+ assert(c.state=="roam")
+ # Hitting it starts the fight, and dusk sends it off
+ b.hurt(c,5.,"sling")
+ assert(c.state=="stalk")
+ b.settle_down(c)
+ step(1500.)
+ assert(c.state=="leave" and not c.roams)
+ b.clear_wild()
+ b.companion=pet
+ b.all.append(pet)
  g.elapsed=g.Clock.DAY
