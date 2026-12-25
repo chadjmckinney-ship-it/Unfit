@@ -33,7 +33,6 @@ var flurry=0.
 var audio
 var air
 var caps=[]
-var rocks=[]
 var last_time=-1.
 var last_bolt=-1
 var thunder_at=-1.
@@ -49,10 +48,6 @@ func setup(game):
    for cap in h.root.get_children():
     if cap is MeshInstance3D: continue
     caps.append([cap,cap.rotation.z,h.pos.x*.4+h.pos.z*.18])
-  elif h.kind=="rock" and rocks.is_empty(): rocks.append(h.root.material_override)
- for node in w.get_children():
-  if node is MultiMeshInstance3D and node.material_override==w.paint("483e58"):
-   rocks.append(node.material_override)
  if DisplayServer.get_name()!="headless":
   audio=Audio.new()
   add_child(audio)
@@ -141,16 +136,18 @@ func tick(dt):
  sample(g.elapsed)
  if DisplayServer.get_name()=="headless": return
  if zone==0. and previous_zone==0.: return
+ if (zone>0.)!=w.inside_basin: w.apply_lighting(w.quality,zone>0.)
  previous_zone=zone
  var t=g.elapsed
  var sun=g.day
  var shade=(cloud-.08)*zone
  var gust=flurry*zone
- w.sun.light_energy=w.sun.light_energy*(1.-shade*.81)+flash*.95
+ var noon=zone*smoothstep(.68,1.,sun)
+ w.sun.light_energy=(w.sun.light_energy+noon*.94)*(1.-shade*.81)+flash*.95
  w.env.ambient_light_energy=w.env.ambient_light_energy*(1.-shade*.23)+flash*.36
  w.sun.light_color=Color("ffe2b8").lerp(Color("adcfff"),shade)
- w.env.fog_light_color=w.env.fog_light_color.lerp(Color("344969").lerp(Color("89b2c3"),sun),maxf(shade,fog))
- w.env.fog_density=.0038+.038*fog+.003*rain
+ w.env.fog_light_color=w.env.fog_light_color.lerp(Color("a1c7de"),noon*.79).lerp(Color("344969").lerp(Color("89b2c3"),sun),maxf(shade,fog))
+ w.env.fog_density=.0038-.0012*noon+.038*fog+.003*rain
  w.env.fog_height=2.6
  w.env.fog_height_density=.013*fog
  w.env.fog_light_energy+=flash*.4
@@ -164,14 +161,13 @@ func tick(dt):
   mat.set_shader_parameter("light_level",sun*(1.-.48*shade)+flash*.4)
   mat.set_shader_parameter("gust",gust)
   mat.set_shader_parameter("afterglow",wet*(1.-sun*.76))
- w.terrain_mat.roughness=lerpf(1.,.37,wet)
- w.terrain_mat.albedo_color=Color.WHITE.lerp(Color("b6c8d1"),wet)
- w.land.mesh_node.material_override.set_shader_parameter("wet",wet)
- for rock in rocks: rock.roughness=lerpf(.84,.22,wet)
+ w.terrain_mat.set_shader_parameter("wet",wet)
+ for mat in [w.flora.rock_mat,w.forest.bark,w.forest.tissue]: mat.set_shader_parameter("wet",wet)
  if t>=next_frame or next_frame-t>.05 or zone==0.:
   next_frame=t+.033
   for cap in caps:
    cap[0].rotation.z=cap[1]+gust*(.07*sin(t*1.9+cap[2])+.055)
+ w.salvage.weather(wet,rain,gust,sun)
  air.update_field(self)
  audio.mix(self)
 

@@ -1,6 +1,7 @@
 shader_type sky;
 uniform float day = 1.0;
 uniform vec4 weather = vec4(0.0);
+uniform float basin = 1.;
 uniform float clock = 0.;
 uniform float front_seed = 0.;
 uniform float bolt_angle = 0.;
@@ -22,7 +23,10 @@ void sky(){
  float h=max(d.y,0.);
  vec3 horizon=mix(vec3(.085,.12,.24),vec3(1.28,.73,.50),day);
  vec3 zenith=mix(vec3(.005,.009,.05),vec3(.034,.24,.46),day);
- vec3 col=mix(horizon,zenith,1.0-exp(-h*4.0));
+ float clear=basin*smoothstep(.54,.98,day);
+ horizon=mix(horizon,vec3(.94,1.18,1.42),clear*.85);
+ zenith=mix(zenith,vec3(.036,.174,.48),clear);
+ vec3 col=mix(horizon,zenith,1.0-exp(-h*(4.0+clear*2.6)));
  vec2 p=d.xy*460.0;
  col+=smoothstep(.995,1.,hash(floor(p)))*(1.-smoothstep(.04,.25,length(fract(p)-.5)))*(.85-.78*day);
  vec3 axis=normalize(vec3(.30,.39,-1.));
@@ -37,9 +41,9 @@ void sky(){
     float z=sqrt(1.-r*r);
     float lat=a.y+.13*z+.04*fb(a*6.);
     float bands=fb(vec2(lat*19.,2.))*.75+n(vec2(lat*68.,2.))*.25;
-    vec3 tint=mix(vec3(.34,.15,.28),vec3(1.4,.76,.46),bands);
+    vec3 tint=mix(vec3(.34,.15,.28),vec3(1.56,.82,.46),bands);
     float lit=smoothstep(-.25,.75,dot(vec3(a,z),normalize(vec3(-.85,.55,.2))));
-    col=mix(col,tint*(.33+lit*.95)+vec3(.27,.35,.46)*pow(1.-z,2.),.93-.29*day);
+    col=mix(col,tint*(.33+lit*.95)+vec3(.42,.43,.49)*pow(1.-z,2.),.93-.21*day);
   }
   if(rr>1.24 && rr<2.34 && (r>1. || a.y<0.)){
     float dust=(.2+.45*n(vec2(rr*96.,1.))+.25*n(vec2(rr*14.,.7)))*smoothstep(2.34,2.12,rr);
@@ -50,7 +54,7 @@ void sky(){
  col+=vec3(.95,.76,.50)*(1.-smoothstep(.044,.046,moon));
  vec3 sun=normalize(vec3(-.75,.25,-1.));
  float sd=length(d-sun);
- col+=day*vec3(1.,.66,.33)*(.10/(sd+.035)+2.*(1.-smoothstep(.052,.055,sd)));
+ col+=day*vec3(1.,.66,.33)*((.1-.057*clear)/(sd+.035)+2.*(1.-smoothstep(.052,.055,sd)));
  vec2 cloud=d.xz/(h+.035)*1.8;
  // Polar curtains hang behind the cloud deck.
  if(weather.z>.001 && h>0.){
@@ -75,8 +79,9 @@ void sky(){
  vec2 drift=vec2(-.018,.005)*clock+vec2(front_seed,0.);
  float w=fb(cloud*vec2(.62,1.48)+drift);
  float thick=fb(cloud*.74+drift*.72+vec2(1.7,w*.37));
- float cover=smoothstep(.47-weather.x*.59,.85-weather.x*.52,w*.48+thick*.52);
- vec3 silver=mix(vec3(.052,.087,.17),vec3(1.24,1.13,1.05),day);
+ float wisps=fb(cloud*5.4+drift+vec2(1.5,w));
+ float cover=smoothstep(.47-weather.x*.59+.02*clear,.85-weather.x*.52-.04*clear,mix(w*.48+thick*.52,w*.33+thick*.33+wisps*.34,clear));
+ vec3 silver=mix(vec3(.052,.087,.17),mix(vec3(1.24,1.13,1.05),vec3(1.42,1.38,1.35),clear),day);
  vec3 base=mix(vec3(.012,.021,.056),vec3(.21,.32,.42),day);
  vec3 vapor=mix(silver,base,clamp(thick*.72+weather.x*.68-.26,0.,1.));
  vapor+=vec3(1.,.63,.33)*day*exp(-sd*5.)*(1.-thick)*1.7;

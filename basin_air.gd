@@ -31,17 +31,20 @@ func setup(game):
   node.visible=false
   add_child(node)
   layers.append(node)
- # Replace only non-harvestable sail crowns, preserving all collision.
+ # Share one wind material across all sectors for each sail component.
+ var shared={}
  for node in g.world.get_children():
   if not node is MultiMeshInstance3D: continue
-  for pair in [["346c85",0.],["55cdd4",.47],["f2b56d",.67]]:
+  for pair in [["346c85",0.],["f2b56d",.67]]:
    if node.material_override!=g.world.paint(pair[0],pair[1]): continue
-   var mat=ShaderMaterial.new()
-   mat.shader=preload("res://basin_crown.gdshader")
-   mat.set_shader_parameter("tint",Color(pair[0]))
-   mat.set_shader_parameter("glow",pair[1])
-   node.material_override=mat
-   crowns.append(mat)
+   if not shared.has(pair[0]):
+    var mat=ShaderMaterial.new()
+    mat.shader=preload("res://basin_crown.gdshader")
+    mat.set_shader_parameter("tint",Color(pair[0]))
+    mat.set_shader_parameter("glow",pair[1])
+    shared[pair[0]]=mat
+    crowns.append(mat)
+   node.material_override=shared[pair[0]]
    break
 
 func roof_index():

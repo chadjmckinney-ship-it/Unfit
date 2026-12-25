@@ -482,10 +482,9 @@ func apply_prefs():
  var full=prefs.get_value("video","fullscreen",false)
  var wanted=DisplayServer.WINDOW_MODE_FULLSCREEN if full else DisplayServer.WINDOW_MODE_WINDOWED
  if DisplayServer.window_get_mode()!=wanted: DisplayServer.window_set_mode(wanted)
- var level=clampi(int(prefs.get_value("video","quality",2)),0,2)
- game.world.sun.shadow_enabled=level>0
- game.world.env.glow_enabled=level>0
- get_viewport().msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][level]
+ var level=graphics_level()
+ game.world.apply_lighting(level,game.world.inside_basin)
+ get_viewport().msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X,Viewport.MSAA_4X][level]
 
 func change(section,key,value):
  prefs.set_value(section,key,value)
@@ -505,16 +504,21 @@ func sensitivity_change(v,l):
  prefs.set_value("controls","sensitivity",v)
  if prefs.save(store.CONFIG)!=OK: notice.text="Could not save settings to disk."
 
+const GRAPHICS=["Low","Medium","High","Ultra"]
+
+func graphics_level():
+ return clampi(int(prefs.get_value("video","quality",2)),0,GRAPHICS.size()-1)
+
 func settings():
  start_page("settings")
  heading("SYSTEM   /   PREFERENCES","Settings")
  for i in 5:
   words(["Display mode","Graphics quality","Mouse sensitivity","Invert vertical look","Controls"][i],292,228+i*62,311,19,WHITE,game.hud.bold)
  display_title=button("Fullscreen" if prefs.get_value("video","fullscreen",false) else "Windowed",675,221,311,44,fullscreen)
- var levels=["Low","Medium","High"]
- var quality=clampi(int(prefs.get_value("video","quality",2)),0,2)
- for i in 3:
-  button(levels[i],675+i*106,283,99,44,choose_quality.bind(i),i==quality)
+ var quality=graphics_level()
+ for i in GRAPHICS.size():
+  var option=button(GRAPHICS[i],548+i*111,283,105,44,choose_quality.bind(i),i==quality)
+  if i==3: option.tooltip_text="Dense foliage, longer shadows and indirect light in Landfall"
  var slider=HSlider.new()
  slider.min_value=.25
  slider.max_value=3.

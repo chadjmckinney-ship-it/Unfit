@@ -21,8 +21,6 @@ func survey(w):
    c=c.lerp(Color("e4e2ce"),smoothstep(23.,36.,altitude))
    c*=clampf(.91+.24*gradient,.56,1.23)
    if fposmod(altitude,3.)<.28: c*=.8
-   var trail=w.Landscape.route_dist(p)<2.3 and p.length()<=w.Landscape.edge_radius(p.angle())*w.Landscape.TRAIL+2.
-   if trail or (w.layout.key!="" and w.layout.on_pass(p,2.3,430.)): c=c.lerp(Color("eec58f"),.54)
    img.set_pixel(i,j,c)
  terrain=ImageTexture.create_from_image(img)
  for i in 721:
@@ -106,8 +104,9 @@ func draw_map(h,r):
  h.txt(Vector2(938,533),"You",17,h.PALE)
  h.rect(1038,523,9,9,Color("ff835c"))
  h.txt(Vector2(1058,533),"Nearest heater",17,h.PALE)
- h.rect(909,565,18,3,Color("c1af89"))
- h.txt(Vector2(938,572),"Valley trails",17,h.PALE)
+ h.rect(909,565,7,2,GOLD)
+ h.rect(921,565,7,2,GOLD)
+ h.txt(Vector2(938,572),"Crash tether",17,h.PALE)
  h.label(909,648,"M  /  ESC     CLOSE MAP",h.ICE)
 
 const Wilds=preload("res://wilds.gd")

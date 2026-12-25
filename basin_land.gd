@@ -7,7 +7,7 @@ const TRAIL=.835
 const NAMES={
  "The Needles":Vector2(-244,-172),
  "Amber Reach":Vector2(212,-151),
- "Split Gate":Vector2(266,118),
+ "Sunward Flats":Vector2(266,118),
  "Driftwood":Vector2(-207,124),
  "The Narrows":Vector2(-36,211),
  "Glass Spine":Vector2(28,-220)}
@@ -96,12 +96,15 @@ func tone(p:Vector2,h:float)->Color:
  var a=sin(.052*p.x+.027*p.y)*cos(.061*p.y)
  var b=.5+.35*a+.15*sin(.24*p.x-.15*p.y)
  var base=Color("245665").lerp(Color("52a69c"),b)
- if p.x>42.: base=base.lerp(Color("cf8753"),smoothstep(42.,170.,p.x)*(.68+.31*a))
+ if p.x>42.: base=base.lerp(Color("cf8753"),smoothstep(42.,170.,p.x)*(.58+.36*a))
  if p.y>82.: base=base.lerp(Color("714a70"),smoothstep(82.,165.,p.y)*.75)
  base=base.lerp(Color("5c4961"),smoothstep(7.,20.,h)*.92)
- var lane=route_dist(p)
- if p.dot(basin.layout.pass_axis)>55.: lane=minf(lane,absf(p.cross(basin.layout.pass_axis)))
- base=base.lerp(Color("e4ab73"),(1.-smoothstep(1.5,6.,lane))*.77)
+ # Only the first waystation has a worn approach. Natural valleys and
+ # the Strider's patrol remain traversable without marking a road.
+ if p.dot(basin.layout.pass_axis)>55.:
+  var lane=absf(p.cross(basin.layout.pass_axis))
+  var worn=.22+.15*sin(p.x*.071+p.y*.13)+.09*cos(p.y*.22)
+  base=base.lerp(Color("bf956e"),(1.-smoothstep(.5,4.6,lane))*maxf(.04,worn))
  return base.lerp(Color("655069"),1.-smoothstep(54.,74.,maxf(absf(p.x),absf(p.y))))
 
 func build(w):
@@ -128,9 +131,7 @@ func build(w):
  var mesh=_build_mesh()
  mesh_node=MeshInstance3D.new()
  mesh_node.mesh=mesh
- var mat=ShaderMaterial.new()
- mat.shader=preload("res://basin_ground.gdshader")
- mesh_node.material_override=mat
+ mesh_node.material_override=basin.terrain_mat
  basin.add_child(mesh_node)
  var body=StaticBody3D.new()
  col_shape=CollisionShape3D.new()
@@ -191,70 +192,75 @@ func batch(kind,point,scale,rot=0.):
 
 func populate(kind,mesh,tone,glow=0.,distance=0.):
  if not batches.has(kind): return
- var data=MultiMesh.new()
- data.transform_format=MultiMesh.TRANSFORM_3D
- data.mesh=mesh
- data.instance_count=batches[kind].size()
- for i in data.instance_count: data.set_instance_transform(i,batches[kind][i])
- var node=MultiMeshInstance3D.new()
- node.multimesh=data
- node.material_override=basin.paint(tone,glow)
- if kind in ["cliffs","light","strata"]: node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
- node.visibility_range_end=distance
- basin.add_child(node)
-
-func cone(top,bottom,sides=7):
- var mesh=CylinderMesh.new()
- mesh.height=1.
- mesh.top_radius=top
- mesh.bottom_radius=bottom
- mesh.radial_segments=sides
- mesh.rings=0
- return mesh
+ # Keep distant stands out of the near shadow cascades.
+ var sectors={}
+ for pose in batches[kind]:
+  var tile=Vector2i(floori(pose.origin.x/96.),floori(pose.origin.z/96.))
+  if not sectors.has(tile): sectors[tile]=[]
+  sectors[tile].append(pose)
+ var shared=basin.paint(tone,glow)
+ if kind.begins_with("basalt"): shared=basin.flora.rock_mat
+ elif kind=="stem": shared=basin.forest.bark
+ for poses in sectors.values():
+  var data=MultiMesh.new()
+  data.transform_format=MultiMesh.TRANSFORM_3D
+  data.mesh=mesh
+  data.instance_count=poses.size()
+  for i in data.instance_count: data.set_instance_transform(i,poses[i])
+  var node=MultiMeshInstance3D.new()
+  node.multimesh=data
+  node.material_override=shared
+  node.visibility_range_end=distance
+  basin.add_child(node)
 
 func open_ground(p:Vector2,margin:float)->bool:
  return p.length()>63.+margin and distance_left(p)>margin+9. and route_dist(p)>margin+6. and p.distance_to(basin.ISSA_SITE)>margin+10. and (p.dot(basin.layout.pass_axis)<0. or absf(p.cross(basin.layout.pass_axis))>margin+9.)
 
 func pillar(p:Vector2,r:float,h:float):
  var foot=basin.ground(p.x,p.y)
- batch("basalt",foot+Vector3.UP*(h*.5-1.5),Vector3(r,h+3.,r),p.x)
- for band in [.45,.51,.74]:
-  var width=r*(1.09-.69*band)
-  batch("strata",foot+Vector3.UP*(h*band),Vector3(width,h*.022,width),p.x)
+ var style=posmod(hash(p),4)
+ batch("basalt"+str(style),foot+Vector3.UP*(h*.5-1.5),Vector3(r,h+3.,r),p.x)
  basin.block(foot,r*.92,h+.5)
 
-func gate(p:Vector2,course:float):
- var side=Vector2.from_angle(course+PI*.5)
- var left=basin.ground(p.x-side.x*10.,p.y-side.y*10.)
- var right=basin.ground(p.x+side.x*10.,p.y+side.y*10.)
- var y=maxf(left.y,right.y)+16.
- for end in [left,right]:
-  pillar(Vector2(end.x,end.z),5.4,y-end.y+3.)
- var beam=basin.box(basin,Vector3(p.x,y,p.y),Vector3(24,3.5,5.2),"55445b")
- beam.rotation.y=-course-PI*.5
- var cross=basin.box(basin,beam.position+Vector3.UP*1.9,Vector3(22,.4,4.9),"e29b61",.3)
- cross.rotation.y=beam.rotation.y
- for side_sign in [-1,1]:
-  var offset=Vector3(side.x,0,side.y)*side_sign
-  for i in 4:
-   var rib=basin.box(basin,beam.position+offset*(10.-i*.93)+Vector3.DOWN*(1.6+i*.7),Vector3(3.6,.81,4.8-i*.58),"493852")
-   rib.rotation.y=beam.rotation.y
-   var inlay=basin.box(basin,rib.position+Vector3.UP*.24,Vector3(3.7,.12,4.95-i*.58),"ffab68",1.2)
-   inlay.rotation.y=rib.rotation.y
- for i in range(-2,3):
-  var mark=basin.box(basin,beam.position+Vector3(side.x,0,side.y)*i*1.48,Vector3(.68,1.+(2-abs(i))*.55,5.28),"ffbd65",1.7)
-  mark.rotation.y=beam.rotation.y
- var body=StaticBody3D.new()
- var shape=CollisionShape3D.new()
- shape.shape=BoxShape3D.new()
- shape.shape.size=Vector3(24,3.8,5.2)
- body.add_child(shape)
- basin.add_child(body)
- body.transform=beam.transform
+static func crag(id):
+ var st=SurfaceTool.new()
+ st.begin(Mesh.PRIMITIVE_TRIANGLES)
+ var sides=13
+ var bands=[[0.,1.04],[.22,.99],[.34,.81],[.38,.84],[.41,.71],[.58,.67],[.65,.62],[.68,.54],[.8,.52],[.84,.43],[.94,.41],[.995,.31],[1.,.001]]
+ for k in bands.size():
+  var t=bands[k][0]
+  var radius=bands[k][1]
+  for i in sides+1:
+   var a=TAU*i/sides
+   var ripple=sin(3.*a+id)+.32*cos(6.*a+id)
+   var r=radius*(.96+.12*ripple+.056*sin(k*3.+i%sides))
+   var x=cos(a)*r+t*.19*sin(id*1.4)
+   var z=sin(a)*r+.19*t*t*cos(id*2.6)
+   var y=t-.5+minf(radius,.45)*(.056*sin(a+.5*k)+.024*ripple)
+   st.add_vertex(Vector3(x,y,z))
+   if i>0 and k>0:
+    var j=(k-1)*(sides+1)+i-1
+    for index in [j,j+1,j+sides+1,j+sides+1,j+1,j+sides+2]: st.add_index(index)
+ st.generate_normals()
+ return st.commit()
+
+# In existing worlds, six former support footprints affected which scatter
+# candidates consumed random draws. Preserve that sequence only while placing
+# scenery. No world blocker, body, player movement or building restriction.
+func scatter_clear(p:Vector3,r:float,exclusions:Array)->bool:
+ if not basin.clear_at(p,r): return false
+ for center in exclusions:
+  if Vector2(p.x-center.x,p.z-center.y).length()<r+5.4*.92: return false
+ return true
 
 func scenery():
- for pair in [[.41,242.],[-.68,-235.],[1.76,179.]]:
-  gate(Vector2.from_angle(pair[0])*pair[1],pair[0])
+ var exclusions=[]
+ if basin.layout.generator<=3:
+  for pair in [[.41,242.],[-.68,-235.],[1.76,179.]]:
+   var center=Vector2.from_angle(pair[0])*pair[1]
+   var offset=Vector2.from_angle(pair[0]+PI*.5)*10.
+   exclusions.append(center-offset)
+   exclusions.append(center+offset)
  # Keep the original random sequence while clearing the skyline for travel.
  for i in 214:
   for j in 3: rng.randf()
@@ -263,7 +269,7 @@ func scenery():
   if not open_ground(p,17.): continue
   for i in 5:
    var q=p+Vector2.from_angle(rng.randf()*TAU)*rng.randf_range(0.,16.)
-   if not open_ground(q,5.) or not basin.clear_at(basin.ground(q.x,q.y),4.): continue
+   if not open_ground(q,5.) or not scatter_clear(basin.ground(q.x,q.y),4.,exclusions): continue
    pillar(q,rng.randf_range(1.9,4.6),rng.randf_range(6.,24.))
  # Non-harvestable, luminous sail groves use their own silhouette and seed.
  for j in 88:
@@ -273,23 +279,24 @@ func scenery():
    var q=center+Vector2.from_angle(rng.randf()*TAU)*rng.randf_range(1.,34.)
    if not open_ground(q,3.): continue
    var pos=basin.ground(q.x,q.y)
-   if not basin.clear_at(pos,2.3): continue
+   if not scatter_clear(pos,2.3,exclusions): continue
    var h=rng.randf_range(4.,12.)
    var rot=rng.randf()*TAU
    batch("stem",pos+Vector3.UP*(h*.46-.39),Vector3(.55,h+1.4,.55),rot)
    for k in 3:
     var angle=rot+TAU*k/3.
     var crown=pos+Vector3.UP*(h-.6*k)+Vector3.RIGHT.rotated(Vector3.UP,angle)*1.28
-    batch("sail",crown,Vector3(4.1,1.44,2.45),angle)
-    batch("light",crown+Vector3.UP*.42,Vector3(3.7,.74,2.32),angle)
-    batch("tip",crown+Vector3.UP*.82,Vector3(.57,1.18,.57),angle)
+    var length=3.82+.54*sin(angle+h)
+    batch("sail",crown,Vector3(length,1.96+.66*cos(h+angle),2.71),angle)
+    var fan=angle+1.06
+    var lower=pos+Vector3.UP*(h-.51*k-.43)+Vector3.RIGHT.rotated(Vector3.UP,fan)*1.07
+    batch("sail",lower,Vector3(3.45,1.34,2.14),fan)
+    batch("tip",crown+Vector3.RIGHT.rotated(Vector3.UP,angle)*.72+Vector3.UP*.18,Vector3(.28,.87,.28),angle)
    basin.block(pos,.49,h+.9)
- populate("basalt",cone(.24,1.),"483e58")
- populate("strata",cone(.9,1.),"ac7768")
- populate("stem",cone(.31,1.),"352945")
- populate("sail",basin.ball,"346c85")
- populate("light",basin.ball,"55cdd4",.47)
- populate("tip",cone(.08,.86,5),"f2b56d",.67)
+ for i in 4: populate("basalt"+str(i),crag(i),"483e58")
+ populate("stem",basin.forest.stalk(),"352945")
+ populate("sail",basin.forest.sail(),"346c85")
+ populate("tip",basin.ball,"f2b56d",.67)
  batches.clear()
  meadows()
 
@@ -297,15 +304,13 @@ func meadows():
  # One instanced patch per sector. Distance culling keeps the distant grass cheap.
  var st=SurfaceTool.new()
  st.begin(Mesh.PRIMITIVE_TRIANGLES)
- for i in 12:
+ for i in 19:
   var a=rng.randf()*TAU
-  var p=Vector3.RIGHT.rotated(Vector3.UP,a)*rng.randf_range(.04,.58)
-  var w=Vector3(.066,0,0).rotated(Vector3.UP,a)
-  st.set_color(Color("17334a"))
-  st.add_vertex(p-w-Vector3.UP*.16)
-  st.add_vertex(p+w-Vector3.UP*.16)
-  st.set_color(Color("84c7aa") if i%5 else Color("ff996b"))
-  st.add_vertex(p+Vector3(rng.randf_range(-.19,.19),rng.randf_range(.19,.61),.16))
+  var p=Vector3.RIGHT.rotated(Vector3.UP,a)*rng.randf_range(.02,.56)
+  var tip=Color(.043,.31,.22).lerp(Color(.35,.65,.44),rng.randf())
+  if i%11==0: tip=Color(.67,.29,.093)
+  basin.flora.blade(st,p-Vector3.UP*.115,a,rng.randf_range(.29,.72),.034,tip,.185)
+ st.index()
  var mesh=st.commit()
  var mat=ShaderMaterial.new()
  mat.shader=preload("res://basin_meadow.gdshader")
@@ -315,12 +320,12 @@ func meadows():
    var center=Vector2(sx+25,sz+25)
    if distance_left(center)<-34.: continue
    var poses=[]
-   for i in 470:
+   for i in 1420:
     var p=center+Vector2(rng.randf_range(-25,25),rng.randf_range(-25,25))
-    if maxf(absf(p.x),absf(p.y))<39. or distance_left(p)<0. or route_dist(p)<2.4 or (p.dot(basin.layout.pass_axis)>55. and absf(p.cross(basin.layout.pass_axis))<3.): continue
+    if maxf(absf(p.x),absf(p.y))<47. or distance_left(p)<0.: continue
     var patch=sin(p.x*.33+p.y*.2)+cos(p.y*.4-p.x*.17)
     if patch<-.8: continue
-    var h=.85+patch*.24
+    var h=.92+patch*.17
     poses.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled_local(Vector3(1.,h,1.)),basin.ground(p.x,p.y)))
    if poses.is_empty(): continue
    var data=MultiMesh.new()
@@ -332,5 +337,5 @@ func meadows():
    node.multimesh=data
    node.material_override=mat
    node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-   node.visibility_range_end=104.
+   node.visibility_range_end=69.
    basin.add_child(node)

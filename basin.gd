@@ -12,6 +12,34 @@ var sky_mat
 var sun
 var env
 var world_time=0.
+const Surfaces=preload("res://landing_surfaces.gd")
+var quality=2
+var inside_basin=true
+
+func apply_lighting(level,local):
+ quality=level
+ inside_basin=local
+ sun.shadow_enabled=level>0
+ env.glow_enabled=level>0
+ var ultra=local and level==3
+ env.ssil_enabled=ultra
+ env.ssil_radius=2.6
+ env.ssil_intensity=1.65
+ env.ssao_enabled=local and level>=2
+ flora.set_quality(level)
+ env.ambient_light_color=Color("c4d7fa" if local else "aec9ff")
+ sun.rotation_degrees=Vector3(-32,-63,0) if local else Vector3(-35,-42,0)
+ env.ssao_radius=.84 if ultra else 1.18
+ env.ssao_intensity=3.6 if ultra else 2.4
+ env.ssao_power=1.45
+ env.ssao_detail=.72
+ env.ssao_light_affect=.48 if ultra else .22
+ sun.shadow_blur=1.78 if local else 1.
+ sun.directional_shadow_blend_splits=local and level>0
+ sun.directional_shadow_max_distance=115. if ultra else (85. if local and level==2 else 72.)
+ sun.shadow_normal_bias=1.1 if local else 2.
+ sky_mat.set_shader_parameter("basin",float(local))
+
 const Landscape=preload("res://basin_land.gd")
 const Wilds=preload("res://wilds.gd")
 const MAP_SIZE=Vector2.ONE*Wilds.LIMIT*2.
@@ -45,13 +73,26 @@ func build_limit(p:Vector2)->String:
  if p.distance_to(ISSA_SITE)<5.: return "Keep the escape hatch clear"
  return ""
 var grass=[]
-var smoke=[]
+var salvage=preload("res://basin_salvage.gd").new()
 const CHUNK_SIZE=18
 var land_revision=0
 var terrain_edits={}
 var terrain_chunks={}
-var terrain_colors=PackedColorArray()
-var terrain_mat=StandardMaterial3D.new()
+var terrain_mat=ShaderMaterial.new()
+var forest=preload("res://basin_forest.gd").new()
+var flora=preload("res://basin_flora.gd").new()
+static var grain:ImageTexture
+
+func relief_texture():
+ if grain==null:
+  var noise=FastNoiseLite.new()
+  noise.seed=29436
+  noise.frequency=.047
+  noise.fractal_octaves=5
+  var image=noise.get_seamless_image(512,512)
+  image.generate_mipmaps()
+  grain=ImageTexture.create_from_image(image)
+ return grain
 
 func paint(tone,glow=0.0):
  var k=str(tone)+str(glow)
@@ -162,18 +203,11 @@ func block(p,r,h=6.):
  return {"body":sb,"idx":idx}
 
 func terrain():
- terrain_mat.vertex_color_use_as_albedo=true
- terrain_mat.cull_mode=BaseMaterial3D.CULL_DISABLED
- terrain_colors.resize(108*108)
- for x in range(-54,54):
-  for z in range(-54,54):
-   var a_y=legacy_height(x,z)
-   var ridge=.5+.22*sin(x*.23+z*.41)+.18*sin(x*.5-z*.21)+.11*sin(z*.78)+rng.randf_range(-.065,.065)
-   var col=Color("21434e").lerp(Color("4b9891"),ridge)
-   var strip=abs(x+.4*z-1.4*sin(.38*z))
-   col=col.lerp(Color("cf8a64"),(1.-smoothstep(1.,3.8,strip+rng.randf()))*.70)
-   col=col.lerp(Color("655069"),smoothstep(1.,4.,a_y)*.85)
-   terrain_colors[(x+54)*108+(z+54)]=col
+ terrain_mat.shader=preload("res://basin_ground.gdshader")
+ terrain_mat.set_shader_parameter("strata",relief_texture())
+ Surfaces.bind_material(terrain_mat,Surfaces.SOIL)
+ # Preserve the original two terrain draws per cell for saved pickup IDs.
+ for i in 108*108*2: rng.randf()
  for cx in 6:
   for cz in 6:
    rebuild_terrain_chunk(cx,cz)
@@ -190,14 +224,15 @@ func rebuild_terrain_chunk(cx,cz):
    var b=ground(x+1,z)
    var c=ground(x+1,z+1)
    var d=ground(x,z+1)
-   var col=terrain_colors[(x+54)*108+(z+54)]
-   var ed=maxf(absf(edit_offset(x,z)),absf(edit_offset(x+1,z+1)))
-   if ed>.06:
-    col=col.lerp(Color("8a6d58"),clampf(ed*.65,0.,.72))
    for point in [a,b,c,a,c,d]:
-    st.set_color(col)
+    var x1=point.x
+    var z1=point.z
+    var dx=height(x1-1,z1)-height(x1+1,z1)
+    var dz=height(x1,z1-1)-height(x1,z1+1)
+    st.set_normal(Vector3(dx,2.,dz).normalized())
+    st.set_color(Color("655069"))
+    st.set_uv(Vector2(minf(absf(edit_offset(x1,z1))*.7,.82),0.))
     st.add_vertex(point)
- st.generate_normals()
  var mesh=st.commit()
  if not terrain_chunks.has(key):
   var o=MeshInstance3D.new()
@@ -226,35 +261,15 @@ func refresh_terrain_area(min_x,max_x,min_z,max_z):
     rebuild_terrain_chunk(cx,cz)
  if maxf(absf(min_x),absf(max_x))>52. or maxf(absf(min_z),absf(max_z))>52.:
   land.refresh_area(min_x,max_x,min_z,max_z)
+ flora.refresh(self,Rect2(min_x-1.,min_z-1.,max_x-min_x+2.,max_z-min_z+2.))
 
-func grassland():
- var st=SurfaceTool.new()
- st.begin(Mesh.PRIMITIVE_TRIANGLES)
+func preserve_grass_stream():
+ # Legacy scatter consumed a color and four randoms per blade.
  for i in 17000:
   var x=rng.randf_range(-39,39)
   var z=rng.randf_range(-39,39)
   if abs(x+.4*z-1.4*sin(.38*z))<1.9 or sin(.5*x+.27*z)+cos(.6*z)<-.6: continue
-  var tone=Color("3cc8a6").lerp(Color("91b4be"),rng.randf())
-  if sin(x*.4+z*.35)>.82: tone=Color("fb9660")
-  for blade in 4:
-   var p=ground(x+rng.randf_range(-.17,.17),z+rng.randf_range(-.17,.17))
-   p.y-=.055
-   var h=rng.randf_range(.14,.49)
-   var w=Vector3(.048,0,0).rotated(Vector3.UP,rng.randf()*TAU)
-   st.set_color(Color("1d4856"))
-   st.add_vertex(p-w)
-   st.add_vertex(p+w)
-   st.set_color(tone)
-   st.add_vertex(p+Vector3(.16,h,0)+w*2)
- st.generate_normals()
- var o=MeshInstance3D.new()
- o.mesh=st.commit()
- var mat=ShaderMaterial.new()
- mat.shader=load("res://grass.gdshader")
- o.material_override=mat
- o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
- grass.append(mat)
- add_child(o)
+  for j in 17: rng.randf()
 
 func tree(p,s):
  var g=group(self,p)
@@ -264,96 +279,62 @@ func tree(p,s):
  var hrec={"id":harvestables.size(),"kind":"tree","root":g,"body":blk.body,"blocker_idx":blk.idx,"pos":p,"scale":s,"taken":false,"duration":1.15,"bag_idx":0,"amount":4}
  blk.body.set_meta("harvestable",hrec)
  harvestables.append(hrec)
- var fork=Vector3(.46,2.6,0)
- rod(g,Vector3.DOWN*.3,fork,.32,"342940")
- for i in 4:
-  var a=Vector3(.95,-.18,0).rotated(Vector3.UP,i*1.571)
-  rod(g,a,Vector3(.16,1.35,0),.15,"473453")
- for i in 3:
-  var top=[Vector3(0,5.6,0),Vector3(1.95,4.,.4),Vector3(-1.2,3.3,-.6)][i]
-  var r=[2.18,1.31,.92][i]
-  rod(g,fork,top,.16,"402844")
-  var cap=group(g,top)
-  cap.rotation.z=.15*(i-1)
-  taper(cap,Vector3.ZERO,r,.29,.72,"9d3556",0,12)
-  taper(cap,Vector3(0,.38,0),r*.98,r,.09,"ff9969",.50,12)
-  taper(cap,Vector3(0,.65,0),r*.64,r,.49,"eb5860",.08,12)
-  taper(cap,Vector3(0,.97,0),.16,r*.65,.2,"ff8564",.13,12)
-  for k in 6:
-   var pt=Vector3(.78*r,.18,0).rotated(Vector3.UP,k*TAU/6)
-   var end=pt+Vector3.DOWN*rng.randf_range(.42,1.52)
-   rod(cap,pt,end,.017,"df707f",.26)
-   orb(cap,end,Vector3(.085,.18,.085),"ffd489",1.9)
+ # Preserve six legacy pod draws per crown. Variants use a private stream.
+ for k in 18: rng.randf()
+ forest.plant(self,g,hrec.id)
 
 func wreck():
+ salvage.grain=grain
  var g=group(self,Vector3(-5.9,.25,-4.9))
  g.rotation=Vector3(-.21,-.52,-.23)
  for j in range(-3,4):
   var z=j*1.36
   var rad=1.68 if j<2 else 1.68-(j-1)*.32
-  var hull=taper(g,Vector3(0,1.2,z),rad,rad,1.31,"c6ccc5" if j!=0 else "db522c",0,8)
-  hull.rotation.x=PI/2
-  for side in [-1,1]:
-   box(g,Vector3(side*rad*.935,1.48,z),Vector3(.15,.49,1.28),"1a2730")
-   box(g,Vector3(side*(rad*.94+.08),1.5,z),Vector3(.04,.06,.96),"a2ffef",1.2)
-   box(g,Vector3(side*rad*.67,2.18,z),Vector3(.19,.37,1.4),"263b47").rotation.z=side*.65
+  salvage.section(self,g,j,z,rad)
   block(g.to_global(Vector3(0,1.2,z)),rad+.1)
- box(g,Vector3(0,1.95,4.84),Vector3(1.35,.69,.78),"102938").rotation.x=.51
+ salvage.panel(g,Vector3(0,1.81,4.96),Vector3(1.46,.38,.52),"27333c",.14).rotation.x=.42
  for i in [-1,1]:
   var wing=group(g,Vector3(i*1.35,.83,-1))
   wing.rotation.z=i*.39
   wing.rotation.y=i*.48
-  box(wing,Vector3(i*1.6,0,0),Vector3(3.65,.29,2.6),"556574")
-  box(wing,Vector3(i*3.32,0,0),Vector3(.42,.38,2.65),"e95627")
+  salvage.panel(wing,Vector3(i*1.6,0,0),Vector3(3.65,.29,2.6),"556574")
+  salvage.panel(wing,Vector3(i*3.32,0,0),Vector3(.42,.38,2.65),"e95627")
   for k in 3:
-   box(wing,Vector3(i*1.65,.17,-.75+.72*k),Vector3(2.5,.05,.09),"1b3441")
+   salvage.panel(wing,Vector3(i*1.65,.17,-.75+.72*k),Vector3(2.5,.05,.09),"1b3441")
   for k in 4: block(wing.to_global(Vector3(i*k,0,0)),1.14)
  for x in [-.95,.95]:
   var eng=group(g,Vector3(x,2.85,-3.3))
   for j in 3:
-   taper(eng,Vector3(0,0,-j*.72),.58,.6,.68,["29303c","fb6229","4d5261"][j]).rotation.x=PI/2
+   var tone=["29303c","fb6229","4d5261"][j]
+   var ring=taper(eng,Vector3(0,0,-j*.72),.58,.6,.68,tone,0,24)
+   ring.rotation.x=PI/2
+   ring.material_override=salvage.finish(tone)
+  for k in 4:
+   var radius=.61-.083*k
+   var bezel=taper(eng,Vector3(0,0,.36+.041*k),radius,radius,.068,"27333c",0,32)
+   bezel.rotation.x=PI*.5
+   bezel.material_override=salvage.finish(["606c70","27333c","39414a","101d25"][k])
+  for k in 12:
+   var a=k*TAU/12.
+   salvage.panel(eng,Vector3(.215*cos(a),.215*sin(a),.554),Vector3(.27,.031,.09),"606c70").rotation.z=a+.38
+   salvage.panel(eng,Vector3(.573*cos(a),.573*sin(a),-.15),Vector3(.091,.033,.89),"39414a").rotation.z=a
   taper(eng,Vector3(0,0,-1.82),.39,.39,.1,"fa481c",2.).rotation.x=PI/2
  rod(g,Vector3(0,2.6,-1.),Vector3(.6,4.75,-1),.04,"17232e")
  orb(g,Vector3(.6,4.75,-1),Vector3.ONE*.18,"ff5632",4.)
- for i in 12:
-  var ember=Vector3(rng.randf_range(-.45,.45),3.,rng.randf_range(-2.,-1.))
-  taper(g,ember,0,.26,rng.randf_range(.6,1.9),"ff6a27",1.3)
- lamp(g,Vector3(0,3.8,-1.6),"ff5924",4,7)
- for j in 17:
-  var puff=orb(self,Vector3.ZERO,Vector3.ONE,"534e60")
-  var m=paint("534e60").duplicate()
-  m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-  puff.material_override=m
-  puff.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-  smoke.append(puff)
+ # Keep the wreck's original random budget for old saves.
+ for i in 36: rng.randf()
+ salvage.fire(self,g)
+ salvage.combine(g)
 
 func resource_node(p,type):
  var g=group(self,p)
  g.rotation.y=rng.randf()*TAU
  if type==0:
-  box(g,Vector3(0,.33,0),Vector3(1.32,.63,.91),"e65725")
-  box(g,Vector3(0,.67,0),Vector3(1.28,.10,.88),"e3d4b1")
-  for side in [-1,1]:
-   box(g,Vector3(side*.44,.35,0),Vector3(.12,.76,.99),"192d39")
-   box(g,Vector3(0,.34,side*.46),Vector3(.52,.27,.06),"2e3642")
-   box(g,Vector3(0,.34,side*.51),Vector3(.32,.09,.03),"ffba4e",2.)
+  salvage.crate(self,g)
  elif type==1:
-  for j in 9:
-   var root=group(g,Vector3.ZERO)
-   root.rotation.y=j*TAU/9
-   var tip=Vector3(.63,rng.randf_range(.64,1.4),0)
-   rod(root,Vector3.ZERO,tip,.034,"39c995")
-   var leaf=orb(root,tip*.7,Vector3(.28,.93,.077),"6fe6ad",.18)
-   leaf.rotation.z=-.61
-   orb(root,tip,Vector3(.16,.32,.16),"dfef77",1.35)
+  flora.sprout(self,g,9,false)
  else:
-  for j in 5:
-   var rock=group(g,Vector3.ZERO)
-   rock.rotation.y=j*TAU/5
-   rock.rotation.z=-j*.19
-   var h=rng.randf_range(.72,1.4)
-   taper(rock,Vector3(0,h*.5,0),.16,.22,h,"19aada",.55,5)
-   taper(rock,Vector3(0,h+.15,0),0,.16,.31,"83faff",1.9,5)
+  flora.sprout(self,g,5,true)
  var marker=group(g,Vector3.UP*[1.17,1.92,2.18][type])
  var tone=["ffbd62","eafa8c","70eaff"][type]
  for i in 4:
@@ -391,8 +372,14 @@ func build(key="",revision=Layout.VERSION):
  sun.shadow_enabled=true
  sun.directional_shadow_max_distance=72.
  sun.light_color=Color("ffe2b8")
+ apply_lighting(quality,true)
  terrain()
- grassland()
+ forest.setup(grain)
+ flora.rock_mat.shader=preload("res://basin_rock.gdshader")
+ flora.rock_mat.set_shader_parameter("strata",grain)
+ Surfaces.bind_material(flora.rock_mat,Surfaces.BASALT)
+ Surfaces.bind_material(forest.bark,Surfaces.BARK)
+ preserve_grass_stream()
  wreck()
  # Consume the original decoration draws to keep old save indices.
  for i in 86*5: rng.randf()
@@ -409,7 +396,8 @@ func build(key="",revision=Layout.VERSION):
   if p.length()<10. or not layout.clear_lane(Vector2(p.x,p.z)) or not clear_at(p,1.6): continue
   if seeded and p.length()<13.: continue
   var radius=rng.randf_range(.39,1.55)
-  var stone=taper(self,p,radius*.56,radius,radius*1.54,"3e4f64",0,6)
+  var stone=part(self,flora.stone(i%7),p,Vector3.ONE*radius,"3e4f64")
+  stone.material_override=flora.rock_mat
   stone.rotation.z=rng.randf_range(-.46,.46)
   var blk=block(p,radius*.82)
   var hrec={"id":harvestables.size(),"kind":"rock","root":stone,"body":blk.body,"blocker_idx":blk.idx,"pos":p,"scale":radius,"taken":false,"duration":1.35,"bag_idx":1,"amount":4}
@@ -434,6 +422,7 @@ func build(key="",revision=Layout.VERSION):
    wing.rotation.y=side*-.34
   birds.append(animal)
  land.build(self)
+ flora.setup(self)
  add_child(wilds)
  wilds.setup(self)
  set_day(1.)
@@ -479,12 +468,7 @@ func regrow_reeds():
 
 func _process(delta):
  world_time+=delta
- for i in smoke.size():
-  var age=fmod(world_time*.135+i/17.,1.)
-  var puff=smoke[i]
-  puff.position=Vector3(-5.05+sin(age*15+i)*.38+age*age*3.,3.56+age*8.,-6.-age*4.)
-  puff.scale=Vector3.ONE*(.64+age*2.9)
-  puff.material_override.albedo_color=Color(.21,.16,.22,.62*(1.-age))
+ salvage.firelight.light_energy=3.7+.48*sin(world_time*14.)+.31*sin(world_time*33.)
  for n in nodes:
   if not n.taken:
    n.marker.global_rotation.y=world_time*1.65
