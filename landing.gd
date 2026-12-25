@@ -31,6 +31,7 @@ var food=preload("res://food.gd").new()
 var combat=preload("res://combat.gd").new()
 var creatures=preload("res://creatures.gd").new()
 var beast=null
+var carcass=null
 var hud=preload("res://hud.gd").new()
 var provisions=preload("res://provisions.gd").new()
 var catalog=preload("res://build_catalog.gd").new()
@@ -432,6 +433,7 @@ func move_player(delta,move,sprint):
 func find_target():
  target=null
  beast=null
+ carcass=null
  harvest_target=null
  prompt=""
  if building:
@@ -447,6 +449,10 @@ func find_target():
  beast=creatures.aimed(3.)
  if beast: prompt=creatures.prompt(beast)
  if prompt!="": return
+ carcass=creatures.carcass_near()
+ if carcass:
+  prompt=creatures.carcass_prompt(carcass)
+  return
  var best=4.
  for n in world.nodes+food.plants:
   if n.taken: continue
@@ -547,6 +553,10 @@ func find_harvest():
    harvest_hit=rhit.position
 
 func update_harvest(dt):
+ if creatures.cut(dt,Input.is_physical_key_pressed(KEY_E)):
+  harvest_progress=0.
+  aim_beam(creatures.center(carcass))
+  return
  if building or not harvest_target:
   harvest_progress=0.
   beam.visible=false
@@ -558,16 +568,19 @@ func update_harvest(dt):
   return
  var spd=2.0 if has_gear("cutter_mk2") else 1.0
  harvest_progress+=(dt*spd)/harvest_target.duration
+ aim_beam(harvest_hit)
+ if harvest_progress>=1.0:
+  complete_harvest(harvest_target)
+
+func aim_beam(at):
  var wrist=cam.global_position+cam.global_basis.x*.28-cam.global_basis.y*.22-cam.global_basis.z*.35
- var d=harvest_hit-wrist
+ var d=at-wrist
  var dist=max(0.05,d.length())
  beam.visible=true
- beam.position=(wrist+harvest_hit)*.5
+ beam.position=(wrist+at)*.5
  beam.quaternion=Quaternion(Vector3.UP,d.normalized())
  var pulse=1.+.25*sin(world.world_time*38.)
  beam.scale=Vector3(pulse,dist,pulse)
- if harvest_progress>=1.0:
-  complete_harvest(harvest_target)
 
 func complete_harvest(hrec):
  var done=world.harvest_item(hrec.id)
@@ -623,6 +636,7 @@ func interact():
  if beast and creatures.interact(beast):
   find_target()
   return
+ if carcass: return # held, not tapped: see update_harvest
  if target and target.has("plant"):
   var kind=food.KINDS[target.type]
   var first=not food.seen.has("found_"+kind.food)
@@ -938,9 +952,9 @@ func verify():
  add_child(food)
  food.setup(world)
  combat=preload("res://combat.gd").new()
+ creatures=preload("res://creatures.gd").new()
  add_child(combat)
  combat.setup(self)
- creatures=preload("res://creatures.gd").new()
  add_child(creatures)
  creatures.setup(self)
  bag=[0,0,0,0,0,0]

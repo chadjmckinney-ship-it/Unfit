@@ -11,6 +11,9 @@ const LUNGE=20.
 const FEEDS=3
 const DUSK=226.
 const DAWN=342.
+const CARCASS_LIFE=300.
+const CUT_TIME={"fleetling":3.,"grimmaw":5.}
+const SCENT=12.
 
 class Creature extends CharacterBody3D:
  var kind=""
@@ -34,6 +37,16 @@ class Creature extends CharacterBody3D:
  var stride=0.
  var pace=0.
  var knock=0.
+ # Once dead: cuts made (1 skinned, 2 butchered), progress on the next one, and how long it lies there
+ var cuts=0
+ var work=0.
+ var life=CARCASS_LIFE
+ var stoned=0.
+ var ragged=false
+ var opened=0.
+ var drew=false
+ var lure=null
+ var meal=0.
 
 var g
 var all=[]
@@ -48,6 +61,9 @@ var met=false
 var herd_day=-1
 var night_day=-1
 var growl_wait=0.
+var working=false
+var skinned_one=false
+var scraps_seen=false
 var pat_wait=0.
 var rng=RandomNumberGenerator.new()
 var voice=AudioStreamPlayer.new()
@@ -230,7 +246,7 @@ func tick(dt):
  var night=clock>=DUSK and clock<DAWN
  if not night and clock<DUSK-26. and herd_day!=day_num:
   herd_day=day_num
-  clear_wild()
+  clear_wild(false)
   spawn_herd()
  if night:
   if day_num==0 and not howled and clock>DUSK+22.:
@@ -242,7 +258,8 @@ func tick(dt):
    if killed_day!=day_num: spawn_night(day_num)
  for c in all:
   c.pace=0.
-  if c.pet: run_pet(c,dt)
+  if c.state=="dead": rot(c,dt)
+  elif c.pet: run_pet(c,dt)
   elif c.kind=="fleetling": run_fleetling(c,dt,night)
   else: run_grimmaw(c,dt,night)
   settle(c,dt)
@@ -250,6 +267,7 @@ func tick(dt):
  for c in all:
   if c.state=="gone": c.queue_free()
  all=all.filter(func(c): return c.state!="gone")
+ if night and day_num>=1: draw_scavenger()
  growl_wait-=dt
  pat_wait-=dt
  if companion and companion.state!="winded" and growl_wait<=0.:
@@ -288,10 +306,11 @@ func spawn_night(day_num):
   met=true
   sound("howl")
   g.say("Large heat signature, circling. Survey guidance on Grimmaws is four words long. Do not approach. Do not feed.",8.)
-func clear_wild():
+func clear_wild(bodies=true):
  for c in all:
-  if not c.pet: c.queue_free()
- all=all.filter(func(c): return c.pet)
+  if not c.pet and (bodies or c.state!="dead"): c.queue_free()
+ all=all.filter(func(c): return c.pet or (not bodies and c.state=="dead"))
+ if bodies: g.carcass=null
 
 func wear(c,amount):
  c.wind-=amount
@@ -332,7 +351,6 @@ func run_fleetling(c,dt,night):
    if c.t<=0.:
     c.wind=BOLT*2.
     c.state="idle"
-  "dead": fade(c)
 func start_bolt(c):
  c.state="bolt"
  c.t=2.
@@ -357,7 +375,6 @@ func run_grimmaw(c,dt,night):
  var to=at-c.position
  to.y=0.
  var d=to.length()
- if c.state=="dead": return fade(c)
  if not night and c.state not in ["leave","eat"]:
   c.state="leave"
   c.t=9.
@@ -369,6 +386,25 @@ func run_grimmaw(c,dt,night):
   if out==Vector3.ZERO: out=Vector3.BACK
   turn(c,out,dt)
   go(c,out,6.5,dt)
+  return
+ if c.state in ["scent","feast"]:
+  # It came for the meat, but it will settle for you if you stay close
+  if d<9.: c.state="stalk"
+  elif not is_instance_valid(c.lure) or c.lure.state!="dead" or (c.state=="scent" and c.t<=0.): c.state="stalk"
+  elif c.state=="scent":
+   var food_way=c.lure.position-c.position
+   food_way.y=0.
+   if food_way.length()<1.7:
+    c.state="feast"
+    c.t=8.
+   else:
+    var way=steer(c,flat(food_way),min(2.6,food_way.length()*.6))
+    turn(c,way,dt)
+    go(c,way,5.5,dt)
+  elif c.t<=0.:
+   c.lure.state="gone"
+   c.state="leave"
+   c.t=12.
   return
  match c.state:
   "stalk":
@@ -436,10 +472,94 @@ func run_grimmaw(c,dt,night):
    if c.t<=0. or (d>24. and c.t<9.): c.state="gone"
 func can_reach(c,at):
  return ray(c.position+Vector3.UP*.9,at+Vector3.UP*.9,2).is_empty()
-func fade(c):
- c.rig.rotation.z=move_toward(c.rig.rotation.z,1.45,.09)
- if c.t<1.: c.rig.position.y-=.012
- if c.t<=0.: c.state="gone"
+
+# ---- the body ----
+
+func rot(c,dt):
+ c.life-=dt
+ if c.cuts>0 or c.work>0.: c.opened+=dt
+ if c.life<=0.: c.state="gone"
+func center(c): return c.position+Vector3.UP*.35
+func carcass_near():
+ var best=null
+ var score=-9.
+ for c in all:
+  if c.state!="dead" or c.cuts>=2: continue
+  var to=c.position-g.pos
+  to.y=0.
+  var d=to.length()
+  var facing=g.aim.dot(to.normalized())
+  if d>2.5 or (facing<.45 and d>1.) or abs(c.position.y-g.pos.y)>1.5: continue
+  if facing-d*.3>score:
+   score=facing-d*.3
+   best=c
+ return best
+func carcass_prompt(c):
+ return "HOLD E    "+("Skin the " if c.cuts==0 else "Butcher the ")+c.kind.capitalize()
+# Hold E to work. Finished cuts stay finished, and so does a half-made one.
+func cut(dt,holding):
+ var c=g.carcass
+ working=false
+ if not holding or g.building or not is_instance_valid(c) or c.state!="dead" or c.cuts>=2: return false
+ working=true
+ c.life=max(c.life,20.)
+ c.work+=dt*(1.5 if g.has_gear("cutter_mk2") else 1.)/CUT_TIME[c.kind]
+ if c.work<1.: return true
+ c.work=0.
+ c.cuts+=1
+ dress(c)
+ if c.cuts==1:
+  var hide=1 if c.ragged else (2 if c.kind=="fleetling" else 3)
+  g.bag[5]+=hide
+  if not skinned_one:
+   skinned_one=true
+   g.say("You are removing its outside. You intend to wear it. I have stopped updating the file and started a new one.",8.)
+  else: g.say("Hide +%d"%hide+("    /    Torn up by sling stones" if c.ragged else ""),3.,"SUIT   /   PACK")
+ else:
+  c.life=60.
+  g.food.pantry.haunch+=2
+  g.say("Haunch +2",3.,"SUIT   /   PACK")
+ g.save_game()
+ return true
+func dress(c):
+ var w=g.world
+ if c.cuts==1:
+  var n=0
+  for o in c.rig.find_children("*","MeshInstance3D",true,false):
+   if c.head.is_ancestor_of(o): continue
+   o.material_override=w.paint("c4695f" if n%3 else "e0a597")
+   n+=1
+ elif c.cuts==2:
+  c.rig.visible=false
+  var big=1.3 if c.kind=="grimmaw" else 1.
+  var b=Node3D.new()
+  c.add_child(b)
+  b.scale=Vector3.ONE*big
+  w.rod(b,Vector3(0,.1,-.5),Vector3(0,.1,.55),.035,"ece3cb")
+  for i in 5:
+   for s in [-1,1]:
+    var z=-.36+i*.16
+    w.rod(b,Vector3(0,.12,z),Vector3(s*.2,.3,z),.018,"ece3cb")
+    w.rod(b,Vector3(s*.2,.3,z),Vector3(s*.1,.44,z),.016,"d8cdb2")
+  w.orb(b,Vector3(.06,.13,-.72),Vector3(.2,.2,.3),"ece3cb")
+  w.box(b,Vector3(.06,.06,-.86),Vector3(.12,.06,.18),"d8cdb2")
+  w.rod(b,Vector3(.3,.05,.3),Vector3(.62,.05,.52),.025,"d8cdb2")
+  w.rod(b,Vector3(-.28,.05,.1),Vector3(-.6,.05,-.08),.025,"ece3cb")
+# After dark an opened carcass carries on the wind and brings one more hunter
+func draw_scavenger():
+ for c in all:
+  if c.state!="dead" or c.drew or c.opened<SCENT: continue
+  c.drew=true
+  if all.filter(hunting).size()>=2: return
+  var p=spot(18.,30.)
+  if p==null: return
+  var w=spawn("grimmaw",p)
+  w.state="scent"
+  w.t=40.
+  w.lure=c
+  sound("growl",p)
+  g.say("Large heat signature, coming straight in. It smelled what you opened.",5.)
+  return
 
 # ---- the one that stays ----
 
@@ -473,6 +593,29 @@ func run_pet(c,dt):
     c.t=1.5
     sound("thud",c.position)
     hurt(enemy,10.)
+  return
+ var scraps=null
+ for o in all:
+  if o.state=="dead" and o.cuts>=2 and o.position.distance_to(g.pos)<14.: scraps=o
+ if scraps:
+  var to=scraps.position-c.position
+  to.y=0.
+  if to.length()>1.6:
+   c.state="follow"
+   var way=steer(c,flat(to),min(1.4,to.length()*.6))
+   turn(c,way,dt)
+   go(c,way,5.,dt)
+  else:
+   c.state="eat"
+   turn(c,flat(to),dt)
+   c.meal+=dt
+   if c.meal>4.:
+    c.meal=0.
+    scraps.state="gone"
+    c.set_meta("happy",3.)
+    if not scraps_seen:
+     scraps_seen=true
+     g.say(pet_name+" has eaten what you left. The bones as well. There is no evidence anything was ever here.",7.)
   return
  var bed=heater_near(g.pos,HEATER_RING)
  var place=g.pos
@@ -542,22 +685,21 @@ func on_path(a,b):
   if Geometry3D.get_closest_point_to_segment(mid,a,b).distance_to(mid)<.72: return c
  return null
 
-func hurt(c,amount):
+func hurt(c,amount,by=""):
  if c.pet or c.state in ["dead","gone"]: return
  if c.state=="winded": amount*=2.
  c.hp-=amount
+ if by=="sling": c.stoned+=amount
  c.knock=1.
  sound("thud",c.position)
  if c.hp<=0.: return kill(c)
  if c.kind=="fleetling" and c.state=="idle": start_bolt(c)
- elif c.kind=="grimmaw" and c.state=="eat": c.state="stalk"
+ elif c.kind=="grimmaw" and c.state in ["eat","scent","feast"]: c.state="stalk"
 func kill(c):
  c.state="dead"
- c.t=4.
+ c.ragged=c.stoned>=c.max_hp*.5
+ c.collision_layer=0
  sound("yelp",c.position)
- var hide=1 if c.kind=="fleetling" else 2
- g.food.pantry.haunch+=2
- g.bag[5]+=hide
  if c.kind=="grimmaw" and not companion:
   if c.known:
    feeds=0
@@ -566,7 +708,7 @@ func kill(c):
    g.save_game()
    return
  if c.kind=="grimmaw": killed_day=int(g.elapsed/360.)
- g.say("Haunch +2    /    Hide +%d"%hide,3.,"SUIT   /   PACK")
+ g.say(c.kind.capitalize()+" down. Hold E to skin it.",4.,"SUIT   /   MOTION")
  g.save_game()
 
 func can_feed(c):
@@ -596,9 +738,21 @@ func interact(c):
   g.save_game()
  return true
 
+# Tip the body onto its side, keeping it centered where it stood
+func fall(c,amount):
+ var a=move_toward(c.rig.rotation.z,1.45,amount)
+ var h=.9 if c.kind=="grimmaw" else 1.05
+ var half=.43 if c.kind=="grimmaw" else .26
+ c.rig.rotation=Vector3(0,0,a)
+ c.rig.position=Vector3(h*sin(a),(half-h*cos(1.45))*a/1.45,0)
+ c.head.rotation.x=lerpf(c.head.rotation.x,-.5,.15)
+ for i in c.legs.size(): c.legs[i].rotation.x=lerpf(c.legs[i].rotation.x,.25 if i%2 else -.2,.15)
+ for e in c.eyes: e.visible=false
 func animate(c,dt):
  c.knock=max(0.,c.knock-dt*4.)
- if c.state=="dead": return
+ if c.state=="dead":
+  fall(c,dt*5.)
+  return
  var swing=sin(c.stride)*clampf(c.pace/5.,0.,1.)*(.75 if c.kind=="fleetling" else .6)
  for i in c.legs.size(): c.legs[i].rotation.x=swing*(1. if i in [0,3] else -1.)
  var low=0.
@@ -628,11 +782,17 @@ func animate(c,dt):
 # ---- saving ----
 
 func serialize():
- return {"feeds":feeds,"last_fed":last_fed,"killed_day":killed_day,"name":pet_name,"bonded":companion!=null,"howled":howled,"met":met}
+ var bodies=[]
+ for c in all:
+  if c.state=="dead": bodies.append({"kind":c.kind,"x":snappedf(c.position.x,.01),"z":snappedf(c.position.z,.01),"turn":snappedf(c.rotation.y,.01),"cuts":c.cuts,"ragged":c.ragged,"drew":c.drew,"life":snappedf(c.life,.1)})
+ return {"feeds":feeds,"last_fed":last_fed,"killed_day":killed_day,"name":pet_name,"bonded":companion!=null,"howled":howled,"met":met,"skinned":skinned_one,"scraps":scraps_seen,"bodies":bodies}
 func deserialize(d):
  for c in all: c.queue_free()
  all=[]
  companion=null
+ g.carcass=null
+ skinned_one=false
+ scraps_seen=false
  herd_day=-1
  night_day=-1
  feeds=0
@@ -648,6 +808,22 @@ func deserialize(d):
  pet_name=str(d.get("name",""))
  howled=bool(d.get("howled",false))
  met=bool(d.get("met",false))
+ skinned_one=bool(d.get("skinned",false))
+ scraps_seen=bool(d.get("scraps",false))
+ var bodies=d.get("bodies",[])
+ for b in bodies if bodies is Array else []:
+  if not b is Dictionary or not b.get("kind") in ["fleetling","grimmaw"] or not g.records.numbers([b.get("x"),b.get("z"),b.get("turn"),b.get("cuts"),b.get("life")]): continue
+  var c=spawn(b.kind,g.world.ground(b.x,b.z))
+  c.state="dead"
+  c.collision_layer=0
+  c.rotation.y=b.turn
+  c.ragged=bool(b.get("ragged",false))
+  c.drew=bool(b.get("drew",false))
+  c.life=float(b.life)
+  fall(c,9.)
+  for i in clampi(int(b.cuts),0,2):
+   c.cuts+=1
+   dress(c)
  if d.get("bonded",false):
   if pet_name=="": pet_name="Grimmaw"
   var p=g.pos-g.aim*2.5

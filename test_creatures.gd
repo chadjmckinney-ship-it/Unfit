@@ -77,7 +77,49 @@ func run(game,home):
   if g.pos.distance_to(c.position)<2.4 and fight.attack(): blows+=1
   step(100.)
  assert(c.state=="dead" and blows==2,"Fleetling blows "+str(blows)+" "+c.state)
- assert(g.food.pantry.haunch==2 and g.bag[5]==1)
+ # Nothing reaches the pack until the work is done: hide first, then meat
+ assert(g.food.pantry.haunch==0 and g.bag[5]==0)
+ g.find_target()
+ assert(g.carcass==c and g.prompt=="HOLD E    Skin the Fleetling",g.prompt)
+ g.interact()
+ assert(g.mode=="play" and c.cuts==0)
+ for i in 45: beasts.cut(DT,true)
+ assert(beasts.working and not fight.attack())
+ assert(not beasts.cut(DT,false) and not beasts.working and c.cuts==0)
+ for i in 50: beasts.cut(DT,true)
+ assert(c.cuts==1 and g.bag[5]==2 and g.food.pantry.haunch==0,"Skinning "+str(g.bag))
+ for i in 95: beasts.cut(DT,true)
+ assert(c.cuts==2 and g.food.pantry.haunch==2 and not beasts.carcass_near())
+ # Stoned to death, the hide is torn
+ c=await fresh("fleetling",g.world.ground(0.,-13.))
+ for i in 3: beasts.hurt(c,10.,"sling")
+ place(c.position+Vector3(0,0,1.5),c.position)
+ g.find_target()
+ for i in 95: beasts.cut(DT,true)
+ assert(c.ragged and g.bag[5]==3)
+ beasts.cut(DT,false)
+ # Bodies survive a save, and dawn, but not a fall
+ var kept=JSON.stringify(beasts.serialize())
+ beasts.deserialize(JSON.parse_string(kept))
+ assert(JSON.stringify(beasts.serialize())==kept and beasts.all.size()==1 and beasts.all[0].cuts==1,kept)
+ beasts.clear_wild(false)
+ assert(beasts.all.size()==1)
+ beasts.herd_day=5
+ beasts.night_day=5
+ # An open one at night brings a scavenger, which eats it if you leave
+ c=beasts.all[0]
+ c.opened=11.9
+ place(g.world.ground(c.position.x*.2,20.))
+ for i in 10: step()
+ var thief=beasts.all.filter(func(o): return o.state in ["scent","feast"])
+ assert(thief.size()==1 and thief[0].lure==c,"No scavenger")
+ secs=0.
+ while is_instance_valid(c) and c.state!="gone" and secs<45.:
+  if g.pos.distance_to(thief[0].position)<12.: place(g.world.ground(g.pos.x,g.pos.z)+(g.pos-thief[0].position).normalized()*.3)
+  step()
+  secs+=DT
+ print("Scavenger finished the body after ",snappedf(secs,.1)," s, state ",thief[0].state)
+ assert(thief[0].state=="leave")
  # Left alone, one gets its wind back
  c=await fresh("fleetling",g.world.ground(0.,-13.))
  c.wind=40.
@@ -217,6 +259,17 @@ func run(game,home):
  assert(abs(c.position.y-home.y)<.05,"Companion did not come inside")
  beasts.hurt(c,500.)
  assert(c.hp==c.max_hp)
+ # It cleans up after you
+ var rest=beasts.spawn("fleetling",g.world.ground(home.x+3.,home.z+5.))
+ beasts.hurt(rest,99.)
+ rest.cuts=1
+ place(g.world.ground(home.x,home.z+6.))
+ for i in 60: step(100.)
+ assert(rest.state=="dead","It should wait until you are done")
+ rest.cuts=2
+ for i in 300:
+  if is_instance_valid(rest) and rest.state!="gone": step(100.)
+ assert(beasts.scraps_seen,"Companion left the scraps")
  # It pulls a wild one off you
  place(g.world.ground(0.,-6.))
  c.position=g.world.ground(1.5,-6.)

@@ -55,13 +55,14 @@ func tick(dt):
  health=min(health,max_health())
  if since_hit>8.: health=min(max_health(),health+dt*1.5*g.food.recovery())
  if not g.diagnostic:
-  blocking=not g.building and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+  # Both hands are busy while you work a carcass
+  blocking=not g.building and not g.creatures.working and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
   if held>0 and not g.building and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): attack()
  fly(dt)
  pose(dt)
 
 func pose(_dt):
- for i in 3: models[i].visible=i==held and not (g.building or g.mode in ["intro","menu"])
+ for i in 3: models[i].visible=i==(0 if g.creatures.working else held) and not (g.building or g.mode in ["intro","menu"])
  var push=sin(swing*PI)
  view.position=Vector3(.33,-.3,-.52)
  view.rotation=Vector3(.04,.09,0)
@@ -75,7 +76,7 @@ func pose(_dt):
  elif blocking: view.position.y+=.1
 
 func attack():
- if cooldown>0. or blocking: return false
+ if cooldown>0. or blocking or g.creatures.working: return false
  if held==1:
   if g.stamina<8.: return false
   g.stamina-=8.
@@ -114,7 +115,7 @@ func fly(dt):
    if rock.kind=="rock" and wall.position.y>rock.pos.y+rock.scale*.85: wall={}
   if not wall.is_empty() and (not struck or from.distance_to(wall.position)<from.distance_to(struck.position+Vector3.UP*.7)-.7): s.life=0.
   elif struck:
-   g.creatures.hurt(struck,10.)
+   g.creatures.hurt(struck,10.,"sling")
    s.life=0.
   s.node.position=to
  for s in shots:

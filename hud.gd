@@ -281,6 +281,9 @@ func creature_bars(g):
  if g.combat.flash>0.:
   var a=g.combat.flash*.42
   for r in [[-1000,-1000,3280,1034],[-1000,686,3280,1034],[-1000,-1000,1034,2720],[1246,-1000,1034,2720]]: rect(r[0],r[1],r[2],r[3],Color(1.,.25,.18,a))
+ if g.creatures.working and is_instance_valid(g.carcass):
+  rect(560,388,160,10,PANEL)
+  rect(562,390,156*clampf(g.carcass.work,0.,1.),6,ORANGE)
  if g.combat.blocking:
   draw_arc(Vector2(640,360),26,-PI*.85,-PI*.15,24,ICE if g.stamina>=g.combat.BLOCK_COST else ORANGE,3.,true)
  for c in g.creatures.all:
