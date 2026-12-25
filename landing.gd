@@ -366,15 +366,19 @@ func _input(event):
  if mode=="map":
   rescue.chart.handle(self,event)
   return
+ if mode in ["catalog","bench"]:
+  var panel=catalog if mode=="catalog" else workbench
+  if panel.scroll_input(event):
+   get_viewport().set_input_as_handled()
+   return
  if mode=="catalog":
   if event is InputEventKey and event.pressed and not event.echo:
    if event.keycode in [KEY_ESCAPE,KEY_TAB,KEY_B]:
     close_catalog(event.keycode==KEY_B)
    elif event.keycode>=KEY_1 and event.keycode<=KEY_9:
-    var index=event.keycode-KEY_1
-    if index<builder.cat_indices(catalog.category).size():
-     catalog.browse(catalog.category,index/catalog.PAGE_SIZE)
-     catalog.choose(index%catalog.PAGE_SIZE)
+    var slot=event.keycode-KEY_1
+    catalog.reveal(slot)
+    catalog.choose(slot)
    get_viewport().set_input_as_handled()
   return
  if mode=="name":
@@ -1150,6 +1154,18 @@ func verify():
  interact()
  assert(mode=="bench","Expected bench mode near workbench")
  var bench_bag=bag.duplicate()
+ var down=InputEventMouseButton.new()
+ down.button_index=MOUSE_BUTTON_WHEEL_DOWN
+ down.pressed=true
+ assert(workbench.scroll_input(down) and workbench.bar.value>0 and workbench.selected==0)
+ workbench.pick(workbench.filtered.size()-1)
+ assert(workbench.selected==RECIPES.size()-1)
+ var saved_scroll=workbench.bar.value
+ workbench.browse("Tools")
+ workbench.browse("All")
+ assert(workbench.bar.value==saved_scroll)
+ workbench.shortcut(KEY_S)
+ assert(workbench.selected==0 and workbench.bar.value==0)
  workbench.browse("Armor")
  assert(workbench.action.disabled and not workbench.craft())
  workbench.browse("Tools")
@@ -1170,18 +1186,28 @@ func verify():
  builder.select_piece(0)
  var catalog_bag=bag.duplicate()
  open_catalog()
- catalog.browse(builder.CATS.find("station"),0)
+ assert(catalog.items==builder.cat_indices())
+ if catalog.items.size()>8:
+  assert(catalog.scroll_input(down) and catalog.bar.value>0)
+  saved_scroll=catalog.bar.value
+  close_catalog(false)
+  open_catalog()
+  assert(catalog.bar.value==saved_scroll and builder.selected==0)
+  catalog.reveal(0)
+  assert(catalog.bar.value==0)
+ print("PASS scrolling menus, tab and reopen positions, keyboard reveal and selection")
+ catalog.browse(builder.CATS.find("station"))
  assert(mode=="catalog" and not builder.ghost_root.visible and builder.selected==0)
  close_catalog(false)
  assert(building and mode=="play" and builder.selected==0)
  open_catalog()
- catalog.browse(builder.CATS.find("station"),0)
+ catalog.browse(builder.CATS.find("station"))
  catalog.choose(0)
  assert(building and builder.ghost_root.visible and builder.ghost_type=="workbench")
  assert(builder.pieces.size()==9 and bag==catalog_bag)
  open_catalog()
  assert(catalog.category==builder.active_cat)
- catalog.browse(0,0)
+ catalog.browse(0)
  catalog.choose(0)
  assert(builder.active_cat==0 and builder.selected==0)
  set_player_pos(base_p+Vector3(2.0,0.1,3.5))

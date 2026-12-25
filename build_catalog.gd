@@ -1,11 +1,10 @@
-extends Control
+extends "res://scroll_menu.gd"
 
 const ICE=Color("88ffe2")
 const WHITE=Color("edf6f6")
 const DIM=Color("abc4cd")
 const RED=Color("ff977f")
 const LINE=Color("2b4c59")
-const PAGE_SIZE=8
 const DETAILS={
  "foundation":"Start a level stone deck on the ground. Snap more foundations to its edges.",
  "floor":"Extend a deck or add an upper floor above your walls.",
@@ -22,28 +21,16 @@ const DETAILS={
  "beacon":"Pick up the survivors’ distress call. Leave Build Mode and press E to listen."
 }
 
-var game
-var hud
 var tabs=HBoxContainer.new()
 var scroll=ScrollContainer.new()
-var cards=[]
 var previews={}
 var category=0
 var items=[]
-var page=0
 var inspecting=-1
 var close_button
-var prev_button
-var next_button
 
 func setup(g):
- game=g
- hud=g.hud
- hide()
- size=Vector2(1280,720)
- mouse_filter=Control.MOUSE_FILTER_IGNORE
- get_viewport().size_changed.connect(layout)
- layout()
+ setup_grid(g,Rect2(94,201,702,370))
  scroll.position=Vector2(94,134)
  scroll.size=Vector2(1092,61)
  scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO
@@ -62,50 +49,31 @@ func setup(g):
   b.add_theme_font_size_override("font_size",18)
   b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
   b.focus_mode=Control.FOCUS_NONE
-  b.pressed.connect(browse.bind(i,0))
+  b.pressed.connect(browse.bind(i))
   tabs.add_child(b)
  close_button=hit(1060,65,126,45,game.close_catalog.bind(false))
- prev_button=hit(908,591,114,43,turn.bind(-1))
- next_button=hit(1032,591,126,43,turn.bind(1))
- for i in PAGE_SIZE:
-  var b=hit(94+(i%4)*181,201+(i/4)*190,171,180,choose.bind(i))
-  b.mouse_entered.connect(inspect.bind(i))
-  cards.append(b)
-
-func layout():
- var area=get_viewport_rect().size
- var factor=minf(area.x/1280.,area.y/720.)
- scale=Vector2.ONE*factor
- position=(area-size*factor)*.5
-
-func hit(x,y,w,h,callback):
- var b=Button.new()
- b.position=Vector2(x,y)
- b.size=Vector2(w,h)
- b.focus_mode=Control.FOCUS_NONE
- b.flat=true
- for state in ["normal","hover","pressed","disabled","focus"]:
-  b.add_theme_stylebox_override(state,StyleBoxEmpty.new())
- b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
- b.pressed.connect(callback)
- add_child(b)
- return b
 
 func open():
  var builder=game.builder
- var slot=builder.cat_indices().find(builder.selected)
  show()
- browse(builder.active_cat,maxi(0,slot)/PAGE_SIZE)
+ browse(builder.active_cat)
  scroll.ensure_control_visible(tabs.get_child(category))
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 
-func browse(which,number):
+func browse(which):
  category=which
  var builder=game.builder
- var ids=builder.cat_indices(category)
- page=clampi(number,0,maxi(0,ids.size()-1)/PAGE_SIZE)
- items=ids.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE)
- inspecting=builder.selected if builder.selected in items else (-1 if items.is_empty() else items[0])
+ items=builder.cat_indices(category)
+ var wide=items.size()<=3
+ if wide: populate(which,items.size(),3,Vector2(230,370),Vector2(6,10),choose)
+ else: populate(which,items.size(),4,Vector2(168,180),Vector2(10,10),choose)
+ var first=ceili(bar.value/row_height)*4
+ inspecting=-1
+ if not items.is_empty():
+  var slot=items.find(builder.selected)
+  if slot<0 or not grid.get_global_rect().intersects(cards[slot].get_global_rect()):
+   slot=mini(first,items.size()-1)
+  inspecting=items[slot]
  for i in tabs.get_child_count():
   var tab=tabs.get_child(i)
   var active=i==category
@@ -120,24 +88,15 @@ func browse(which,number):
    tab.add_theme_stylebox_override(state,style)
   tab.add_theme_color_override("font_color",ICE if active else DIM)
   tab.add_theme_color_override("font_hover_color",WHITE)
- prev_button.visible=page>0
- next_button.visible=(page+1)*PAGE_SIZE<ids.size()
- for i in cards.size():
-  cards[i].visible=i<items.size()
-  if cards[i].visible:
-   var wide=items.size()<=3
-   cards[i].position=Vector2(94+i*242,201) if wide else Vector2(94+(i%4)*181,201+(i/4)*190)
-   cards[i].size=Vector2(230,370) if wide else Vector2(171,180)
-   var d=builder.PIECES[items[i]]
-   if not previews.has(d.id): make_preview(d.id)
+ for idx in items:
+  var id=builder.PIECES[idx].id
+  if not previews.has(id): make_preview(id)
  queue_redraw()
 
-func turn(direction):
- browse(category,page+direction)
-
-func inspect(slot):
+func hover_card(slot):
  if slot<items.size():
   inspecting=items[slot]
+  sheet.queue_redraw()
   queue_redraw()
 
 func choose(slot):
@@ -190,18 +149,6 @@ func make_preview(id):
   light.light_color=Color("fff2df" if i==0 else "8ae7ff")
  previews[id]=view.get_texture()
 
-func _process(_dt):
- if visible: queue_redraw()
-
-func box(x,y,w,h,tint):
- draw_rect(Rect2(x,y,w,h),tint)
-
-func text_at(x,y,s,px=16,c=WHITE,font=null,w=-1,align=HORIZONTAL_ALIGNMENT_LEFT):
- draw_string(font if font else hud.regular,Vector2(x,y),s,align,w,px,c)
-
-func tag(x,y,s,c=ICE):
- text_at(x,y,s,14,c,hud.mono)
-
 func draw_button(b,caption):
  if not b.visible: return
  draw_rect(b.get_rect(),Color("295163" if b.is_hovered() else "163744"))
@@ -209,7 +156,7 @@ func draw_button(b,caption):
 
 func picture(id,x,y,w):
  if previews.has(id):
-  draw_texture_rect(previews[id],Rect2(x,y,w,w/1.5),false)
+  canvas.draw_texture_rect(previews[id],Rect2(x,y,w,w/1.5),false)
 
 func _draw():
  if not visible: return
@@ -221,12 +168,11 @@ func _draw():
  tag(95,73,"BUILD MODE    /    KHEPRI IX")
  text_at(92,113,"Build catalog",35,WHITE,hud.bold)
  draw_button(close_button,"Close   ×")
- for i in items.size(): draw_card(i)
  if inspecting>=0: draw_details(game.builder.PIECES[inspecting])
  else: text_at(94,252,"No pieces in this category yet.",20,DIM)
  box(94,592,714,1,LINE)
  text_at(94,621,"Click a piece to preview it in the world. Left-click again to place it.",18,WHITE,hud.bold)
- tag(94,653,"TAB / ESC   BACK TO PLACEMENT      B   EXIT BUILD MODE",DIM)
+ tag(94,653,("WHEEL   SCROLL      " if bar.visible else "")+"TAB / ESC   BACK TO PLACEMENT      B   EXIT BUILD MODE",DIM)
 
 func draw_card(slot):
  var idx=items[slot]
@@ -239,10 +185,10 @@ func draw_card(slot):
  var enough=d.id!="core" or game.world.rescued
  for k in d.cost.size():
   if game.bag[k]<d.cost[k]: enough=false
- draw_rect(b.get_rect(),Color("183e4b" if on else "102937"))
- if on: draw_rect(b.get_rect(),ICE,false,2.)
+ canvas.draw_rect(b.get_rect(),Color("183e4b" if on else "102937"))
+ if on: canvas.draw_rect(b.get_rect().grow(-1),ICE,false,2.)
  if equipped: tag(x+11,y+21,"ACTIVE")
- var num=slot+1+page*PAGE_SIZE
+ var num=slot+1
  if num<10: tag(x+b.size.x-24,y+21,str(num),DIM)
  if b.size.x>200:
   picture(d.id,x+9,y+38,212)
@@ -256,9 +202,9 @@ func draw_card(slot):
    text_at(x+16,y+286+line*24,"%d  %s"%[d.cost[k],game.LABELS[k]],17,color)
    line+=1
  else:
-  picture(d.id,x+10,y+17,151)
-  text_at(x+3,y+138,d.name,16,WHITE,hud.bold,165,HORIZONTAL_ALIGNMENT_CENTER)
-  text_at(x+3,y+162,"Rescue Issa" if d.id=="core" and not game.world.rescued else game.builder.cost_text(d.cost),14,ICE if enough else RED,hud.mono,165,HORIZONTAL_ALIGNMENT_CENTER)
+  picture(d.id,x+9,y+17,150)
+  text_at(x+2,y+138,d.name,16,WHITE,hud.bold,164,HORIZONTAL_ALIGNMENT_CENTER)
+  text_at(x+2,y+162,"Rescue Issa" if d.id=="core" and not game.world.rescued else game.builder.cost_text(d.cost),14,ICE if enough else RED,hud.mono,164,HORIZONTAL_ALIGNMENT_CENTER)
 
 func draw_details(d):
  box(830,201,356,453,Color("0d2532"))
@@ -281,7 +227,7 @@ func draw_details(d):
   text_at(874,y,game.LABELS[k],17,RED if missing else WHITE)
   text_at(1037,y,"%d / %d"%[count,need],16,RED if missing else ICE,hud.mono,123,HORIZONTAL_ALIGNMENT_RIGHT)
   row+=1
- if not prev_button.visible and not next_button.visible and row<=3:
+ if row<=3:
   var count=-1
   for k in d.cost.size():
    if d.cost[k]<=0: continue
@@ -290,5 +236,3 @@ func draw_details(d):
   box(853,604,309,1,LINE)
   if d.id=="core" and not game.world.rescued: tag(853,632,"LOCKED    /    RESCUE ISSA",RED)
   elif count>=0: tag(853,632,"CAN BUILD    ×%d"%count,ICE if count>0 else RED)
- draw_button(prev_button,"Previous")
- draw_button(next_button,"Next")

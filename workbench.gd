@@ -1,4 +1,4 @@
-extends Control
+extends "res://scroll_menu.gd"
 
 const ICE=Color("88ffe2")
 const WHITE=Color("edf6f6")
@@ -7,60 +7,24 @@ const RED=Color("ff9884")
 const GOLD=Color("ffc482")
 const LINE=Color("30515e")
 const INK=Color("071b24")
-const PAGE_SIZE=6
-var game
-var hud
 var groups=["All"]
 var category="All"
 var selected=0
 var filtered=[]
-var page=0
 var tabs=[]
-var cards=[]
 var action
 var close_button
-var prev_button
-var next_button
 
 func setup(g):
- game=g
- hud=g.hud
- hide()
- size=Vector2(1280,720)
- mouse_filter=MOUSE_FILTER_IGNORE
- get_viewport().size_changed.connect(layout)
- layout()
+ setup_grid(g,Rect2(99,205,592,315))
  for recipe in game.RECIPES:
   var group=recipe.get("group","Other")
   if not groups.has(group): groups.append(group)
  var width=600./groups.size()
  for i in groups.size():
-  tabs.append(hit(105+i*width,147,width-7,44,browse.bind(groups[i])))
- for i in PAGE_SIZE:
-  cards.append(hit(105+i%2*300,205+i/2*108,292,99,pick.bind(i)))
+  tabs.append(hit(99+i*width,147,width-7,44,browse.bind(groups[i])))
  close_button=hit(1050,69,125,45,game.resume_play)
  action=hit(751,516,396,53,craft)
- prev_button=hit(507,531,90,40,turn.bind(-1))
- next_button=hit(605,531,92,40,turn.bind(1))
-
-func layout():
- var area=get_viewport_rect().size
- var factor=minf(area.x/1280.,area.y/720.)
- scale=Vector2.ONE*factor
- position=(area-size*factor)*.5
-
-func hit(x,y,w,h,callback):
- var b=Button.new()
- b.position=Vector2(x,y)
- b.size=Vector2(w,h)
- b.focus_mode=Control.FOCUS_NONE
- b.flat=true
- for state in ["normal","hover","pressed","disabled","focus"]:
-  b.add_theme_stylebox_override(state,StyleBoxEmpty.new())
- b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
- b.pressed.connect(callback)
- add_child(b)
- return b
 
 func open():
  show()
@@ -73,34 +37,26 @@ func browse(group):
  for i in game.RECIPES.size():
   if group=="All" or game.RECIPES[i].get("group","Other")==group:
    filtered.append(i)
- select(selected if selected in filtered else filtered[0])
+ var height=315 if filtered.size()<=2 else 99
+ populate(group,filtered.size(),2,Vector2(292,height),Vector2(8,9),pick)
+ if selected not in filtered: selected=filtered[0]
+ refresh()
 
 func select(index):
  if index<0 or index>=game.RECIPES.size(): return
  selected=index
- if not index in filtered:
-  browse(game.RECIPES[index].get("group","Other"))
-  return
- page=filtered.find(index)/PAGE_SIZE
- for i in cards.size():
-  cards[i].visible=page*PAGE_SIZE+i<filtered.size()
-  cards[i].size.y=315 if filtered.size()<=2 else 99
- prev_button.visible=page>0
- next_button.visible=(page+1)*PAGE_SIZE<filtered.size()
+ if index not in filtered: browse(game.RECIPES[index].get("group","Other"))
+ reveal(filtered.find(index))
  refresh()
 
 func refresh():
  action.disabled=not game.can_craft(game.RECIPES[selected])
  action.mouse_default_cursor_shape=Control.CURSOR_ARROW if action.disabled else Control.CURSOR_POINTING_HAND
+ sheet.queue_redraw()
  queue_redraw()
 
-func turn(direction):
- var index=(page+direction)*PAGE_SIZE
- if index>=0 and index<filtered.size(): select(filtered[index])
-
 func pick(slot):
- var index=page*PAGE_SIZE+slot
- if index<filtered.size(): select(filtered[index])
+ if slot>=0 and slot<filtered.size(): select(filtered[slot])
 
 func craft():
  if game.mode!="bench" or action.disabled: return false
@@ -118,18 +74,6 @@ func shortcut(key):
   select(filtered[posmod(filtered.find(selected)+step,filtered.size())])
  elif key>=KEY_1 and key<=KEY_9:
   select(key-KEY_1)
-
-func _process(_delta):
- if visible: queue_redraw()
-
-func text_at(x,y,s,px=16,c=WHITE,font=null,w=-1,align=HORIZONTAL_ALIGNMENT_LEFT):
- draw_string(font if font else hud.regular,Vector2(x,y),s,align,w,px,c)
-
-func tag(x,y,s,c=ICE):
- text_at(x,y,s,14,c,hud.mono)
-
-func box(x,y,w,h,c):
- draw_rect(Rect2(x,y,w,h),c)
 
 func button(b,title,primary=false):
  if not b.visible: return
@@ -161,11 +105,8 @@ func _draw():
   draw_rect(tab.get_rect(),Color("225064") if tab.is_hovered() else bg)
   if active: box(tab.position.x,188,tab.size.x,3,ICE)
   text_at(tab.position.x,175,groups[i],18,ICE if active else WHITE,hud.bold,tab.size.x,HORIZONTAL_ALIGNMENT_CENTER)
- for i in cards.size():
-  if cards[i].visible: card(cards[i],filtered[page*PAGE_SIZE+i])
- button(prev_button,"Prev")
- button(next_button,"Next")
- tag(105,562,"1–6  SELECT     W / S  BROWSE     ENTER  CRAFT",DIM)
+ var keys="1–%d  SELECT     W / S  BROWSE     ENTER  CRAFT"%mini(9,game.RECIPES.size())
+ tag(99,562,("WHEEL  SCROLL     " if bar.visible else "")+keys,DIM)
  details(game.RECIPES[selected])
  box(105,595,1070,1,LINE)
  if game.message_time>0. and (game.channel=="WORKBENCH" or game.channel=="MARA   /   SHIP AI"):
@@ -179,7 +120,9 @@ func _draw():
    text_at(x+17,653,game.LABELS[k],16,DIM)
    text_at(x+108,653,str(game.bag[k]),17,WHITE,hud.bold,47,HORIZONTAL_ALIGNMENT_RIGHT)
 
-func card(b,index):
+func draw_card(slot):
+ var b=cards[slot]
+ var index=filtered[slot]
  var r=game.RECIPES[index]
  var x=b.position.x
  var y=b.position.y
@@ -187,17 +130,17 @@ func card(b,index):
  var owned=game.has_gear(r.id)
  var ready=game.can_craft(r)
  var bg=Color("173e49" if active else "102735")
- draw_rect(b.get_rect(),Color("215062") if b.is_hovered() else bg)
- if active: draw_rect(b.get_rect(),ICE,false,2.)
+ canvas.draw_rect(b.get_rect(),Color("215062") if b.is_hovered() else bg)
+ if active: canvas.draw_rect(b.get_rect().grow(-1),ICE,false,2.)
  if b.size.y>100:
   tag(x+18,y+29,"%d   /   %s"%[index+1,r.get("group","Other").to_upper()],DIM)
-  draw_circle(Vector2(x+146,y+124),79,Color("081d2b"),true,-1,true)
+  canvas.draw_circle(Vector2(x+146,y+124),79,Color("081d2b"),true,-1,true)
   illustration(r.id,Vector2(x+146,y+124),1.52)
   text_at(x+5,y+246,r.name,22,WHITE,hud.bold,282,HORIZONTAL_ALIGNMENT_CENTER)
   var state="Crafted" if owned else ("Ready to craft" if ready else "Missing materials")
   text_at(x+5,y+282,state,17,GOLD if owned else (ICE if ready else RED),hud.bold,282,HORIZONTAL_ALIGNMENT_CENTER)
   return
- draw_circle(Vector2(x+50,y+50),37,Color("081d2b"),true,-1,true)
+ canvas.draw_circle(Vector2(x+50,y+50),37,Color("081d2b"),true,-1,true)
  illustration(r.id,Vector2(x+50,y+50),.74)
  tag(x+99,y+25,"%d   /   %s"%[index+1,r.get("group","Other").to_upper()],DIM)
  text_at(x+98,y+54,r.name,18,WHITE,hud.bold,190)
@@ -246,13 +189,13 @@ func details(r):
 func shape(coords,color):
  var polygon=PackedVector2Array()
  for i in range(0,coords.size(),2): polygon.append(Vector2(coords[i],coords[i+1]))
- draw_colored_polygon(polygon,Color(color))
+ canvas.draw_colored_polygon(polygon,Color(color))
 
 func stroke(a,b,c,d,color,width=2.):
- draw_line(Vector2(a,b),Vector2(c,d),Color(color),width,true)
+ canvas.draw_line(Vector2(a,b),Vector2(c,d),Color(color),width,true)
 
 func illustration(id,p,s):
- draw_set_transform(p,0,Vector2.ONE*s)
+ canvas.draw_set_transform(p,0,Vector2.ONE*s)
  match id:
   "cutter_mk2":
    shape([-26,2,-5,8,-14,35,-28,31],"51697a")
@@ -295,18 +238,18 @@ func illustration(id,p,s):
     stroke(x,-27,0,-11,"f2cd91",2.7)
     stroke(x-4,-27,x+4,-27,"7cf6de",4.)
    for n in 5: stroke(-9,13+n*4,2,15+n*4,"ffc075",2.)
-   draw_circle(Vector2(0,-15),8,Color("8da5b4"),true,-1,true)
+   canvas.draw_circle(Vector2(0,-15),8,Color("8da5b4"),true,-1,true)
    shape([-7,-18,0,-23,6,-19,0,-15],"c0d5de")
    stroke(-9,-11,9,-11,"81492e",5.)
   "hide_vest":
    for side in [-1,1]:
-    draw_set_transform(p,0,Vector2(s*side,s))
+    canvas.draw_set_transform(p,0,Vector2(s*side,s))
     shape([2,-16,12,-32,25,-28,21,-8,29,1,25,32,3,35],"a46042")
     shape([2,-16,12,-32,25,-28,22,-13,4,-1],"dd9c64")
     shape([4,2,19,-7,24,1,20,14,4,18],"b9764c")
     stroke(24,-28,21,-10,"ffd199",2.)
     stroke(4,27,24,25,"553539",7.)
-   draw_set_transform(p,0,Vector2.ONE*s)
+   canvas.draw_set_transform(p,0,Vector2.ONE*s)
    for y in [-9,3,15]: stroke(-6,y,6,y,"ffe3af",2.6)
    box(-6,23,12,7,ICE)
   "hide_cloak":
@@ -319,5 +262,5 @@ func illustration(id,p,s):
    shape([-6,-8,0,-14,6,-8,0,-1],"8bffe1")
    stroke(-30,24,-14,28,"f6c28a",2.)
    stroke(12,31,32,23,"f6c28a",2.)
-  _: draw_circle(Vector2.ZERO,14,ICE)
- draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+  _: canvas.draw_circle(Vector2.ZERO,14,ICE)
+ canvas.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
