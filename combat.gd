@@ -2,7 +2,7 @@ extends Node3D
 # The player's side of a fight: health, blocking, spear and sling. g is landing.gd.
 
 const BASE_HEALTH=60.
-const WEAPONS=[{"id":"cutter","name":"Cutter"},{"id":"spear","name":"Spear"},{"id":"sling","name":"Sling"}]
+const WEAPONS=[{"id":"cutter","name":"Cutter"},{"id":"spear","name":"Spear"},{"id":"sling","name":"Sling"},{"id":"grader","name":"Grader"}]
 const REACH=2.9
 const BLOCK_COST=15.
 
@@ -20,7 +20,7 @@ var models=[]
 
 func setup(game):
  g=game
- for i in 3:
+ for i in WEAPONS.size():
   var m=Node3D.new()
   view.add_child(m)
   models.append(m)
@@ -32,6 +32,10 @@ func setup(game):
  for side in [-1,1]: w.rod(models[2],Vector3(0,.04,0),Vector3(side*.1,.2,0),.019,"7c5949")
  w.rod(models[2],Vector3(-.1,.2,0),Vector3(0,.13,.14),.007,"d4f18a")
  w.rod(models[2],Vector3(.1,.2,0),Vector3(0,.13,.14),.007,"d4f18a")
+ # Grader / Hoe viewmodel
+ w.rod(models[3],Vector3(0,-.12,.55),Vector3(0,.08,-.72),.024,"7c5949")
+ w.box(models[3],Vector3(0,-.04,-.76),Vector3(.34,.18,.04),"586878").rotation.x=.32
+ w.box(models[3],Vector3(0,-.11,-.79),Vector3(.35,.035,.045),"7fffe4",1.4).rotation.x=.32
  for o in view.find_children("*","MeshInstance3D",true,false): o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  g.cam.add_child(view)
  pose(0.)
@@ -44,7 +48,7 @@ func select(i):
  else: g.say("Make a "+WEAPONS[i].name.to_lower()+" at a workbench first.",3.,"SUIT   /   TOOLS")
 
 func equip(id):
- for i in 3:
+ for i in WEAPONS.size():
   if WEAPONS[i].id==id: held=i
 
 func tick(dt):
@@ -55,14 +59,14 @@ func tick(dt):
  health=min(health,max_health())
  if since_hit>8.: health=min(max_health(),health+dt*1.5*g.food.recovery())
  if not g.diagnostic:
-  # Both hands are busy while you work a carcass
-  blocking=not g.building and not g.creatures.working and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-  if held>0 and not g.building and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): attack()
+  # Both hands are busy while you work a carcass; Grader uses RMB to cycle modes
+  blocking=held!=3 and not g.building and not g.creatures.working and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+  if held>0 and held<3 and not g.building and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): attack()
  fly(dt)
  pose(dt)
 
 func pose(_dt):
- for i in 3: models[i].visible=i==(0 if g.creatures.working else held) and not (g.building or g.mode in ["intro","menu"])
+ for i in WEAPONS.size(): models[i].visible=i==(0 if g.creatures.working else held) and not (g.building or g.mode in ["intro","menu"])
  var push=sin(swing*PI)
  view.position=Vector3(.33,-.3,-.52)
  view.rotation=Vector3(.04,.09,0)
@@ -73,6 +77,9 @@ func pose(_dt):
    view.rotation=Vector3(0,1.25,.25)
  elif held==2:
   view.position+=Vector3(-.08,.1,push*.18)
+ elif held==3:
+  view.rotation.x-=push*.58
+  view.position.y-=push*.08
  elif blocking: view.position.y+=.1
 
 func attack():
@@ -164,5 +171,5 @@ func deserialize(d):
  since_hit=99.
  if not d is Dictionary: return
  health=clampf(float(d.get("health",health)),1.,max_health())
- var h=clampi(int(d.get("held",0)),0,2)
+ var h=clampi(int(d.get("held",0)),0,WEAPONS.size()-1)
  if has(WEAPONS[h].id): held=h

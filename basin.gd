@@ -46,6 +46,11 @@ func build_limit(p:Vector2)->String:
  return ""
 var grass=[]
 var smoke=[]
+const CHUNK_SIZE=18
+var terrain_edits={}
+var terrain_chunks={}
+var terrain_colors=PackedColorArray()
+var terrain_mat=StandardMaterial3D.new()
 
 func paint(tone,glow=0.0):
  var k=str(tone)+str(glow)
@@ -102,8 +107,25 @@ func lamp(parent,pos,tone,energy,r):
  l.omni_range=r
  return l
 
-func height(x,z):
+func natural_height(x,z):
  if maxf(absf(x),absf(z))<=54. or land.samples.is_empty(): return legacy_height(x,z)
+ if maxf(absf(x),absf(z))>430.: return wilds.altitude(Vector2(x,z))
+ return land.raw(Vector2(x,z))
+
+func edit_offset(x,z):
+ if terrain_edits.is_empty(): return 0.
+ var ix=floori(x)
+ var iz=floori(z)
+ var fx=x-float(ix)
+ var fz=z-float(iz)
+ var h00=float(terrain_edits.get(Vector2i(ix,iz),0.))
+ var h10=float(terrain_edits.get(Vector2i(ix+1,iz),0.))
+ var h01=float(terrain_edits.get(Vector2i(ix,iz+1),0.))
+ var h11=float(terrain_edits.get(Vector2i(ix+1,iz+1),0.))
+ return lerpf(lerpf(h00,h10,fx),lerpf(h01,h11,fx),fz)
+
+func height(x,z):
+ if maxf(absf(x),absf(z))<=54. or land.samples.is_empty(): return legacy_height(x,z)+edit_offset(x,z)
  if maxf(absf(x),absf(z))>430.: return wilds.altitude(Vector2(x,z))
  return land.height(x,z)
 
@@ -139,38 +161,69 @@ func block(p,r,h=6.):
  return {"body":sb,"idx":idx}
 
 func terrain():
- var st=SurfaceTool.new()
- st.begin(Mesh.PRIMITIVE_TRIANGLES)
+ terrain_mat.vertex_color_use_as_albedo=true
+ terrain_mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+ terrain_colors.resize(108*108)
  for x in range(-54,54):
   for z in range(-54,54):
-   var a=ground(x,z)
-   var b=ground(x+1,z)
-   var c=ground(x+1,z+1)
-   var d=ground(x,z+1)
+   var a_y=legacy_height(x,z)
    var ridge=.5+.22*sin(x*.23+z*.41)+.18*sin(x*.5-z*.21)+.11*sin(z*.78)+rng.randf_range(-.065,.065)
    var col=Color("21434e").lerp(Color("4b9891"),ridge)
    var strip=abs(x+.4*z-1.4*sin(.38*z))
    col=col.lerp(Color("cf8a64"),(1.-smoothstep(1.,3.8,strip+rng.randf()))*.70)
-   col=col.lerp(Color("655069"),smoothstep(1.,4.,a.y)*.85)
+   col=col.lerp(Color("655069"),smoothstep(1.,4.,a_y)*.85)
+   terrain_colors[(x+54)*108+(z+54)]=col
+ for cx in 6:
+  for cz in 6:
+   rebuild_terrain_chunk(cx,cz)
+
+func rebuild_terrain_chunk(cx,cz):
+ var key=Vector2i(cx,cz)
+ var st=SurfaceTool.new()
+ st.begin(Mesh.PRIMITIVE_TRIANGLES)
+ var x0=-54+cx*CHUNK_SIZE
+ var z0=-54+cz*CHUNK_SIZE
+ for x in range(x0,x0+CHUNK_SIZE):
+  for z in range(z0,z0+CHUNK_SIZE):
+   var a=ground(x,z)
+   var b=ground(x+1,z)
+   var c=ground(x+1,z+1)
+   var d=ground(x,z+1)
+   var col=terrain_colors[(x+54)*108+(z+54)]
+   var ed=maxf(absf(edit_offset(x,z)),absf(edit_offset(x+1,z+1)))
+   if ed>.06:
+    col=col.lerp(Color("8a6d58"),clampf(ed*.65,0.,.72))
    for point in [a,b,c,a,c,d]:
     st.set_color(col)
     st.add_vertex(point)
  st.generate_normals()
- var o=MeshInstance3D.new()
- var terrain_mesh=st.commit()
- o.mesh=terrain_mesh
- var mat=StandardMaterial3D.new()
- mat.vertex_color_use_as_albedo=true
- mat.cull_mode=BaseMaterial3D.CULL_DISABLED
- o.material_override=mat
- add_child(o)
- var tb=StaticBody3D.new()
- tb.collision_layer=1
- tb.collision_mask=0
- var tcs=CollisionShape3D.new()
- tcs.shape=terrain_mesh.create_trimesh_shape()
- tb.add_child(tcs)
- add_child(tb)
+ var mesh=st.commit()
+ if not terrain_chunks.has(key):
+  var o=MeshInstance3D.new()
+  o.material_override=terrain_mat
+  add_child(o)
+  var tb=StaticBody3D.new()
+  tb.collision_layer=1
+  tb.collision_mask=0
+  var tcs=CollisionShape3D.new()
+  tb.add_child(tcs)
+  add_child(tb)
+  terrain_chunks[key]={"mesh":o,"body":tb,"shape":tcs}
+ var ch=terrain_chunks[key]
+ ch.mesh.mesh=mesh
+ ch.shape.shape=mesh.create_trimesh_shape()
+
+func refresh_terrain_area(min_x,max_x,min_z,max_z):
+ if max_x>=-54. and min_x<=54. and max_z>=-54. and min_z<=54.:
+  var cx0=clampi(floori((min_x+54.)/float(CHUNK_SIZE)),0,5)
+  var cx1=clampi(floori((max_x+54.)/float(CHUNK_SIZE)),0,5)
+  var cz0=clampi(floori((min_z+54.)/float(CHUNK_SIZE)),0,5)
+  var cz1=clampi(floori((max_z+54.)/float(CHUNK_SIZE)),0,5)
+  for cx in range(cx0,cx1+1):
+   for cz in range(cz0,cz1+1):
+    rebuild_terrain_chunk(cx,cz)
+ if maxf(absf(min_x),absf(max_x))>52. or maxf(absf(min_z),absf(max_z))>52.:
+  land.refresh_area(min_x,max_x,min_z,max_z)
 
 func grassland():
  var st=SurfaceTool.new()

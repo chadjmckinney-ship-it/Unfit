@@ -13,6 +13,11 @@ const NAMES={
  "Glass Spine":Vector2(28,-220)}
 var axes=PackedFloat32Array()
 var samples=PackedFloat32Array()
+var points=PackedVector3Array()
+var colors=PackedColorArray()
+var indices=PackedInt32Array()
+var mesh_node
+var col_shape
 var rng=RandomNumberGenerator.new()
 var basin
 var batches={}
@@ -107,9 +112,9 @@ func build(w):
  for x in range(54,431,4): axes.append(x)
  var n=axes.size()
  samples.resize(n*n)
- var points=PackedVector3Array()
- var colors=PackedColorArray()
- var indices=PackedInt32Array()
+ points=PackedVector3Array()
+ colors=PackedColorArray()
+ indices=PackedInt32Array()
  for j in n:
   for i in n:
    var p=Vector2(axes[i],axes[j])
@@ -120,7 +125,27 @@ func build(w):
    colors.append(tone(p,h))
    if i==0 or j==0 or (i>94 and i<=202 and j>94 and j<=202): continue
    indices.append_array(PackedInt32Array([k-n-1,k-n,k,k-n-1,k,k-1]))
- # Stable slope normals even for distant triangles viewed edge-on.
+ var mesh=_build_mesh()
+ mesh_node=MeshInstance3D.new()
+ mesh_node.mesh=mesh
+ var mat=ShaderMaterial.new()
+ mat.shader=preload("res://basin_ground.gdshader")
+ mesh_node.material_override=mat
+ basin.add_child(mesh_node)
+ var body=StaticBody3D.new()
+ col_shape=CollisionShape3D.new()
+ col_shape.shape=mesh.create_trimesh_shape()
+ body.add_child(col_shape)
+ basin.add_child(body)
+ var route=PackedVector3Array()
+ for i in 720:
+  var p=at_angle(TAU*i/720.)
+  route.append(basin.ground(p.x,p.y))
+ basin.strider_route=route
+ scenery()
+
+func _build_mesh():
+ var n=axes.size()
  var normals=PackedVector3Array()
  for j in n:
   for i in n:
@@ -136,23 +161,29 @@ func build(w):
  arr[Mesh.ARRAY_INDEX]=indices
  var mesh=ArrayMesh.new()
  mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
- var node=MeshInstance3D.new()
- node.mesh=mesh
- var mat=ShaderMaterial.new()
- mat.shader=preload("res://basin_ground.gdshader")
- node.material_override=mat
- basin.add_child(node)
- var body=StaticBody3D.new()
- var shape=CollisionShape3D.new()
- shape.shape=mesh.create_trimesh_shape()
- body.add_child(shape)
- basin.add_child(body)
- var route=PackedVector3Array()
- for i in 720:
-  var p=at_angle(TAU*i/720.)
-  route.append(basin.ground(p.x,p.y))
- basin.strider_route=route
- scenery()
+ return mesh
+
+func refresh_area(min_x,max_x,min_z,max_z):
+ if samples.is_empty() or not mesh_node: return
+ var n=axes.size()
+ var changed=false
+ for j in n:
+  var z=axes[j]
+  if z<min_z-4. or z>max_z+4.: continue
+  for i in n:
+   var x=axes[i]
+   if x<min_x-4. or x>max_x+4.: continue
+   var k=j*n+i
+   var p=Vector2(x,z)
+   var h=raw(p)+basin.edit_offset(x,z)
+   if not is_equal_approx(samples[k],h):
+    samples[k]=h
+    points[k].y=h
+    changed=true
+ if changed:
+  var mesh=_build_mesh()
+  mesh_node.mesh=mesh
+  col_shape.shape=mesh.create_trimesh_shape()
 
 func batch(kind,point,scale,rot=0.):
  if not batches.has(kind): batches[kind]=[]

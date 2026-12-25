@@ -284,10 +284,12 @@ func meal_slots(x,y):
   txt(Vector2(x+8,y+59),"COFFEE "+clock(f.coffee_left),12,ORANGE,mono)
 
 func weapon_chips(g):
- for i in 3:
+ var count=g.combat.WEAPONS.size()
+ var start_x=1255-count*104+3
+ for i in count:
   var has=g.combat.has(g.combat.WEAPONS[i].id)
   var on=g.combat.held==i
-  var x=946+i*104
+  var x=start_x+i*104
   rect(x,610,101,34,Color("0d2738f0") if on else PANEL)
   rect(x,610,101,3,ICE if on else Color("405764"))
   txt(Vector2(x+9,632),"%d %s"%[i+1,g.combat.WEAPONS[i].name.to_upper()],13,(ICE if on else PALE) if has else Color("5c707c"),mono)

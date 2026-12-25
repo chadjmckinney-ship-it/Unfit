@@ -351,7 +351,7 @@ func update_preview(cam, player_pos, bag, free_place = false):
 	if not preview_snapped:
 		if d.id == "foundation":
 			var g = world.ground(candidate_pos.x, candidate_pos.z)
-			candidate_pos = Vector3(g.x, g.y + 0.30, g.z)
+			candidate_pos = Vector3(g.x, g.y + 0.20, g.z)
 		elif d.id in ["workbench", "heater", "beacon"]:
 			if not hit_on_build:
 				candidate_pos = world.ground(candidate_pos.x, candidate_pos.z)

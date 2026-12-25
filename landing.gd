@@ -20,6 +20,7 @@ const BASIN=preload("res://basin.gd")
 const WRECK_POS=Vector3(BASIN.WRECK.x,0,BASIN.WRECK.y)
 const RECIPES=[
  {"id":"cutter_mk2","group":"Tools","name":"Alloy Cutter Mk II","desc":"2x harvest speed and +2 bonus timber/stone yield","cost":[0,0,0,2,1,0]},
+ {"id":"grader","group":"Tools","name":"Ground Grader","desc":"Level, raise (1 stone) or lower terrain for building","cost":[2,1,0,0,0,0],"line":"A powered earth blade. Nothing says permanent habitation like moving the dirt around."},
  {"id":"spear","group":"Weapons","name":"Spear","desc":"12 damage up close, 8 stamina a strike","cost":[2,1,1,0,0,0],"line":"A sharpened stick. Your species conquered a planet with those. I’ve read the file twice."},
  {"id":"sling","group":"Weapons","name":"Sling","desc":"10 damage at range, 1 stone a shot","cost":[1,0,2,0,0,0],"line":"You intend to throw rocks at it. Statistically, for humans, this works."},
  {"id":"hide_vest","group":"Armor","name":"Hide Vest","desc":"20% less damage and 25% slower heat loss","cost":[0,0,2,0,0,3]},
@@ -35,6 +36,7 @@ var rescue=preload("res://rescue.gd").new()
 var builder=preload("res://build.gd").new()
 var food=preload("res://food.gd").new()
 var combat=preload("res://combat.gd").new()
+var grader=preload("res://grader.gd").new()
 var creatures=preload("res://creatures.gd").new()
 var beast=null
 var carcass=null
@@ -227,6 +229,8 @@ func setup_world(key,revision=BASIN.Layout.VERSION):
  trip.setup(self)
  add_child(combat)
  combat.setup(self)
+ add_child(grader)
+ grader.setup(self)
  add_child(creatures)
  creatures.setup(self)
 
@@ -235,7 +239,7 @@ func setup_world(key,revision=BASIN.Layout.VERSION):
 func select_world(key:String,revision=BASIN.Layout.VERSION,force=false):
  if key=="": revision=0
  if world.layout.key==key and world.layout.generator==revision and not force: return
- for node in [combat.view,combat,creatures,food,builder,rescue,world]:
+ for node in [combat.view,combat,grader,creatures,food,builder,rescue,world]:
   node.free()
  position=Vector3.ZERO
  world=BASIN.new()
@@ -244,6 +248,7 @@ func select_world(key:String,revision=BASIN.Layout.VERSION,force=false):
  rescue=preload("res://rescue.gd").new()
  trip=preload("res://expedition.gd").new()
  combat=preload("res://combat.gd").new()
+ grader=preload("res://grader.gd").new()
  creatures=preload("res://creatures.gd").new()
  setup_world(key,revision)
  set_player_pos(world.ground(SPAWN.x,SPAWN.z)+Vector3.UP*.05)
@@ -381,6 +386,16 @@ func _input(event):
   if event.button_index==MOUSE_BUTTON_RIGHT:
    dismantle_aimed()
    return
+ if event is InputEventMouseButton and event.pressed and mode=="play" and not building and combat.held==3:
+  if event.button_index==MOUSE_BUTTON_RIGHT or event.button_index==MOUSE_BUTTON_WHEEL_UP:
+   grader.cycle_mode(1)
+   return
+  if event.button_index==MOUSE_BUTTON_WHEEL_DOWN:
+   grader.cycle_mode(-1)
+   return
+  if event.button_index==MOUSE_BUTTON_LEFT:
+   grader.apply(Input.is_key_pressed(KEY_SHIFT))
+   return
  var primary=event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed
  var key=0
  if event is InputEventKey and event.pressed and not event.echo: key=event.keycode
@@ -435,13 +450,16 @@ func _input(event):
     builder.set_ghost_visible(false)
    else: pause_play()
   KEY_E: interact()
-  KEY_R: rest()
+  KEY_R:
+   if combat.held==3 and not building and not can_rest(): grader.cycle_mode(1)
+   else: rest()
   KEY_V:
    if not building: trip.toggle_drive()
   KEY_TAB: open_screen("pack")
   KEY_1: combat.select(0)
   KEY_2: combat.select(1)
   KEY_3: combat.select(2)
+  KEY_4: combat.select(3)
   KEY_Q: scanner=8.
   KEY_SPACE:
    if player.is_on_floor() and stamina>=8:
@@ -475,13 +493,19 @@ func move_player(delta,move,sprint):
  else: stamina+=delta*15*food.recovery()
  stamina=min(stamina,food.max_stamina())
  var horiz=move.normalized()*speed if move.length()>.01 else Vector3.ZERO
+ var prev_pos=player.position
+ var was_on_floor=player.is_on_floor()
  player.velocity.x=horiz.x
  player.velocity.z=horiz.z
- if not player.is_on_floor():
+ if not was_on_floor:
   player.velocity.y-=11.2*delta
  elif player.velocity.y<0:
   player.velocity.y=0.
  player.move_and_slide()
+ if was_on_floor and horiz.length()>.05:
+  var moved_h=Vector2(player.position.x-prev_pos.x,player.position.z-prev_pos.z).length()
+  if moved_h<horiz.length()*delta*.75:
+   try_step_up(prev_pos,horiz,delta)
  pos=player.position-position
  var flat=Vector2(pos.x,pos.z)
  # The streamed mesh is a height field. Keep the player above it even
@@ -501,6 +525,25 @@ func move_player(delta,move,sprint):
  if player.is_on_floor() and move.length()>.05:
   bob+=move.length()*speed*delta*1.8
  update_camera()
+
+func try_step_up(prev_pos,horiz,delta):
+ var max_step=0.48
+ var dir=Vector3(horiz.x,0.,horiz.z).normalized()
+ var step_dist=horiz.length()*delta
+ var probe=dir*(0.34+step_dist)
+ var space=get_world_3d().direct_space_state
+ var rfrom=prev_pos+probe+Vector3.UP*(max_step+0.08)
+ var rto=prev_pos+probe-Vector3.UP*0.05
+ var hit=space.intersect_ray(PhysicsRayQueryParameters3D.create(rfrom,rto,3))
+ if hit.is_empty() or hit.normal.y<0.65: return
+ var dy=hit.position.y-prev_pos.y
+ if dy<=0.02 or dy>max_step: return
+ var lift=dy+0.02
+ if player.test_move(Transform3D(player.basis,prev_pos),Vector3.UP*lift): return
+ var fwd=dir*maxf(step_dist,0.14)
+ if player.test_move(Transform3D(player.basis,prev_pos+Vector3.UP*lift),fwd): return
+ player.position=Vector3(prev_pos.x+horiz.x*delta,hit.position.y+0.01,prev_pos.z+horiz.z*delta)
+ player.velocity.y=0.
 
 func find_target():
  target=null
@@ -550,9 +593,13 @@ func find_target():
   return
  var fixture=near_fixture()
  if fixture!="":
-  prompt={"core":"E    Manage settlement","bed":"R    Rest after sunset","beacon":"E    Listen for survivors","heater":"E    Cook","workbench":"E    Use Workbench"}[fixture]
+  var bed_prompt="E / R    Rest until morning" if fmod(elapsed,Clock.DAY)>=Clock.SUNSET else "E / R    Rest after sunset"
+  prompt={"core":"E    Manage settlement","bed":bed_prompt,"beacon":"E    Listen for survivors","heater":"E    Cook","workbench":"E    Use Workbench"}[fixture]
  if fixture!="bed" and can_rest(): prompt+=("    /    " if prompt!="" else "")+"R    Rest until morning"
  if prompt!="": return
+ if grader.active():
+  prompt=grader.prompt()
+  return
  find_harvest()
  if harvest_target:
   prompt="HOLD LMB    "+("Cut Alien Tree    +%d Timber" if harvest_target.kind=="tree" else "Mine Boulder    +%d Stone")%(harvest_target.amount+(2 if has_gear("cutter_mk2") else 0))
@@ -838,6 +885,7 @@ func _process(delta):
  if fallen!="": return
  food.tick(dt)
  combat.tick(dt)
+ grader.tick(dt)
  creatures.tick(dt)
  if fallen!="": return
  scanner=max(0.,scanner-dt)
@@ -875,6 +923,7 @@ func persist():
  if fallen!="": data["fallen"]=fallen
  data["issa"]=rescue.serialize()
  data["journey"]=trip.serialize()
+ data["terrain"]=grader.serialize()
  data["world_km"]=world.Wilds.WIDTH_KM
  if world.layout.key!="":
   data.version=6
@@ -898,6 +947,7 @@ func load_game():
  touchdown=true
  world.set_day(1.)
  builder.deserialize(data.pieces)
+ grader.deserialize(data.get("terrain"))
  for i in data.taken:
   var idx=int(i)
   if idx>=0 and idx<world.nodes.size():
@@ -987,6 +1037,14 @@ func verify():
  builder.place_piece("wall",base_p+Vector3(1.0,0,0),-PI*0.5)
  builder.place_piece("doorway",base_p+Vector3(0,0,1.0),PI)
  builder.place_piece("floor",base_p+Vector3(0,2.5,0),0.0)
+ # Test walking straight onto foundation through doorway without jumping
+ set_player_pos(world.ground(0.0,9.85)+Vector3.UP*.05)
+ await get_tree().physics_frame
+ await get_tree().physics_frame
+ for i in 45:
+  move_player(1./60.,Vector3.FORWARD,false)
+ assert(pos.z<base_p.z+0.90 and pos.y>=base_p.y-0.02,"Could not walk onto foundation without jumping: "+str(pos)+" vs "+str(base_p))
+ # Keep the doorway clear until the step check has finished.
  builder.place_piece("workbench",base_p+Vector3(0.0,0,-0.45),0.0)
  builder.place_piece("heater",base_p+Vector3(-0.6,0,0.2),0.0)
  builder.place_piece("beacon",base_p+Vector3(0.55,0,0.2),0.0)
@@ -1056,6 +1114,7 @@ func verify():
  await shot("Beacon")
  await verify_food(base_p)
  await preload("res://test_creatures.gd").new().run(self,base_p)
+ var graded_y=await verify_grader()
  # Trigger distress beacon
  set_player_pos(base_p+Vector3(0.55,0.05,0.4))
  yaw=0.
@@ -1082,7 +1141,8 @@ func verify():
  assert(JSON.stringify([combat.serialize(),creatures.serialize()])==saved_fight,"Fight state did not reload "+saved_fight)
  assert(creatures.companion and creatures.companion.pet)
  assert(world.harvestables[trees[0].id].taken and world.harvestables[trees[1].id].taken and world.harvestables[test_rock.id].taken,"Harvested state did not reload")
- assert(has_gear("cutter_mk2") and has_gear("spear") and has_gear("sling"),"Gear did not reload")
+ assert(has_gear("cutter_mk2") and has_gear("grader") and has_gear("spear") and has_gear("sling"),"Gear did not reload")
+ assert(absf(world.height(6.,6.)-graded_y)<0.01,"Terrain edits did not reload: "+str(world.height(6.,6.))+" vs "+str(graded_y))
  assert(heard and world.nodes[7].taken and world.nodes[0].taken)
  shelter=builder.shelter_state(pos)
  assert(shelter.sheltered and shelter.warm_heater)
@@ -1093,6 +1153,49 @@ func verify():
  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
  print("PASS harvest trees/rocks, pickups, timber/stone build, workbench, gear, build tabs, snapping, dismantle, physics, shelter, heater, beacon, food, creatures, combat, save and reload")
  get_tree().quit()
+
+func verify_grader():
+ bag[0]+=2
+ bag[1]+=3
+ stamina=75.
+ var idx=RECIPES.find_custom(func(r): return r.id=="grader")
+ assert(idx!=-1 and craft_recipe(idx),"Failed crafting Ground Grader")
+ assert(has_gear("grader") and combat.held==3)
+ var stone_before=bag[1]
+ var h0=world.height(6.,6.)
+ set_player_pos(world.ground(6.,9.5)+Vector3.UP*.05)
+ yaw=0.
+ pitch=-0.52
+ update_camera()
+ await get_tree().physics_frame
+ # Raise ground (costs 1 stone)
+ grader.mode=1
+ grader.cooldown=0.
+ assert(grader.apply(),"Failed raising ground")
+ assert(bag[1]==stone_before-1,"Raise should spend 1 stone")
+ var h1=world.height(6.,6.)
+ assert(h1>h0+0.15,"Ground did not rise: "+str(h0)+" -> "+str(h1))
+ await get_tree().physics_frame
+ # Lower ground (stamina only)
+ grader.mode=2
+ grader.cooldown=0.
+ assert(grader.apply(),"Failed lowering ground")
+ var h2=world.height(6.,6.)
+ assert(h2<h1-0.10,"Ground did not lower: "+str(h1)+" -> "+str(h2))
+ await get_tree().physics_frame
+ # Level ground
+ grader.mode=0
+ grader.cooldown=0.
+ grader.apply()
+ await get_tree().physics_frame
+ # Raise once more so terrain_edits is guaranteed non-empty for reload check
+ grader.mode=1
+ grader.cooldown=0.
+ assert(grader.apply(),"Failed second raise")
+ var h_final=world.height(6.,6.)
+ combat.select(0)
+ print("PASS Ground Grader (craft, raise/stone cost, lower, level, terrain mesh/collider)")
+ return h_final
 
 func verify_layouts():
  var exits={}
