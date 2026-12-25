@@ -13,14 +13,13 @@ const NODE_TO_BAG=[3,2,4]
 const NODE_YIELD=[2,2,1]
 const SPAWN=Vector3(0,0,6)
 const WRECK_POS=Vector3(-5.9,0,-4.9)
-const BENCH_ROW=58
 const RECIPES=[
- {"id":"cutter_mk2","name":"Alloy Cutter Mk II","desc":"2x harvest speed and +2 bonus timber/stone yield","cost":[0,0,0,2,1,0]},
- {"id":"spear","name":"Spear","desc":"12 damage up close, 8 stamina a strike","cost":[2,1,1,0,0,0],"line":"A sharpened stick. Your species conquered a planet with those. I’ve read the file twice."},
- {"id":"sling","name":"Sling","desc":"10 damage at range, 1 stone a shot","cost":[1,0,2,0,0,0],"line":"You intend to throw rocks at it. Statistically, for humans, this works."},
- {"id":"hide_vest","name":"Hide Vest","desc":"20% less damage and 25% slower heat loss","cost":[0,0,2,0,0,3]},
- {"id":"hide_cloak","name":"Hide Cloak","desc":"Heavy insulation: 40% slower heat loss at night","cost":[0,0,2,0,0,4]},
- {"id":"scanner_mk2","name":"Visor Scanner Mk II","desc":"Extends Q scan range from 32m to 55m","cost":[0,0,0,1,1,0]}]
+ {"id":"cutter_mk2","group":"Tools","name":"Alloy Cutter Mk II","desc":"2x harvest speed and +2 bonus timber/stone yield","cost":[0,0,0,2,1,0]},
+ {"id":"spear","group":"Weapons","name":"Spear","desc":"12 damage up close, 8 stamina a strike","cost":[2,1,1,0,0,0],"line":"A sharpened stick. Your species conquered a planet with those. I’ve read the file twice."},
+ {"id":"sling","group":"Weapons","name":"Sling","desc":"10 damage at range, 1 stone a shot","cost":[1,0,2,0,0,0],"line":"You intend to throw rocks at it. Statistically, for humans, this works."},
+ {"id":"hide_vest","group":"Armor","name":"Hide Vest","desc":"20% less damage and 25% slower heat loss","cost":[0,0,2,0,0,3]},
+ {"id":"hide_cloak","group":"Armor","name":"Hide Cloak","desc":"Heavy insulation: 40% slower heat loss at night","cost":[0,0,2,0,0,4]},
+ {"id":"scanner_mk2","group":"Tools","name":"Visor Scanner Mk II","desc":"Extends Q scan range from 32m to 55m","cost":[0,0,0,1,1,0]}]
 const INTRO=[
  ["MARA   /   EMERGENCY LINK","Autumn Star broke apart on entry. One human life sign. I’m on your wrist now. Try to keep that arm."],
  ["SURVEY   /   KHEPRI  IX","Atmosphere breathable. Gravity 1.14 g. Category 9 deathworld. Permanent habitation deemed impossible."],
@@ -43,7 +42,7 @@ var yaw=0.
 var pitch=0.
 var bag=[0,0,0,0,0,0]
 var gear={}
-var bench_sel=0
+var workbench=preload("res://workbench.gd").new()
 var elapsed=0.
 var last_day_num=0
 var warmth=100.
@@ -108,6 +107,8 @@ func _ready():
  provisions.setup(self)
  add_child(catalog)
  catalog.setup(self)
+ add_child(workbench)
+ workbench.setup(self)
  if diagnostic: save_path="user://verify_"+str(OS.get_process_id())+".json"
  touchdown=diagnostic
  if not diagnostic:
@@ -194,7 +195,7 @@ func craft_recipe(idx):
 
 func open_bench():
  open_screen("bench")
- Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+ workbench.open()
 
 func say(text,seconds=6.,sender="MARA   /   SHIP AI"):
  message=text
@@ -240,6 +241,7 @@ func pause_play():
 
 func resume_play():
  provisions.hide()
+ workbench.hide()
  mode="play"
  if menu: menu.hide()
  Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if not diagnostic else Input.MOUSE_MODE_VISIBLE
@@ -291,14 +293,11 @@ func _input(event):
   yaw-=event.relative.x*speed
   pitch=clamp(pitch-event.relative.y*speed*(-1. if menu.inverted else 1.),-1.43,1.4)
   return
- if mode=="bench" and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
-  var mp=(event.position-hud.offset_hud)/hud.factor
-  for i in RECIPES.size():
-   var ry=168+i*BENCH_ROW
-   if mp.x>=290 and mp.x<=990 and mp.y>=ry and mp.y<=ry+BENCH_ROW-6:
-    if bench_sel==i: craft_recipe(i)
-    else: bench_sel=i
-    return
+ if mode=="bench":
+  if event is InputEventKey and event.pressed and not event.echo:
+   workbench.shortcut(event.keycode)
+   get_viewport().set_input_as_handled()
+  return
  if event is InputEventMouseButton and event.pressed and mode=="play" and building:
   if event.button_index==MOUSE_BUTTON_WHEEL_UP:
    builder.rotate_piece(1)
@@ -322,24 +321,7 @@ func _input(event):
    elif page<INTRO.size()-1: page+=1
    else: begin()
   return
- if mode=="bench":
-  if key in [KEY_ESCAPE,KEY_E,KEY_B,KEY_TAB]:
-   resume_play()
-   return
-  if key in [KEY_W,KEY_UP]:
-   bench_sel=posmod(bench_sel-1,RECIPES.size())
-   return
-  if key in [KEY_S,KEY_DOWN]:
-   bench_sel=posmod(bench_sel+1,RECIPES.size())
-   return
-  var rkeys=[KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6]
-  var ri=rkeys.find(key)
-  if ri!=-1:
-   bench_sel=ri
-   return
-  if key in [KEY_ENTER,KEY_SPACE]:
-   craft_recipe(bench_sel)
-  return
+
  if mode=="contact":
   if primary or key in [KEY_ENTER,KEY_E,KEY_SPACE]:
    page+=1
@@ -872,8 +854,17 @@ func verify():
  await get_tree().physics_frame
  interact()
  assert(mode=="bench","Expected bench mode near workbench")
- assert(craft_recipe(0),"Failed crafting Alloy Cutter Mk II")
- assert(has_gear("cutter_mk2") and not craft_recipe(0))
+ var bench_bag=bag.duplicate()
+ workbench.browse("Armor")
+ assert(workbench.action.disabled and not workbench.craft())
+ workbench.browse("Tools")
+ workbench.pick(0)
+ workbench.pick(0)
+ assert(bag==bench_bag and not has_gear("cutter_mk2"))
+ await shot("Workbench")
+ assert(workbench.craft(),"Failed crafting Alloy Cutter Mk II")
+ assert(has_gear("cutter_mk2") and workbench.action.disabled and not workbench.craft())
+ assert(bag==[4,4,4,2,1,0] and not craft_recipe(0))
  # Verify Cutter Mk II bonus yield (+6 instead of +4)
  var timber_before=bag[0]
  complete_harvest(trees[1])

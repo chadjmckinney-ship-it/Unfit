@@ -47,7 +47,7 @@ var offset_hud=Vector2.ZERO
 func _draw():
  if not game: return
  var g=game
- if g.mode in ["menu","pause","pack","cook","catalog"]: return
+ if g.mode in ["menu","pause","pack","cook","catalog","bench"]: return
  var size_px=get_viewport_rect().size
  factor=min(size_px.x/1280.,size_px.y/720.)
  offset_hud=(size_px-Vector2(1280,720)*factor)*.5
@@ -78,32 +78,7 @@ func _draw():
   label(485,671,"ESC    Skip opening",ORANGE)
   label(1055,671,"FIRST LANDING  /  01",DIM)
   return
- if g.mode=="bench":
-  rect(-1000,-1000,3280,2720,Color("030d19cc"))
-  panel(260,22,760,540)
-  label(296,64,"WORKBENCH   /   FABRICATION")
-  txt(Vector2(294,114),"Field Gear & Upgrades",34,PALE,bold)
-  # Resource strip inside bench
-  var sres=["TIMBER","STONE","REED","ALLOY","CRYS","HIDE"]
-  for i in 6:
-   var rx=294+i*116
-   txt(Vector2(rx,146),sres[i]+" "+str(g.bag[i]),13,Color(g.TINT[i]),mono)
-  for i in g.RECIPES.size():
-   var r=g.RECIPES[i]
-   var ry=168+i*g.BENCH_ROW
-   var sel=(i==g.bench_sel)
-   var owned=g.has_gear(r.id)
-   var ok=g.can_craft(r)
-   rect(290,ry,700,52,Color("0f2d40f0") if sel else Color("091b27d8"))
-   rect(290,ry,4,52,ICE if sel else (Color("56c88a") if owned else (Color("486372") if ok else Color("7a352f"))))
-   txt(Vector2(308,ry+22),str(i+1)+"   "+r.name,18,ICE if sel else PALE,bold)
-   txt(Vector2(334,ry+42),r.desc,14,DIM)
-   var status="CRAFTED" if owned else g.builder.cost_text(r.cost)
-   var scol=Color("74f2a8") if owned else (ICE if ok else ORANGE)
-   txt(Vector2(740,ry+32),status,14,scol,mono,HORIZONTAL_ALIGNMENT_RIGHT,232)
-  label(294,546,"W/S or 1-6 Select   •   ENTER / Click Craft   •   ESC / E Close",PALE)
-  if g.message_time>0: comms(Vector2(260,580),g.channel,g.message,760)
-  return
+
  if g.mode=="contact":
   rect(0,0,1280,720,Color("0710214c"))
   comms(Vector2(265,448),SIGNAL[g.page][0],SIGNAL[g.page][1],750)
