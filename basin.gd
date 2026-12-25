@@ -232,6 +232,7 @@ func rebuild_terrain_chunk(cx,cz):
     st.set_normal(Vector3(dx,2.,dz).normalized())
     st.set_color(Color("655069"))
     st.set_uv(Vector2(minf(absf(edit_offset(x1,z1))*.7,.82),0.))
+    st.set_uv2(Vector2.ZERO)
     st.add_vertex(point)
  var mesh=st.commit()
  if not terrain_chunks.has(key):
@@ -426,6 +427,16 @@ func build(key="",revision=Layout.VERSION):
  add_child(wilds)
  wilds.setup(self)
  set_day(1.)
+
+var last_origin=Vector3.ZERO
+
+func sync_landscape_origin():
+ # Keep shader coordinates stable across 512 m physics origin shifts.
+ var offset=-global_position
+ if offset==last_origin: return
+ last_origin=offset
+ for mat in grass+[flora.rock_mat]:
+  mat.set_shader_parameter("origin_offset",Vector2(offset.x,offset.z))
 
 func set_day(day):
  sky_mat.set_shader_parameter("day",day)

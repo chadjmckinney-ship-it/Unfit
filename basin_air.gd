@@ -41,6 +41,7 @@ func setup(game):
     var mat=ShaderMaterial.new()
     mat.shader=preload("res://basin_crown.gdshader")
     mat.set_shader_parameter("tint",Color(pair[0]))
+    mat.set_shader_parameter("strata",g.world.relief_texture())
     mat.set_shader_parameter("glow",pair[1])
     shared[pair[0]]=mat
     crowns.append(mat)

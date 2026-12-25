@@ -23,12 +23,13 @@ func blade(st,base,angle,h,w,tip,bend):
   st.add_vertex(v)
 
 var quality=2
+var meadow:ShaderMaterial
 const DISTANCES=[22.,29.,37.,46.]
 
 func set_quality(level):
  quality=level
- if patches.is_empty(): return
- materials[0].set_shader_parameter("reach",DISTANCES[level])
+ if materials.is_empty(): return
+ for mat in [materials[0],meadow]: mat.set_shader_parameter("reach",DISTANCES[level])
  for tile in patches:
   configure(patches[tile])
 
@@ -114,15 +115,55 @@ func setup(w):
  w.grass.append(mat)
  materials=[mat,mat,rock_mat,mat,mat]
  mat.set_shader_parameter("reach",DISTANCES[quality])
- for x in range(-4,4):
-  for z in range(-4,4):
-   var tile=Vector2i(x,z)
-   patches[tile]=[]
-   scatter_tile(w,tile)
+ stream(w,Vector2.ZERO)
+ # The title and descent cameras are active before the first weather tick.
+ while not pending.is_empty(): add_tile(w,pending.pop_back())
+
+# A fixed-size pool follows the player. Build incoming tiles nearest first.
+# A normal crossing only needs the distant edge updated, one tile per frame.
+var anchor=Vector2i(9999,9999)
+var pending=[]
+var spare=[]
+var last_quality=-1
+
+func stream(w,p:Vector2):
+ var tile=Vector2i((p/TILE).floor())
+ if tile!=anchor or quality!=last_quality:
+  var radius=ceili((DISTANCES[quality]+23.)/TILE)
+  var jump=absi(tile.x-anchor.x)>2 or absi(tile.y-anchor.y)>2
+  anchor=tile
+  last_quality=quality
+  pending.clear()
+  var needed={}
+  if p.length()<550. and w.Landscape.distance_left(p)>-95.:
+   for x in range(-radius,radius+1):
+    for z in range(-radius,radius+1):
+     var key=anchor+Vector2i(x,z)
+     var center=(Vector2(key)+Vector2(.5,.5))*TILE
+     if center.distance_to(p)>DISTANCES[quality]+23.: continue
+     if w.Landscape.distance_left(center)<-10.: continue
+     needed[key]=true
+     if not patches.has(key): pending.append(key)
+  for old in patches.keys():
+   if needed.has(old): continue
+   var group=patches[old]
+   for node in group: node.visible=false
+   spare.append(group)
+   patches.erase(old)
+  pending.sort_custom(func(a,b): return a.distance_squared_to(tile)>b.distance_squared_to(tile))
+  if jump:
+   while not pending.is_empty() and pending.back().distance_squared_to(tile)<=5:
+    add_tile(w,pending.pop_back())
+ if not pending.is_empty(): add_tile(w,pending.pop_back())
+
+func add_tile(w,key):
+ patches[key]=[] if spare.is_empty() else spare.pop_back()
+ scatter_tile(w,key)
+ for node in patches[key]: node.visible=true
 
 func refresh(w,area):
  for tile in patches:
-  if area.intersects(Rect2(Vector2(tile*TILE),Vector2.ONE*TILE)):
+  if area.grow(4.).intersects(Rect2(Vector2(tile*TILE),Vector2.ONE*TILE)):
    scatter_tile(w,tile)
 
 func scatter_tile(w,tile):
@@ -130,22 +171,45 @@ func scatter_tile(w,tile):
  var grass_poses=[]
  var rng=RandomNumberGenerator.new()
  rng.seed=hash(Vector3i(tile.x,tile.y,w.layout.stream(3741)))
+ var outer=tile.x< -4 or tile.y< -4 or tile.x>=4 or tile.y>=4
+ var center=(Vector2(tile)+Vector2(.5,.5))*TILE
+ var rim=w.Landscape.distance_left(center)<20.
+ var mix_at=w.land.weights(center)
+ var counts=[870,26,170,36]
+ if outer:
+  counts=[870,26+roundi(39.*mix_at.x),170+roundi(97.*mix_at.y),53]
  for k in 4:
   var poses=[]
-  for i in [870,26,170,36][k]:
+  for i in counts[k]:
    var p=(Vector2(tile)+Vector2(rng.randf(),rng.randf()))*TILE
    var edge=absf(p.x+.4*p.y-1.4*sin(.38*p.y))
    var age=sin(.51*p.x+.27*p.y)+cos(.6*p.y)
    var scale=rng.randf_range(.55,1.23)
    var rot=rng.randf()*TAU
+   if rim and w.Landscape.distance_left(p)<0.: continue
+   var cover=w.land.weights(p) if outer else Vector2.ZERO
+   var wood=cover.x
+   var rock=cover.y
+   if outer:
+    var scatter_roll=rng.randf()
+    var patch=sin(.16*p.x+.079*p.y+w.layout.phases.x)+cos(.21*p.y+.034*p.x)
+    if k==0:
+     if scatter_roll<rock*.76+wood*.24-.12*patch: continue
+     scale*=1.15+.15*patch-.25*rock
+    if k==1:
+     if scatter_roll<.47*rock+.081*patch: continue
+     scale*=1.+.27*wood-.4*rock
+    if k==2: scale*=1.+rock*(.68+.38*patch)
+    if k==3 and scatter_roll<.82*wood+.84*rock: continue
    if k!=2:
     if (edge<rng.randf_range(.95,2.58) and p.length()<rng.randf_range(12.,21.)) or age< -1.7 or absf(w.edit_offset(p.x,p.y))>.065: continue
     scale*=.99+.14*age
    else:
-    scale*=rng.randf_range(.022,.095) if edge<1.53 else rng.randf_range(.04,.19)
+    scale*=rng.randf_range(.022,.095) if not outer and edge<1.53 else rng.randf_range(.04,.19)
    if k==1: scale*=1.22
-   if k==3 and age<.71: continue
+   if k==3 and age<(.44 if outer else .71): continue
    var pos=w.ground(p.x,p.y)
+   if k==2 and outer: pos.y-=scale*.085
    var basis=Basis(Vector3.UP,rot).scaled_local(Vector3(scale,scale*(.68 if k==2 else 1.),scale))
    poses.append(Transform3D(basis,pos))
   if layers.size()<=k:
@@ -161,6 +225,7 @@ func scatter_tile(w,tile):
    layers.append(node)
   if k==0: grass_poses=poses
   var mm=layers[k].multimesh
+  mm.visible_instance_count=-1
   mm.instance_count=poses.size()
   for i in poses.size(): mm.set_instance_transform(i,poses[i])
 
@@ -174,6 +239,7 @@ func scatter_tile(w,tile):
   w.add_child(far_node)
   layers.append(far_node)
  var far_data=layers[4].multimesh
+ far_data.visible_instance_count=-1
  far_data.instance_count=grass_poses.size()
  for i in grass_poses.size(): far_data.set_instance_transform(i,grass_poses[i])
  configure(layers)

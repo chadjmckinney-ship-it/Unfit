@@ -260,7 +260,8 @@ func objective():
   return ["Run down the Strider","It has your relay   /   Orange light"]
  if visited.is_empty() and p.length()<1100.: return [g.world.layout.pass_name().capitalize()+" pass","Link the Capwood waystation   /   E"]
  var id=g.world.wilds.index_at(p)
- var sub=Wilds.ZONES[id][g.world.wilds.zone_at(p)]
+ var land=g.world.land
+ var sub=land.LABELS[land.dominant(land.weights(p))] if id==0 else Wilds.ZONES[id][g.world.wilds.zone_at(p)]
  return [Wilds.NAMES[id],sub+("   /   V   Walk" if driving else "   /   V   Drive" if drive_ready else "   /   Q   Scan")]
 
 func distance_text(d):

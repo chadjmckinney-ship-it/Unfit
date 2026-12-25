@@ -4,13 +4,12 @@ extends RefCounted
 # valleys. Its four cardinal points reach the full 800 by 600 metre span.
 const HALF=Vector2(400,300)
 const TRAIL=.835
-const NAMES={
- "The Needles":Vector2(-244,-172),
- "Amber Reach":Vector2(212,-151),
- "Sunward Flats":Vector2(266,118),
- "Driftwood":Vector2(-207,124),
- "The Narrows":Vector2(-36,211),
- "Glass Spine":Vector2(28,-220)}
+const LABELS=["Open meadows","Woodland","Rocky highlands"]
+# Packed X = woodland, Y = rock. Meadow is the remaining weight.
+var cover=PackedVector2Array()
+var places={}
+var trees=[]
+var spires=[]
 var axes=PackedFloat32Array()
 var samples=PackedFloat32Array()
 var points=PackedVector3Array()
@@ -92,20 +91,77 @@ func height(x:float,z:float)->float:
  var v=(z-axes[j])/(axes[j+1]-axes[j])
  return samples[k]*(1.-maxf(u,v))+samples[k+n+1]*minf(u,v)+samples[k+(1 if u>v else n)]*absf(u-v)
 
-func tone(p:Vector2,h:float)->Color:
- var a=sin(.052*p.x+.027*p.y)*cos(.061*p.y)
- var b=.5+.35*a+.15*sin(.24*p.x-.15*p.y)
- var base=Color("245665").lerp(Color("52a69c"),b)
- if p.x>42.: base=base.lerp(Color("cf8753"),smoothstep(42.,170.,p.x)*(.58+.36*a))
- if p.y>82.: base=base.lerp(Color("714a70"),smoothstep(82.,165.,p.y)*.75)
- base=base.lerp(Color("5c4961"),smoothstep(7.,20.,h)*.92)
- # Only the first waystation has a worn approach. Natural valleys and
- # the Strider's patrol remain traversable without marking a road.
- if p.dot(basin.layout.pass_axis)>55.:
-  var lane=absf(p.cross(basin.layout.pass_axis))
-  var worn=.22+.15*sin(p.x*.071+p.y*.13)+.09*cos(p.y*.22)
-  base=base.lerp(Color("bf956e"),(1.-smoothstep(.5,4.6,lane))*maxf(.04,worn))
- return base.lerp(Color("655069"),1.-smoothstep(54.,74.,maxf(absf(p.x),absf(p.y))))
+# Stamp the actual seed's tree stands and rock groups onto the terrain grid.
+# Geometry, vegetation and survey use the same continuous distribution.
+func influence(center:Vector2,radius:float,forest:bool):
+ var n=axes.size()
+ for j in range(axis_cell(center.y-radius),axis_cell(center.y+radius)+2):
+  for i in range(axis_cell(center.x-radius),axis_cell(center.x+radius)+2):
+   var k=j*n+i
+   var d=center.distance_to(Vector2(axes[i],axes[j]))
+   if d>=radius: continue
+   var amount=1.-smoothstep(0.,radius,d)
+   var weight=cover[k]
+   if forest: weight.x+=(1.-weight.x)*amount*.64
+   else: weight.y+=(1.-weight.y)*amount*.94
+   cover[k]=weight
+
+func paint_land():
+ var n=axes.size()
+ cover.resize(n*n)
+ for p in trees: influence(p,24.,true)
+ for p in spires: influence(p,36.,false)
+ var candidates=[[],[],[]]
+ for j in n:
+  for i in n:
+   var k=j*n+i
+   var p=Vector2(axes[i],axes[j])
+   var h=samples[k]
+   var edge=distance_left(p)
+   var outside=smoothstep(49.,84.,p.length())*smoothstep(-12.,11.,edge)
+   var rock=maxf(cover[k].y,smoothstep(10.,23.,h)*.85)*outside
+   var wood=cover[k].x*(1.-rock)*outside
+   cover[k]=Vector2(wood,rock)
+   var variation=sin(.052*p.x+.027*p.y)*cos(.061*p.y+basin.layout.phases.x)
+   var grass=Color("356d68").lerp(Color("829653"),.38+.33*variation)
+   var tint=grass*(1.-wood-rock)+Color("21494a")*wood+Color("756465")*rock
+   colors.append(Color("655069").lerp(tint,smoothstep(54.,74.,maxf(absf(p.x),absf(p.y)))))
+   # Label representative stands away from the rescue markers and rim.
+   if edge<45. or p.length()<185. or absf(p.x)>312. or absf(p.y)>251.: continue
+   var id=dominant(cover[k])
+   var weight=[1.-wood-rock,wood,rock][id]
+   var score=weight+.13*variation+.09*sin(p.y*.034+basin.layout.phases.y)
+   candidates[id].append([score,p])
+ # Reserve the SOS callout and separate labels even on tightly packed seeds.
+ var pod=basin.ISSA_SITE
+ var sos=Rect2(pod+Vector2(21,19 if pod.y>0. else -48),Vector2(126,24))
+ var reserved=[sos.grow(9.),Rect2(-401,-299,78,77),Rect2(-401,228,150,72)]
+ for id in [2,1,0]:
+  var best=-INF
+  for sample in candidates[id]:
+   if sample[0]<=best: continue
+   var box=Rect2(sample[1]-Vector2(83,17),Vector2(166,29))
+   if reserved.any(func(r):return r.intersects(box)): continue
+   best=sample[0]
+   places[LABELS[id]]=sample[1]
+  if places.has(LABELS[id]):
+   reserved.append(Rect2(places[LABELS[id]]-Vector2(83,17),Vector2(166,29)).grow(5.))
+
+func weights(p:Vector2)->Vector2:
+ var i=axis_cell(p.x)
+ var j=axis_cell(p.y)
+ var n=axes.size()
+ var k=j*n+i
+ var u=(p.x-axes[i])/(axes[i+1]-axes[i])
+ var v=(p.y-axes[j])/(axes[j+1]-axes[j])
+ return cover[k].lerp(cover[k+1],u).lerp(cover[k+n].lerp(cover[k+n+1],u),v)
+
+func dominant(pair:Vector2)->int:
+ return Vector3(1.-pair.x-pair.y,pair.x,pair.y).max_axis_index()
+
+func chart(p:Vector2,base:Color)->Color:
+ var pair=weights(p)
+ return base.lerp(Color("194a42"),pair.x*.89).lerp(Color("b39381"),pair.y*.82)
 
 func build(w):
  basin=w
@@ -125,9 +181,11 @@ func build(w):
    var k=j*n+i
    samples[k]=h
    points.append(Vector3(p.x,h,p.y))
-   colors.append(tone(p,h))
    if i==0 or j==0 or (i>94 and i<=202 and j>94 and j<=202): continue
    indices.append_array(PackedInt32Array([k-n-1,k-n,k,k-n-1,k,k-1]))
+ scenery()
+ paint_land()
+ meadows()
  var mesh=_build_mesh()
  mesh_node=MeshInstance3D.new()
  mesh_node.mesh=mesh
@@ -143,22 +201,25 @@ func build(w):
   var p=at_angle(TAU*i/720.)
   route.append(basin.ground(p.x,p.y))
  basin.strider_route=route
- scenery()
 
 func _build_mesh():
  var n=axes.size()
  var normals=PackedVector3Array()
+ var grading=PackedVector2Array()
  for j in n:
   for i in n:
    var k=j*n+i
    var dx=points[mini(k+1,j*n+n-1)]-points[maxi(k-1,j*n)]
    var dz=points[mini(k+n,(n-1)*n+i)]-points[maxi(k-n,i)]
    normals.append(dz.cross(dx).normalized())
+   grading.append(Vector2(minf(.82,absf(basin.edit_offset(axes[i],axes[j]))*.7),0.))
  var arr=[]
  arr.resize(Mesh.ARRAY_MAX)
  arr[Mesh.ARRAY_NORMAL]=normals
  arr[Mesh.ARRAY_VERTEX]=points
  arr[Mesh.ARRAY_COLOR]=colors
+ arr[Mesh.ARRAY_TEX_UV]=grading
+ arr[Mesh.ARRAY_TEX_UV2]=cover
  arr[Mesh.ARRAY_INDEX]=indices
  var mesh=ArrayMesh.new()
  mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
@@ -190,17 +251,17 @@ func batch(kind,point,scale,rot=0.):
  if not batches.has(kind): batches[kind]=[]
  batches[kind].append(Transform3D(Basis(Vector3.UP,rot).scaled_local(scale),point))
 
-func populate(kind,mesh,tone,glow=0.,distance=0.):
+func populate(kind,mesh,tone,glow=0.,distance=0.,start=0.):
  if not batches.has(kind): return
  # Keep distant stands out of the near shadow cascades.
  var sectors={}
  for pose in batches[kind]:
-  var tile=Vector2i(floori(pose.origin.x/96.),floori(pose.origin.z/96.))
+  var tile=Vector2i(floori(pose.origin.x/48.),floori(pose.origin.z/48.))
   if not sectors.has(tile): sectors[tile]=[]
   sectors[tile].append(pose)
  var shared=basin.paint(tone,glow)
  if kind.begins_with("basalt"): shared=basin.flora.rock_mat
- elif kind=="stem": shared=basin.forest.bark
+ elif kind.begins_with("stem"): shared=basin.forest.bark
  for poses in sectors.values():
   var data=MultiMesh.new()
   data.transform_format=MultiMesh.TRANSFORM_3D
@@ -210,38 +271,84 @@ func populate(kind,mesh,tone,glow=0.,distance=0.):
   var node=MultiMeshInstance3D.new()
   node.multimesh=data
   node.material_override=shared
+  # Use identical bounds for the close and distant versions of a stand.
+  # Both then switch at exactly the same camera position.
+  if start>0. or kind=="sail" or kind.begins_with("stem"):
+   var bounds=AABB(poses[0].origin,Vector3.ZERO)
+   for pose in poses: bounds=bounds.expand(pose.origin)
+   node.custom_aabb=bounds.grow(14.)
+  node.visibility_range_begin=start
   node.visibility_range_end=distance
+  node.visibility_range_begin_margin=1.5 if start>0. else 0.
+  node.visibility_range_end_margin=1.5 if distance>0. else 0.
+  if start>0.: node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
   basin.add_child(node)
 
 func open_ground(p:Vector2,margin:float)->bool:
  return p.length()>63.+margin and distance_left(p)>margin+9. and route_dist(p)>margin+6. and p.distance_to(basin.ISSA_SITE)>margin+10. and (p.dot(basin.layout.pass_axis)<0. or absf(p.cross(basin.layout.pass_axis))>margin+9.)
 
 func pillar(p:Vector2,r:float,h:float):
+ spires.append(p)
  var foot=basin.ground(p.x,p.y)
- var style=posmod(hash(p),4)
+ var style=posmod(hash(p),7)
  batch("basalt"+str(style),foot+Vector3.UP*(h*.5-1.5),Vector3(r,h+3.,r),p.x)
+ # Fallen slabs are confined to the base of the crag.
+ for j in 11:
+  var offset=Vector2.from_angle(j*2.4+p.x)*r*(.65+.37*absf(sin(p.y+j)))
+  var at=basin.ground(p.x+offset.x,p.y+offset.y)
+  var size=r*(.11+.155*absf(cos(j*1.68+p.y)))
+  batch("basalt_chip",at-Vector3.UP*size*.25,Vector3(size,size*.97,size*.74),j+p.y)
  basin.block(foot,r*.92,h+.5)
 
+# Split a weathered outcrop into a central stack and leaning buttresses.
+# Keep the footprint within the original pillar's clearance.
 static func crag(id):
  var st=SurfaceTool.new()
  st.begin(Mesh.PRIMITIVE_TRIANGLES)
- var sides=13
- var bands=[[0.,1.04],[.22,.99],[.34,.81],[.38,.84],[.41,.71],[.58,.67],[.65,.62],[.68,.54],[.8,.52],[.84,.43],[.94,.41],[.995,.31],[1.,.001]]
- for k in bands.size():
-  var t=bands[k][0]
-  var radius=bands[k][1]
-  for i in sides+1:
-   var a=TAU*i/sides
-   var ripple=sin(3.*a+id)+.32*cos(6.*a+id)
-   var r=radius*(.96+.12*ripple+.056*sin(k*3.+i%sides))
-   var x=cos(a)*r+t*.19*sin(id*1.4)
-   var z=sin(a)*r+.19*t*t*cos(id*2.6)
-   var y=t-.5+minf(radius,.45)*(.056*sin(a+.5*k)+.024*ripple)
-   st.add_vertex(Vector3(x,y,z))
-   if i>0 and k>0:
-    var j=(k-1)*(sides+1)+i-1
-    for index in [j,j+1,j+sides+1,j+sides+1,j+1,j+sides+2]: st.add_index(index)
- st.generate_normals()
+ var geology=RandomNumberGenerator.new()
+ geology.seed=181+id
+ for shaft in 7:
+  var main=shaft==0
+  var sides=12 if main else 7
+  var heading=TAU*shaft/6.+geology.randf_range(-.29,.29)
+  var axis=Vector3(cos(heading),0,sin(heading))
+  var core=Vector3.ZERO if main else axis*geology.randf_range(.46,.69)
+  var span=1. if main else geology.randf_range(.27,.48)
+  var height=1. if main else geology.randf_range(.26,.96)
+  var shear=Vector3(.14*sin(id*3.),0,.18*cos(id*2.))
+  var courses=geology.randi_range(5,8) if main else 4
+  var ledge=geology.randf_range(.26,.75)
+  var top=geology.randf_range(.21,.56) if main else .42
+  var last=[]
+  for step in range(courses*3+1):
+   var t=float(step)/(courses*3)
+   var radius=span*(lerpf(.96,top+.16,pow(t,.61))-.16*smoothstep(ledge,ledge+.074,t))
+   radius*=1.-.042*sin(13.*t+id+shaft)
+   if step==courses*3: radius*=.83
+   var band=[]
+   for i in sides:
+    var a=i*TAU/sides+.055*sin(step*.43+id+i)
+    var r=radius*(.96+.12*sin(a*3.+id)+.09*cos(5.*a+shaft)+.022*sin(i+step*.93))
+    var y=t+.023*cos(a+id+.21*step)+.009*sin(4.*a+shaft)
+    var center=core*(1.-.37*t)+shear*t*height
+    var point=center+Vector3(r*cos(a),y*height-.5,r*sin(a))
+    band.append(point)
+   if step:
+    for i in sides:
+     var next=(i+1)%sides
+     var verts=[last[i],last[next],band[i],band[next]]
+     var normal=(verts[2]-verts[0]).cross(verts[1]-verts[0]).normalized()
+     normal.y=clampf(normal.y,-.18,.54)
+     for idx in [0,1,2,2,1,3]:
+      var radial=verts[idx]-core
+      radial.y=0.
+      st.set_normal(normal.lerp(radial.normalized(),.21).normalized())
+      st.add_vertex(verts[idx])
+   last=band
+  st.set_normal(Vector3.UP)
+  for i in range(1,sides-1):
+   for k in [0,i,i+1]: st.add_vertex(last[k])
+ st.index()
  return st.commit()
 
 # In existing worlds, six former support footprints affected which scatter
@@ -280,25 +387,32 @@ func scenery():
    if not open_ground(q,3.): continue
    var pos=basin.ground(q.x,q.y)
    if not scatter_clear(pos,2.3,exclusions): continue
+   trees.append(q)
    var h=rng.randf_range(4.,12.)
    var rot=rng.randf()*TAU
-   batch("stem",pos+Vector3.UP*(h*.46-.39),Vector3(.55,h+1.4,.55),rot)
-   for k in 3:
-    var angle=rot+TAU*k/3.
-    var crown=pos+Vector3.UP*(h-.6*k)+Vector3.RIGHT.rotated(Vector3.UP,angle)*1.28
-    var length=3.82+.54*sin(angle+h)
-    batch("sail",crown,Vector3(length,1.96+.66*cos(h+angle),2.71),angle)
-    var fan=angle+1.06
-    var lower=pos+Vector3.UP*(h-.51*k-.43)+Vector3.RIGHT.rotated(Vector3.UP,fan)*1.07
-    batch("sail",lower,Vector3(3.45,1.34,2.14),fan)
-    batch("tip",crown+Vector3.RIGHT.rotated(Vector3.UP,angle)*.72+Vector3.UP*.18,Vector3(.28,.87,.28),angle)
+   var width=.95+.19*sin(rot*3.+h)
+   batch("stem"+str(posmod(hash(q),3)),pos,Vector3(width,h/8.,width),rot)
+   for k in 6:
+    var angle=rot+TAU*k/6.
+    var upper=k%2==0
+    var axis=Vector3.RIGHT.rotated(Vector3.UP,angle)
+    var level=(7.83-.14*floorf(k*.5)-(0. if upper else 1.12))*h/8.
+    var length=(4.55 if upper else 3.76)+.72*cos(h+angle)
+    var crown=pos+Vector3.UP*(level+.13)+axis*(length*.45)
+    batch("sail",crown,Vector3(length,1.79+.72*cos(h+angle),length*.72),angle)
+    if upper:
+     var drop=crown+axis*(length*.14)-Vector3.UP*.09
+     batch("tip",drop,Vector3.ONE*(.88+.29*sin(rot+angle)),angle)
    basin.block(pos,.49,h+.9)
- for i in 4: populate("basalt"+str(i),crag(i),"483e58")
- populate("stem",basin.forest.stalk(),"352945")
- populate("sail",basin.forest.sail(),"346c85")
- populate("tip",basin.ball,"f2b56d",.67)
+ for i in 7: populate("basalt"+str(i),crag(i),"483e58")
+ populate("basalt_chip",basin.flora.stone(4),"483e58",0.,145.)
+ for v in 3:
+  populate("stem"+str(v),basin.forest.stalk(v,true),"352945",0.,94.)
+  populate("stem"+str(v),basin.forest.stalk(v,false),"352945",0.,0.,94.)
+ populate("sail",basin.forest.sail(true),"346c85",0.,94.)
+ populate("sail",basin.forest.sail(false),"346c85",0.,0.,94.)
+ populate("tip",basin.forest.pendant(),"f2b56d",.67,115.)
  batches.clear()
- meadows()
 
 func meadows():
  # One instanced patch per sector. Distance culling keeps the distant grass cheap.
@@ -315,17 +429,20 @@ func meadows():
  var mat=ShaderMaterial.new()
  mat.shader=preload("res://basin_meadow.gdshader")
  basin.grass.append(mat)
+ basin.flora.meadow=mat
+ mat.set_shader_parameter("reach",basin.flora.DISTANCES[basin.quality])
  for sx in range(-400,400,50):
   for sz in range(-300,300,50):
    var center=Vector2(sx+25,sz+25)
    if distance_left(center)<-34.: continue
    var poses=[]
-   for i in 1420:
+   for i in 1020:
     var p=center+Vector2(rng.randf_range(-25,25),rng.randf_range(-25,25))
-    if maxf(absf(p.x),absf(p.y))<47. or distance_left(p)<0.: continue
+    if distance_left(p)<0.: continue
     var patch=sin(p.x*.33+p.y*.2)+cos(p.y*.4-p.x*.17)
-    if patch<-.8: continue
-    var h=.92+patch*.17
+    var blend=weights(p)
+    if patch<-.95+1.61*blend.y: continue
+    var h=1.13+patch*.17-.31*blend.y
     poses.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled_local(Vector3(1.,h,1.)),basin.ground(p.x,p.y)))
    if poses.is_empty(): continue
    var data=MultiMesh.new()
@@ -337,5 +454,5 @@ func meadows():
    node.multimesh=data
    node.material_override=mat
    node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-   node.visibility_range_end=69.
+   node.visibility_range_end=137.
    basin.add_child(node)

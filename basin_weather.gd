@@ -135,6 +135,8 @@ func tick(dt):
  if w.rescued and released<0.: released=g.elapsed
  sample(g.elapsed)
  if DisplayServer.get_name()=="headless": return
+ w.flora.stream(w,Vector2(g.pos.x,g.pos.z))
+ w.sync_landscape_origin()
  if zone==0. and previous_zone==0.: return
  if (zone>0.)!=w.inside_basin: w.apply_lighting(w.quality,zone>0.)
  previous_zone=zone

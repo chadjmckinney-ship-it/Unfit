@@ -14,8 +14,9 @@ void fragment(){
  vec3 broad=sample_grain(p*.033);
  vec3 sand=sample_grain(p*.31+broad.rg*.083);
  vec3 grit=sample_grain(vec2(p.x-p.y,p.x+p.y)*1.27);
- float extent=max(abs(p.x),abs(p.y));
- float inner=1.-smoothstep(48.,68.,extent);
+ float inner=1.-smoothstep(45.,78.,max(abs(p.x),abs(p.y)));
+ float wood=UV2.x;
+ float rock=UV2.y;
  float track=p.x+.4*p.y-1.4*sin(.38*p.y);
  float edge=abs(track)+(broad.r-.5)*2.5+(sand.r-.5)*1.7+(grit.r-.5)*.48;
  float trail=(1.-smoothstep(.56,2.5,edge))*(1.-smoothstep(8.,21.,length(p)));
@@ -39,9 +40,13 @@ void fragment(){
  float erosion=smoothstep(.48,.8,sand.g+.18*(grit.g-.5)+.17*groove);
  vec3 loam=mix(soil,vec3(value),.51)*vec3(1.73,1.65,1.52);
  vec3 moss=land*clamp(.22+value*5.,.23,1.87);
- land=mix(land,mix(moss,loam*(.64+.65*broad.g-.38*groove),
-  max(max(trail,UV.x),erosion*.61)),inner*.88);
+ float scree=smoothstep(.31,.86,rock+.41*(sand.r-.5)+.27*(broad.r-.5));
+ vec3 shale=mix(vec3(.075,.074,.095),vec3(.31,.258,.187),sand.g)*(.35+4.8*value);
+ vec3 litter=mix(loam,vec3(.083,.106,.061)*(.28+value*4.6),wood*.78);
+ float bare=clamp(erosion*(.61+.32*wood)+.19*rock,0.,1.);
+ vec3 mixed=mix(moss,litter*(.64+.65*broad.g-.38*groove),max(max(trail,UV.x),bare));
+ land=mix(land,mix(mixed,shale,scree),.88);
  land*=mix(.5,1.,smoothstep(1.,4.8,scorch+grit.g));
- ALBEDO=land*(1.-wet*.31);
+ ALBEDO=clamp(land,vec3(.0),vec3(1.))*(1.-wet*.31);
  ROUGHNESS=clamp(.96-wet*(.52+.18*sand.r)-.12*gravel,.17,1.);
 }

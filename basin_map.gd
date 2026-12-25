@@ -19,6 +19,7 @@ func survey(w):
    var c=Color("194451").lerp(Color("458681"),smoothstep(-5.,8.,altitude))
    c=c.lerp(Color("b4b288"),smoothstep(8.,23.,altitude))
    c=c.lerp(Color("e4e2ce"),smoothstep(23.,36.,altitude))
+   c=w.land.chart(p,c)
    c*=clampf(.91+.24*gradient,.56,1.23)
    if fposmod(altitude,3.)<.28: c*=.8
    img.set_pixel(i,j,c)
@@ -45,8 +46,8 @@ func draw_map(h,r):
  for i in range(-4,5): h.rect(449+i*100,40,1,640,Color("dcffff19"))
  for i in range(-3,4): h.rect(29,360+i*100,840,1,Color("dcffff19"))
  h.draw_polyline(rim,Color("93c4bc"),1.7,true)
- for place in w.Landscape.NAMES:
-  var p=ORIGIN+w.Landscape.NAMES[place]
+ for place in w.land.places:
+  var p=ORIGIN+w.land.places[place]
   var text=place.to_upper()
   var width=h.mono.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x
   h.rect(p.x-width*.5-8,p.y-16,width+16,23,Color("061628b6"))
@@ -276,6 +277,7 @@ func bake(t):
    if explored:
     var altitude=world.height(p.x,p.y)
     c=Color(Wilds.COLORS[region][0]).lerp(c,clampf(.45+altitude*.015,.07,.94))
+    if region==0: c=world.land.chart(p,c)
     if fposmod(altitude,6.)<.85: c*=.82
     if world.layout.on_pass(p,6.,world.layout.station.length()+4.): c=GOLD
     if world.wilds.water_at(p)>.5: c=Color("40cbe1")

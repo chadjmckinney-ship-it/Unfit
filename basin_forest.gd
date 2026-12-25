@@ -159,32 +159,73 @@ func parasol(id):
  crowns[id]=shell
  return shell
 
-func stalk():
+# Sail trees are rooted at terrain height. Branches meet the midribs of
+# both tiers of the crown, with a natural taper back into the trunk.
+func stalk(variant,detail):
  var st=SurfaceTool.new()
  st.begin(Mesh.PRIMITIVE_TRIANGLES)
  cursor=0
- limb(st,[Vector3(0,-6.,0),Vector3(0,-4.68,0),Vector3(.14,-3.24,0),Vector3(-.17,.96,.18),Vector3(.18,3.36,0),Vector3(0,5.66,0)],[1.88,1.17,.78,.55,.44,.67],9,.27,0.,true)
- for j in 3:
-  var dir=Vector3.RIGHT.rotated(Vector3.UP,j*TAU/3.)
-  limb(st,[Vector3(0,3.34,0),dir*.92+Vector3.UP*3.84,dir*2.3+Vector3.UP*(4.86-.74*j)],[.39,.33,.17],6,.17,0.,true)
+ var elbow=Vector3(.28*cos(variant*2.),3.8,.33*sin(variant*2.+1.))
+ var knot=Vector3(-.29,6.4,.17)
+ var crown=Vector3(0,7.9,0)
+ limb(st,[Vector3.DOWN*.86,Vector3.ZERO,Vector3(.09,.64,0),Vector3(.13,1.44,.1),elbow,knot,crown,Vector3.UP*8.18],
+  [.83,.69,.51,.403,.326,.303,.23,.05],16 if detail else 7,.39)
+ for j in 6:
+  var d=Vector3.RIGHT.rotated(Vector3.UP,j*TAU/6.)
+  var upper=j%2==0
+  var origin=crown if upper else knot
+  var end=d*(1.32 if upper else 1.17)+Vector3.UP*(7.83-.14*floorf(j*.5)-(0. if upper else 1.12))
+  limb(st,[origin-Vector3.UP*.52,origin.lerp(end,.35)-Vector3.UP*.31,end,end+d*.76+Vector3.UP*.32],
+   [.23,.185,.114,.036],10 if detail else 5,.43)
+  if not detail: continue
+  var across=d.cross(Vector3.UP)
+  var heel=d*(1.57+.48*cos(j*7.5+variant))
+  var toe=heel+across*.26
+  limb(st,[Vector3(.06,1.82,.04),d*.36+Vector3.UP*.88,d*.68+Vector3.UP*.39+across*.12,
+   heel*.72+Vector3.UP*.13,toe-Vector3.UP*.09,toe*1.19-Vector3.UP*.67],
+   [.094,.18,.225,.142,.096,.012],10,.48)
+  limb(st,[d*.38+Vector3.UP*.72,heel*.42+Vector3.UP*.24-across*.22,heel*.81-across*.13,heel-across*.26-Vector3.UP*.47],[.114,.135,.061,.009],7,.31)
+  var twist=[]
+  var widths=[]
+  for k in 14:
+   var t=k/13.
+   var axis=d.rotated(Vector3.UP,2.9*t+.39*sin(j+7.*t))
+   var middle=elbow*sin(PI*t)+knot*smoothstep(.55,.88,t)*(1.-smoothstep(.88,1.,t))
+   middle.y=.44+t*7.29
+   twist.append(middle+axis*(.39-.19*t))
+   widths.append(.034+.048*sin(t*PI)+.054*(1.-t))
+  limb(st,twist,widths,6,.28)
  return st.commit()
 
-func sail():
- # A folded luminous fan with a raised midrib.
+func sail(detail):
  var st=SurfaceTool.new()
  st.begin(Mesh.PRIMITIVE_TRIANGLES)
- for i in 8:
-  var t=float(i)/7.
-  for j in 7:
-   var s=(float(j)-3.)/3.
-   var width=.056+.45*pow(maxf(0.,sin(t*PI)),.66)
-   var curl=.18*s*s+.07*cos(3.*PI*s)*t
+ var rows=21 if detail else 8
+ var cols=17 if detail else 7
+ for i in rows:
+  var t=float(i)/(rows-1)
+  var span=pow(maxf(0.,sin(t*PI)),.66)
+  for j in cols:
+   var s=2.*j/(cols-1)-1.
+   var width=.014+.49*span*(1.+.058*cos(31.*t+2.*s))
+   var lip=pow(absf(s),3.)*(.068*sin(t*29.+s)+.029*cos(t*52.-s))
+   var rib=.068*cos(16.*s+3.*t)*span+.046*absf(s)
+   var curl=.38*t*t-.18*sin(t*PI)+.26*s*s*span+lip+rib
    st.set_uv(Vector2(t,s*.5+.5))
-   st.add_vertex(Vector3(t-.54,.62*t*t-.15+curl,width*s))
+   st.add_vertex(Vector3(t-.45,curl,width*s+.063*sin(5.*t)))
    if i>0 and j>0:
-    var k=(i-1)*7+j-1
-    for n in [k,k+1,k+7,k+7,k+1,k+8]: st.add_index(n)
+    var k=(i-1)*cols+j-1
+    for n in [k,k+1,k+cols,k+cols,k+1,k+cols+1]: st.add_index(n)
  st.generate_normals()
+ return st.commit()
+
+func pendant():
+ var st=SurfaceTool.new()
+ st.begin(Mesh.PRIMITIVE_TRIANGLES)
+ cursor=0
+ limb(st,[Vector3.UP*.23,Vector3(.05,-.24,0),Vector3(0,-.67,.06),Vector3(.01,-.83,.07),
+  Vector3(.04,-.94,.07),Vector3(.06,-1.03,.06),Vector3(.06,-1.08,.06)],
+  [.018,.008,.011,.063,.092,.057,.001],8,.62)
  return st.commit()
 
 func plant(w,root,id):
