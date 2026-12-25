@@ -43,9 +43,15 @@ func setup(basin):
  world=basin
  for d in FOODS: pantry[d.id]=0
  for k in PARTS: pantry[k]=0
- rng.seed=40417
+ rng.seed=world.layout.stream(40417)
  for h in world.harvestables:
+  if world.layout.key!="" and plants.size()>=51: break
   if h.kind=="tree": plant_by_tree(h)
+ if world.layout.key!="" and plants.size()<51:
+  # Trees near the scatter boundary can miss a fruit on the first pass.
+  for h in world.harvestables:
+   if plants.size()>=51: break
+   if h.kind=="tree": plant_by_tree(h)
  var wreck=Vector3(-5.9,0,-4.9)
  for i in 2: scatter(4,1,wreck,3.5,8.)
  scatter(5,3,wreck,3.5,8.)

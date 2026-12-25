@@ -1,4 +1,6 @@
 extends RefCounted
+const Layout=preload("res://world_layout.gd")
+const Clock=preload("res://planet_clock.gd")
 
 # Display names never become file paths. The original save stays in its own slot.
 const LEGACY="user://landing_01.json"
@@ -14,7 +16,13 @@ func numbers(a):
 func readable(d):
  if not d is Dictionary or not d.has_all(["pos","bag","elapsed","taken","pieces","yaw","pitch","warmth","heard","recoveries"]): return false
  var version=d.get("version",2)
- if version!=2 and version!=3 and version!=4: return false
+ if not is_number(version) or version!=floor(version) or version<2 or version>6: return false
+ if version==6:
+  var revision=d.get("generator")
+  if not is_number(revision) or revision!=floor(revision) or revision<1 or revision>Layout.VERSION: return false
+  if not Layout.valid(d.get("world_seed")): return false
+ elif d.has("world_seed") or d.has("generator"): return false
+ if d.has("world_km") and d.world_km!=30: return false
  if not numbers(d.pos) or not d.pos.size() in [2,3]: return false
  if not numbers(d.bag) or not d.bag.size() in [3,5,6]: return false
  if not numbers(d.taken) or not numbers(d.get("harvested",[])): return false
@@ -41,14 +49,17 @@ func read_slot(path):
  if not file: return null
  var json=JSON.new()
  if json.parse(file.get_as_text())!=OK or not readable(json.data): return null
+ Clock.upgrade(json.data)
  return json.data
 
 func info(path):
  var data=read_slot(path)
  var rec={"path":path,"title":"First Landing" if path==LEGACY else path.get_file().get_basename(),"valid":data!=null,"stamp":float(FileAccess.get_modified_time(path))}
  if data!=null:
+  rec.world_seed=data.get("world_seed","")
+  rec.generator=int(data.get("generator",0))
   rec.title=data.get("slot_name",rec.title)
-  rec.day=1+int(data.elapsed/360.)
+  rec.day=1+int(data.elapsed/Clock.DAY)
   rec.played=data.get("played",data.elapsed)
   rec.estimated=data.get("estimated_playtime",not data.has("played"))
   rec.stamp=data.get("saved_at",rec.stamp)

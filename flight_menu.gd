@@ -15,6 +15,8 @@ var latest=null
 var index=0
 var notice
 var entry
+var seed_entry
+const Layout=preload("res://world_layout.gd")
 var prefs=ConfigFile.new()
 var sensitivity=1.
 var inverted=false
@@ -89,6 +91,7 @@ func start_page(which):
   child.queue_free()
  notice=null
  entry=null
+ seed_entry=null
  display_title=null
  show()
  queue_redraw()
@@ -204,7 +207,8 @@ func paused(saved):
  start_page("paused")
  words("F L I G H T   R E C O R D",126,65,510,16,ICE,game.hud.mono)
  words("Paused",65,111,510,63,WHITE,ui_font)
- words("%s   /   Day %d"%[game.slot_name,1+int(game.elapsed/360.)],69,214,550,21,ICE,game.hud.bold)
+ words("%s   /   Day %d"%[game.slot_name,1+int(game.elapsed/game.Clock.DAY)],69,214,550,21,ICE,game.hud.bold)
+ words("WORLD SEED   /   V%d    "%game.world.layout.generator+game.world.layout.key if game.world.layout.key!="" else "ORIGINAL WORLD",69,249,480,15,SOFT,game.hud.mono)
  choice("Resume",0,"play",game.resume_play,true)
  choice("Save Game",1,"save",func(): saved_status(game.save_game()))
  choice("Settings",2,"settings",settings)
@@ -248,7 +252,7 @@ func back():
 func new_game():
  start_page("new")
  heading("KHEPRI IX    /    LANDFALL BASIN","New Game")
- words("Name your landing",292,242,680,23,WHITE,game.hud.bold)
+ words("Name your landing",292,197,680,23,WHITE,game.hud.bold)
  entry=LineEdit.new()
  entry.max_length=28
  entry.placeholder_text="Enter a save name"
@@ -256,7 +260,7 @@ func new_game():
  entry.add_theme_font_size_override("font_size",23)
  entry.add_theme_stylebox_override("normal",style(Color("102e3b"),ICE))
  entry.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
- place(entry,292,293,694,58)
+ place(entry,292,237,694,58)
  var number=records.size()+1
  var names=records.map(func(r): return r.title.to_lower())
  while ("landing %02d"%number) in names: number+=1
@@ -264,10 +268,27 @@ func new_game():
  entry.text_submitted.connect(func(_s): create_slot())
  entry.grab_focus()
  entry.select_all()
- words("This game will autosave to a new slot. Your other landings stay separate.",292,378,700,18,SOFT)
- notice=words("",292,431,700,18,ORANGE)
+ words("World seed",292,308,230,22,WHITE,game.hud.bold)
+ words("Seed version %d   /   Harder biomes farther out"%Layout.VERSION,521,314,465,16,SOFT,null,HORIZONTAL_ALIGNMENT_RIGHT)
+ seed_entry=LineEdit.new()
+ seed_entry.placeholder_text="Random if left blank"
+ seed_entry.add_theme_font_override("font",game.hud.mono)
+ seed_entry.add_theme_font_size_override("font_size",22)
+ seed_entry.add_theme_stylebox_override("normal",style(Color("102e3b"),ICE))
+ seed_entry.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
+ place(seed_entry,292,349,466,54)
+ seed_entry.text=Layout.random_key()
+ seed_entry.text_submitted.connect(func(_s): create_slot())
+ button("Randomize",774,349,212,54,reroll)
+ words("Landfall Basin   /   800 × 600 m      •      World   /   30 × 30 km",292,419,700,18,ICE,game.hud.bold)
+ words("Rescue Issa to leave the Basin.   •   30-minute days   •   Esc skips the opening",292,456,700,16,SOFT)
+ notice=words("",292,496,700,17,ORANGE)
  button("Back",292,558,148,52,back)
  button("Start Game",748,558,238,52,create_slot,true)
+
+func reroll():
+ seed_entry.text=Layout.random_key()
+ notice.text=""
 
 func create_slot():
  var title=entry.text.strip_edges()
@@ -277,7 +298,14 @@ func create_slot():
  if store.list_slots().any(func(r): return r.title.to_lower()==title.to_lower()):
   notice.text="That name is already in use. Choose another."
   return
- if not game.start_landing(title):
+ var key=seed_entry.text.strip_edges().to_upper()
+ if key=="": key=Layout.random_key()
+ if not Layout.valid(key):
+  notice.text="Use up to 16 letters (A–Z), numbers, hyphens or underscores for the seed."
+  seed_entry.grab_focus()
+  return
+ seed_entry.text=key
+ if not game.start_landing(title,key):
   notice.text="Could not create the save. Check disk space and try again."
   return
  hide()
@@ -299,7 +327,10 @@ func show_load(offset):
   var box=ColorRect.new()
   box.color=Color("102937")
   place(box,292,y,694,72)
-  words(r.title,307,y+4,429,20,WHITE,game.hud.bold)
+  words(r.title,307,y+4,236,20,WHITE,game.hud.bold)
+  if r.valid:
+   var seed_label="V%d  "%r.generator+r.world_seed if r.world_seed!="" else "Original world"
+   words(seed_label,543,y+10,201,14,ICE,game.hud.mono,HORIZONTAL_ALIGNMENT_RIGHT)
   var desc="Unreadable save   /   "+store.local_date(r.stamp)
   if r.valid: desc="Day %d    •    %s%s played    •    %s"%[r.day,"~" if r.estimated else "",store.duration(r.played),store.local_date(r.stamp)]
   words(desc,307,y+38,440,15,SOFT)
@@ -392,8 +423,8 @@ func toggle_y():
 func controls():
  start_page("controls")
  heading("SYSTEM   /   KEYBOARD & MOUSE","Controls")
- var keys=["WASD  /  Mouse","Shift  /  Space","Left mouse","E  /  R","Tab  /  1–0","1–3  /  Right mouse","Q  /  F","B  /  Tab  /  1–8","R or scroll  /  Alt","Left  /  Right mouse","F5  /  F11","Esc"]
- var desc=["Move and look","Sprint and jump","Hold to cut or mine  /  Attack","Gather, use or cook  /  Rest","Open pack  /  Eat or cook","Choose weapon  /  Hold to block","Scan  /  Toggle lamp","Build mode  /  Catalog  /  Piece","Rotate  /  Free placement","Place  /  Dismantle while building","Save game  /  Toggle fullscreen","Close current screen or pause"]
+ var keys=["WASD  /  Mouse","Shift  /  Space  /  V","Left mouse","E  /  R","Tab  /  1–0","1–3  /  Right mouse","Q  /  F  /  M","B  /  Tab  /  1–8","R or scroll  /  Alt","Left  /  Right mouse","F5  /  F11","Esc"]
+ var desc=["Move and look","Sprint  /  Jump  /  Suit drive","Hold to cut or mine  /  Attack","Gather, use or cook  /  Rest","Open pack  /  Eat or cook","Choose weapon  /  Hold to block","Scan  /  Lamp  /  Map and travel","Build mode  /  Catalog  /  Piece","Rotate  /  Free placement","Place  /  Dismantle while building","Save game  /  Toggle fullscreen","Close current screen or pause"]
  for i in keys.size():
   words(keys[i],292,197+i*29,251,17,ICE,game.hud.mono)
   words(desc[i],572,194+i*29,417,18)

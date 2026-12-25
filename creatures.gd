@@ -4,13 +4,14 @@ extends Node3D
 
 const WINDED=6.
 const HEATER_RING=8.
-const EDGE=34.
+# Spawn distances are relative to the player. Navigation follows the terrain rim.
 const HERD=3
 const BOLT=100./6.
 const LUNGE=20.
 const FEEDS=3
-const DUSK=226.
-const DAWN=342.
+const Clock=preload("res://planet_clock.gd")
+const DUSK=Clock.SUNSET
+const DAWN=Clock.DAY
 const CARCASS_LIFE=300.
 const CUT_TIME={"fleetling":3.,"grimmaw":5.}
 const SCENT=12.
@@ -71,7 +72,7 @@ var sounds={}
 
 func setup(game):
  g=game
- rng.seed=77123
+ rng.seed=g.world.layout.stream(77123)
  add_child(voice)
  # Low, sliding tones made here so the game needs no sound files
  sounds.howl=tone(2.4,func(u): return 150.+190.*sin(PI*min(1.,u*1.25)),.5,.05)
@@ -193,7 +194,7 @@ func mark(c):
 # ---- movement ----
 
 func ray(a,b,mask=3):
- return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a,b,mask))
+ return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(to_global(a),to_global(b),mask))
 func floor_at(p):
  var top=(p.y if p.y>-50. else 0.)+1.1
  var land=g.world.height(p.x,p.z)
@@ -205,7 +206,7 @@ func flat(v):
  return v.normalized() if v.length()>.001 else Vector3.ZERO
 func open_way(p,d,reach):
  var end=p+d*reach
- if Vector2(end.x,end.z).length()>EDGE: return false
+ if g.world.margin(Vector2(end.x,end.z))<2.: return false
  if not g.world.clear_at(p+d*min(reach,1.6),.5) or not g.world.clear_at(end,.5): return false
  return ray(p+Vector3.UP*1.,end+Vector3.UP*1.,2).is_empty()
 func steer(c,want,reach=2.6):
@@ -226,8 +227,8 @@ func go(c,d,speed,dt):
   rest.y=0.
   c.move_and_collide(rest)
  var out=Vector2(c.position.x,c.position.z)
- if out.length()>EDGE+1.:
-  out=out.normalized()*(EDGE+1.)
+ if g.world.margin(out)<1.:
+  out=g.world.confine(out,1.)
   c.position.x=out.x
   c.position.z=out.y
  c.pace=speed
@@ -241,8 +242,8 @@ func heater_near(p,r): return g.builder.nearest_piece(p,"heater",r)
 # ---- each frame ----
 
 func tick(dt):
- var day_num=int(g.elapsed/360.)
- var clock=fmod(g.elapsed,360.)
+ var day_num=int(g.elapsed/Clock.DAY)
+ var clock=fmod(g.elapsed,Clock.DAY)
  var night=clock>=DUSK and clock<DAWN
  if not night and clock<DUSK-26. and herd_day!=day_num:
   herd_day=day_num
@@ -283,7 +284,7 @@ func hunting(c): return c.kind=="grimmaw" and not c.pet and c.state not in ["dea
 func spot(near,far):
  for i in 300:
   var p=Vector3(rng.randf_range(near,far),0,0).rotated(Vector3.UP,rng.randf()*TAU)+g.pos
-  if Vector2(p.x,p.z).length()>EDGE-3. or not g.world.clear_at(p,1.2): continue
+  if g.world.margin(Vector2(p.x,p.z))<5. or not g.world.clear_at(p,1.2): continue
   if heater_near(g.world.ground(p.x,p.z),HEATER_RING+3.): continue
   if g.builder.pieces.any(func(b): return Vector2(b.pos.x-p.x,b.pos.z-p.z).length()<3.5): continue
   return g.world.ground(p.x,p.z)
@@ -359,7 +360,7 @@ func start_bolt(c):
  for i in 16:
   var d=Vector3.FORWARD.rotated(Vector3.UP,i*TAU/16.)
   var end=c.position+d*14.
-  var score=d.dot(away)*2.-max(0.,Vector2(end.x,end.z).length()-EDGE+2.)*.3
+  var score=d.dot(away)*2.-max(0.,4.-g.world.margin(Vector2(end.x,end.z)))*.3
   if not open_way(c.position,d,3.): score-=2.
   if score>best:
    best=score
@@ -445,10 +446,10 @@ func run_grimmaw(c,dt,night):
      wear(c.foe,LUNGE)
      sound("thud",c.position)
     else:
-     var day_was=int(g.elapsed/360.)
+     var day_was=int(g.elapsed/Clock.DAY)
      sound("thud",c.position)
      g.combat.take(20.,c.position)
-     if int(g.elapsed/360.)!=day_was: return # the player went down and the night was cleared
+     if int(g.elapsed/Clock.DAY)!=day_was: return # the player went down and the night was cleared
    if c.t<=0.:
     if not wear(c,LUNGE):
      c.state="recover"
@@ -666,7 +667,7 @@ func aimed(reach):
  var look=-g.cam.global_basis.z
  for c in all:
   if c.state in ["dead","gone"]: continue
-  var to=c.position+Vector3.UP*(.75 if c.kind=="grimmaw" else 1.)-g.cam.global_position
+  var to=c.position+Vector3.UP*(.75 if c.kind=="grimmaw" else 1.)-g.cam.global_position+g.position
   if to.length()>reach+.5: continue
   var s=look.dot(to.normalized())
   # Up close, facing it is enough; nobody should have to stare at its feet
@@ -704,15 +705,15 @@ func kill(c):
   if c.known:
    feeds=0
    g.say("That was the one with the stripe. It had started to recognize you.",7.)
-   killed_day=int(g.elapsed/360.)
+   killed_day=int(g.elapsed/Clock.DAY)
    g.save_game()
    return
- if c.kind=="grimmaw": killed_day=int(g.elapsed/360.)
+ if c.kind=="grimmaw": killed_day=int(g.elapsed/Clock.DAY)
  g.say(c.kind.capitalize()+" down. Hold E to skin it.",4.,"SUIT   /   MOTION")
  g.save_game()
 
 func can_feed(c):
- return c.kind=="grimmaw" and not c.pet and not companion and c.state=="winded" and last_fed!=int(g.elapsed/360.)
+ return c.kind=="grimmaw" and not c.pet and not companion and c.state=="winded" and last_fed!=int(g.elapsed/Clock.DAY)
 func prompt(c):
  if c.pet: return "E    Pat "+pet_name
  if can_feed(c): return "E    Offer a haunch    /    %d in pack"%g.food.pantry.haunch if g.food.pantry.haunch>0 else "No haunch to offer. Fleetlings carry it."
@@ -727,7 +728,7 @@ func interact(c):
   return true
  if not can_feed(c) or g.food.pantry.haunch<1: return false
  g.food.pantry.haunch-=1
- last_fed=int(g.elapsed/360.)
+ last_fed=int(g.elapsed/Clock.DAY)
  feeds+=1
  if not c.known: mark(c)
  if feeds>=FEEDS: bond(c)

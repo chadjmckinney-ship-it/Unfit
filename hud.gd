@@ -9,9 +9,9 @@ const DIM=Color("acc1cc")
 const PANEL=Color("07151fea")
 const ORANGE=Color("ffae68")
 const SIGNAL=[
- ["UNIDENTIFIED   /   DISTRESS BAND","Anyone receiving? Nine survivors. Our hull is open. We have six hours of heat. Please tell us you have a ship."],
- ["YOU   /   HUMAN","I’ve got a roof and a working heater. Send coordinates. I’ll build a bigger roof."],
- ["MARA   /   SHIP AI","The survey says a human cannot survive here. You’ve been awake ten minutes and you’re starting a subdivision."]]
+ ["ISSA   /   DISTRESS BAND","This is Issa, Veln engineering. My pod is losing heat. I can see your wreck. Are you able to send a vehicle?"],
+ ["YOU   /   HUMAN","I’m the vehicle. Keep that light on. I’m coming to get you."],
+ ["ISSA   /   DISTRESS BAND","On foot? Your suit’s tied to the crash transmitter. Get me somewhere warm and I can fix that."]]
 func _ready():
  regular.font_names=PackedStringArray(["Segoe UI","Arial"])
  bold.font_names=regular.font_names
@@ -52,6 +52,9 @@ func _draw():
  factor=min(size_px.x/1280.,size_px.y/720.)
  offset_hud=(size_px-Vector2(1280,720)*factor)*.5
  draw_set_transform(offset_hud,0,Vector2.ONE*factor)
+ if g.mode=="map":
+  g.rescue.chart.draw_map(self,g.rescue)
+  return
  if g.mode=="intro":
   if not g.touchdown:
    rect(0,0,1280,69,Color("09151aff"))
@@ -83,18 +86,18 @@ func _draw():
   rect(0,0,1280,720,Color("0710214c"))
   comms(Vector2(265,448),SIGNAL[g.page][0],SIGNAL[g.page][1],750)
   rect(446,578,388,50,PANEL)
-  center(613,"ENTER    "+("Keep building" if g.page==2 else "Continue"),21,ICE,bold)
+  center(613,"ENTER    "+("Find Issa" if g.page==2 else "Continue"),21,ICE,bold)
   return
 
  if g.mode=="name":
   name_screen(g)
   return
  creature_bars(g)
- var cold=g.day<.44
+ var t=fmod(g.elapsed,g.Clock.DAY)
+ var cold=t>=g.Clock.SUNSET
  panel(26,24,315,118)
- label(44,49,"DAY %02d   /   KHEPRI IX"%(1+int(g.elapsed/360.)))
- var t=fmod(g.elapsed,360.)
- label(44,75,("DARK   /   %ds to dawn"%ceili(360.-t) if cold else ("Dawn breaking" if t>270 else "%ds to sunset"%maxi(0,ceili(225.-t)))),ORANGE)
+ label(44,49,"DAY %02d   /   KHEPRI IX"%(1+int(g.elapsed/g.Clock.DAY)))
+ label(44,75,("DARK   /   "+clock(ceili(g.Clock.DAY-t))+" to dawn" if cold else clock(ceili(g.Clock.SUNSET-t))+" to sunset"),ORANGE)
  for i in 3:
   var yy=96+i*19
   label(44,yy,["HEALTH","HEAT","STAMINA"][i],DIM)
@@ -111,9 +114,10 @@ func _draw():
  var has_bench=g.builder.count_of("workbench")>0
  var task="Harvest & build shelter"
  var step="Harvest with LMB, then B to build"
- if g.heard:
-  task="First contact established"
-  step="Craft gear at Workbench or expand base"
+ var mission=g.rescue.objective()
+ if not mission.is_empty():
+  task=mission[0]
+  step=mission[1]
  elif has_beacon:
   task="Answer the signal"
   step="Press E at your Distress Beacon"
@@ -128,8 +132,8 @@ func _draw():
  var prog=0
  if g.builder.pieces.size()>0: prog+=1
  if has_bench: prog+=1
- if has_beacon: prog+=1
- if g.heard: prog+=1
+ if has_beacon or g.rescue.known(): prog+=1
+ if g.world.rescued: prog=4
  for i in 4:
   rect(929+i*78,127,72,4,ICE if i<prog else Color("405764"))
  # 6 Resource counters
@@ -202,7 +206,8 @@ func _draw():
  var anchor=g.builder.nearest_piece(g.pos,"beacon",999.0)
  if not anchor: anchor=g.builder.nearest_piece(g.pos,"workbench",999.0)
  if not anchor: anchor=g.builder.nearest_piece(g.pos,"foundation",999.0)
- if anchor:
+ var tracking=g.rescue.draw_navigation(self)
+ if anchor and not tracking:
   var diff=anchor.pos-g.pos
   var heading=atan2(g.aim.cross(Vector3.UP).dot(diff),g.aim.dot(diff))
   if diff.length()>5.5:
@@ -265,7 +270,7 @@ func creature_bars(g):
   if c.state in ["dead","gone"]: continue
   var d=c.position.distance_to(g.pos)
   if d>(8. if c.pet else 22.): continue
-  var xy=projection(c.position+Vector3.UP*(1.75 if c.kind=="grimmaw" else 2.15))
+  var xy=projection(c.global_position+Vector3.UP*(1.75 if c.kind=="grimmaw" else 2.15))
   if xy.x<60 or xy.x>1220 or xy.y<20 or xy.y>620: continue
   if c.pet:
    txt(xy-Vector2(100,0),g.creatures.pet_name,14,ICE,bold,HORIZONTAL_ALIGNMENT_CENTER,200)

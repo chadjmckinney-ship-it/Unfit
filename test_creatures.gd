@@ -25,8 +25,8 @@ func fresh(kind,p):
  var c=g.creatures.spawn(kind,p)
  await beat(2)
  return c
-func step(clock=300.):
- g.elapsed=floor(g.elapsed/360.)*360.+clock
+func step(clock=1500.):
+ g.elapsed=floor(g.elapsed/g.Clock.DAY)*g.Clock.DAY+clock
  g.creatures.tick(DT)
 
 func run(game,home):
@@ -36,7 +36,7 @@ func run(game,home):
  var fight=g.combat
  g.mode="play"
  g.food.active=[]
- g.elapsed=360.*5.
+ g.elapsed=g.Clock.DAY*5.
  beasts.herd_day=5
  beasts.night_day=5
  beasts.howled=true
@@ -166,14 +166,14 @@ func run(game,home):
  g.food.pantry.seared=1
  g.bag=[4,5,4,4,2,3]
  var falls=g.recoveries
- var day=int(g.elapsed/360.)
+ var day=int(g.elapsed/g.Clock.DAY)
  secs=0.
  while g.recoveries==falls and secs<90.:
-  g.elapsed=day*360.+300.
+  g.elapsed=day*g.Clock.DAY+1500.
   beasts.tick(DT)
   secs+=DT
  print("Unfed and unblocked, down after ",snappedf(secs,.1)," s")
- assert(g.recoveries==falls+1 and int(g.elapsed/360.)==day+1 and fight.health==30. and beasts.all.is_empty())
+ assert(g.recoveries==falls+1 and int(g.elapsed/g.Clock.DAY)==day+1 and fight.health==30. and beasts.all.is_empty())
  assert(g.bag==[4,5,4,4,2,3] and g.food.pantry.seared==1 and g.food.active.is_empty())
  # Food raises health, and it heals only after a quiet spell
  g.food.eat("seared")
@@ -185,7 +185,7 @@ func run(game,home):
  assert(fight.health>35.)
 
  # A heater keeps wild ones out
- beasts.night_day=int(g.elapsed/360.)
+ beasts.night_day=int(g.elapsed/g.Clock.DAY)
  place(home+Vector3(0,.05,.2))
  var fire=g.builder.nearest_piece(g.pos,"heater")
  c=await fresh("grimmaw",g.world.ground(home.x+13.,home.z))
@@ -222,7 +222,7 @@ func run(game,home):
  # Feeding the same one on three nights
  g.food.pantry.haunch=3
  for night in 3:
-  g.elapsed=360.*(10+night)+300.
+  g.elapsed=g.Clock.DAY*(10+night)+1500.
   beasts.clear_wild()
   beasts.spawn_night(4 if night==0 else 1)
   await beat(2)
@@ -274,7 +274,7 @@ func run(game,home):
  place(g.world.ground(0.,-6.))
  c.position=g.world.ground(1.5,-6.)
  # One wild Grimmaw only: keep the night's own arrivals out of this check
- beasts.night_day=int(g.elapsed/360.)
+ beasts.night_day=int(g.elapsed/g.Clock.DAY)
  var wild=beasts.spawn("grimmaw",g.world.ground(0.,-15.))
  wild.state="stalk"
  fight.health=60.
@@ -286,16 +286,16 @@ func run(game,home):
  beasts.clear_wild()
  beasts.howled=false
  g.elapsed=0.
- for i in 60: step(300.)
+ for i in 60: step(1500.)
  assert(beasts.howled and beasts.all.size()==1)
  beasts.night_day=-1
  beasts.killed_day=-1
- g.elapsed=360.
- step(300.)
+ g.elapsed=g.Clock.DAY
+ step(1500.)
  assert(beasts.all.size()==2)
  beasts.clear_wild()
  beasts.herd_day=-1
- g.elapsed=720.
+ g.elapsed=2.*g.Clock.DAY
  step(20.)
  assert(beasts.all.size()>=3,"Herd "+str(beasts.all.size()))
  beasts.clear_wild()

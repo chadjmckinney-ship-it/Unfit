@@ -95,7 +95,7 @@ func attack():
   swing=1.
   var ball=g.world.orb(self,Vector3.ZERO,Vector3.ONE*.13,"9bb1bf")
   var dir=-g.cam.global_basis.z
-  ball.position=g.cam.global_position+dir*.5
+  ball.position=to_local(g.cam.global_position)+dir*.5
   shots.append({"node":ball,"vel":dir*34.+Vector3.UP*.8,"life":2.5})
   return true
  return false
@@ -108,12 +108,12 @@ func fly(dt):
   var to=from+s.vel*dt
   s.life-=dt
   var struck=g.creatures.on_path(from,to)
-  var wall=space.intersect_ray(PhysicsRayQueryParameters3D.create(from,to,3))
+  var wall=space.intersect_ray(PhysicsRayQueryParameters3D.create(to_global(from),to_global(to),3))
   # Rock collision is a tall column; above the visible stone a shot should sail over
   if not wall.is_empty() and wall.collider.has_meta("harvestable"):
    var rock=wall.collider.get_meta("harvestable")
    if rock.kind=="rock" and wall.position.y>rock.pos.y+rock.scale*.85: wall={}
-  if not wall.is_empty() and (not struck or from.distance_to(wall.position)<from.distance_to(struck.position+Vector3.UP*.7)-.7): s.life=0.
+  if not wall.is_empty() and (not struck or from.distance_to(to_local(wall.position))<from.distance_to(struck.position+Vector3.UP*.7)-.7): s.life=0.
   elif struck:
    g.creatures.hurt(struck,10.,"sling")
    s.life=0.
@@ -142,14 +142,14 @@ func down():
  g.recoveries+=1
  g.food.active=[]
  g.food.coffee_left=0.
- g.elapsed=(floor(g.elapsed/360.)+1.)*360.
+ g.elapsed=(floor(g.elapsed/g.Clock.DAY)+1.)*g.Clock.DAY
  g.warmth=80.
  health=30.
  g.stamina=g.food.max_stamina()
  since_hit=0.
  blocking=false
  g.creatures.clear_wild()
- g.set_player_pos(g.world.ground(g.SPAWN.x,g.SPAWN.z)+Vector3.UP*.05)
+ g.trip.recover()
  g.yaw=0.
  g.pitch=0.
  g.update_camera()

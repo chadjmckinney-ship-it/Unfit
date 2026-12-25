@@ -303,10 +303,10 @@ func update_preview(cam, player_pos, bag, free_place = false):
 	var q = PhysicsRayQueryParameters3D.create(ray_from, ray_to, 3) # layers 1 (world) + 2 (build)
 	var hit = space.intersect_ray(q)
 
-	var hit_pos = ray_from + ray_dir * 4.5
+	var hit_pos = to_local(ray_from + ray_dir * 4.5)
 	var hit_on_build = false
 	if not hit.is_empty():
-		hit_pos = hit.position
+		hit_pos = to_local(hit.position)
 		var col = hit.collider
 		if col and col.has_meta("piece"):
 			aim_dismantle = col.get_meta("piece")
@@ -370,8 +370,8 @@ func validate_placement(d, p, rot_y, player_pos, bag):
 		if bag[i] < d.cost[i]:
 			preview_reason = "Need " + cost_text(d.cost)
 			return false
-	if Vector2(p.x, p.z).length() > 35.0:
-		preview_reason = "Outside survey tether"
+	preview_reason = world.build_limit(Vector2(p.x,p.z))
+	if preview_reason != "":
 		return false
 	if d.id == "foundation":
 		if p.y - world.height(p.x, p.z) > 2.2:
@@ -487,7 +487,7 @@ func has_heater_near(p, radius = 8.0):
 func shelter_state(p):
 	# Returns {sheltered: bool, roof: bool, walls: int, warm_heater: bool}
 	var space = get_world_3d().direct_space_state
-	var origin = p + Vector3.UP * 1.15
+	var origin = to_global(p) + Vector3.UP * 1.15
 	var up_q = PhysicsRayQueryParameters3D.create(origin, origin + Vector3.UP * 10.0, 2)
 	var roof = not space.intersect_ray(up_q).is_empty()
 	var walls = 0

@@ -12,6 +12,38 @@ var sky_mat
 var sun
 var env
 var world_time=0.
+const Landscape=preload("res://basin_land.gd")
+const Wilds=preload("res://wilds.gd")
+const MAP_SIZE=Vector2.ONE*Wilds.LIMIT*2.
+const VALLEY_SIZE=Landscape.HALF*2.
+var wilds=Wilds.new()
+const Layout=preload("res://world_layout.gd")
+const WRECK=Layout.WRECK
+const TETHER=150.
+var layout=Layout.new()
+var ISSA_SITE:Vector2:
+ get: return layout.pod
+var land=Landscape.new()
+var strider_route=PackedVector3Array()
+var rescued=false
+
+func margin(p:Vector2)->float:
+ return Wilds.LIMIT-maxf(absf(p.x),absf(p.y))
+
+func confine(p:Vector2,inset=0.)->Vector2:
+ return p.clampf(inset-Wilds.LIMIT,Wilds.LIMIT-inset)
+
+func player_limit(p:Vector2)->Vector2:
+ if not rescued: return WRECK+(p-WRECK).limit_length(TETHER)
+ return confine(p)
+
+func build_limit(p:Vector2)->String:
+ if not rescued and p.distance_to(WRECK)>TETHER-1.5: return "Outside the crash tether"
+ if margin(p)<2.: return "Beyond the survey boundary"
+ var site=wilds.lookup(Wilds.cell(p))
+ if site and site.p.distance_to(p)<10.: return "Keep the survey site clear"
+ if p.distance_to(ISSA_SITE)<5.: return "Keep the escape hatch clear"
+ return ""
 var grass=[]
 var smoke=[]
 
@@ -71,19 +103,26 @@ func lamp(parent,pos,tone,energy,r):
  return l
 
 func height(x,z):
+ if maxf(absf(x),absf(z))<=54. or land.samples.is_empty(): return legacy_height(x,z)
+ if maxf(absf(x),absf(z))>430.: return wilds.altitude(Vector2(x,z))
+ return land.height(x,z)
+
+func legacy_height(x,z):
  var r=sqrt(x*x+z*z)
  var h=1.45*sin(.165*x-.11*z)+.73*cos(.33*z+.07*x)+.77*sin(.19*x+.17*z)
  return h*smoothstep(9.,26.,r)+.10*sin(.5*x)*cos(.51*z)+smoothstep(33.,49.,r)*4.
 func ground(x,z):
  return Vector3(x,height(x,z),z)
 func clear_at(p,r):
+ if maxf(absf(p.x),absf(p.z))>421. and not wilds.clear(p,r): return false
+ if maxf(absf(p.x),absf(p.z))>445.: return true
  for b in blockers:
   if b.y<=0.: continue
   if Vector2(p.x-b.x,p.z-b.z).length()<r+b.y: return false
  return true
 func clear_for_build(p,r):
  return clear_at(p,r)
-func block(p,r):
+func block(p,r,h=6.):
  var idx=blockers.size()
  blockers.append(Vector3(p.x,r,p.z))
  var sb=StaticBody3D.new()
@@ -92,10 +131,10 @@ func block(p,r):
  var cs=CollisionShape3D.new()
  var sh=CylinderShape3D.new()
  sh.radius=r
- sh.height=6.0
+ sh.height=h
  cs.shape=sh
  sb.add_child(cs)
- sb.position=Vector3(p.x,height(p.x,p.z)+2.5,p.z)
+ sb.position=Vector3(p.x,height(p.x,p.z)+h*.5-.5,p.z)
  add_child(sb)
  return {"body":sb,"idx":idx}
 
@@ -267,8 +306,9 @@ func resource_node(p,type):
   rod(marker,v,v.rotated(Vector3.FORWARD,PI/2),.018,tone,2.)
  nodes.append({"root":g,"type":type,"marker":marker,"taken":false})
 
-func build():
- rng.seed=91214
+func build(key="",revision=Layout.VERSION):
+ layout=Layout.new(key,revision)
+ rng.seed=layout.stream(91214)
  ball.radial_segments=10
  ball.rings=5
  var world=WorldEnvironment.new()
@@ -286,7 +326,7 @@ func build():
  env.tonemap_exposure=.84
  env.tonemap_white=4.0
  env.fog_enabled=true
- env.fog_density=.009
+ env.fog_density=.0038
  env.fog_sky_affect=.05
  env.glow_enabled=true
  env.glow_intensity=.52
@@ -299,19 +339,20 @@ func build():
  terrain()
  grassland()
  wreck()
- for i in 86:
-  var xz=Vector3(0,0,-rng.randf_range(52,99)).rotated(Vector3.UP,i*TAU/86.)
-  var h=rng.randf_range(6.,29.)
-  var spire=taper(self,xz+Vector3.UP*h*.36,rng.randf_range(.4,4.),rng.randf_range(6,22),h,"3e495e" if i%2 else "5d5265",0,6)
-  spire.rotation.z=rng.randf_range(-.24,.24)
+ # Consume the original decoration draws to keep old save indices.
+ for i in 86*5: rng.randf()
  for v in [Vector2(-10,1),Vector2(8,-6),Vector2(14,3),Vector2(-14,-18),Vector2(-6,9)]:
-  tree(ground(v.x,v.y),1.29)
- for i in 90:
+  if layout.clear_lane(v): tree(ground(v.x,v.y),1.29)
+ var seeded=layout.key!=""
+ for i in (1200 if seeded else 90):
+  if seeded and harvestables.size()>=62: break
   var p=ground(rng.randf_range(-36.,36.),rng.randf_range(-36.,36.))
-  if p.length()>13 and clear_at(p,2.4): tree(p,rng.randf_range(.66,1.6))
- for i in 138:
+  if p.length()>13 and layout.clear_lane(Vector2(p.x,p.z)) and clear_at(p,2.4): tree(p,rng.randf_range(.66,1.6))
+ for i in (1500 if seeded else 138):
+  if seeded and harvestables.size()>=152: break
   var p=ground(rng.randf_range(-36.,36.),rng.randf_range(-36.,36.))
-  if p.length()<10. or not clear_at(p,1.6): continue
+  if p.length()<10. or not layout.clear_lane(Vector2(p.x,p.z)) or not clear_at(p,1.6): continue
+  if seeded and p.length()<13.: continue
   var radius=rng.randf_range(.39,1.55)
   var stone=taper(self,p,radius*.56,radius,radius*1.54,"3e4f64",0,6)
   stone.rotation.z=rng.randf_range(-.46,.46)
@@ -321,9 +362,15 @@ func build():
   harvestables.append(hrec)
  for info in [[-1.8,2,0],[2.4,-1,0],[-1.9,-4.3,0],[4.4,2.3,1],[1.4,-5.,1],[-2.,-8.,1],[5.,-5.,2],[.4,-11.,2]]:
   resource_node(ground(info[0],info[1]),info[2])
- for i in 62:
+ # The eight guaranteed pickups stay by the wreck. Relocate the rest
+ # without changing the starting resource budget or saved index order.
+ for i in (1500 if seeded else 62):
+  if seeded and nodes.size()>=42: break
   var p=ground(rng.randf_range(-30.,30.),rng.randf_range(-30.,30.))
-  if p.length()>12. and clear_at(p,1.25): resource_node(p,i%3)
+  if p.length()<=12. or not clear_at(p,1.25): continue
+  if seeded and nodes.any(func(n):return n.root.position.distance_to(p)<1.8): continue
+  var k=nodes.size()-8
+  resource_node(p,(0 if k<14 else (1 if k<23 else 2)) if seeded else i%3)
  for i in 10:
   var animal=group(self,Vector3.ZERO)
   orb(animal,Vector3.ZERO,Vector3(.21,.22,.9),"261d3c")
@@ -331,6 +378,9 @@ func build():
    var wing=orb(animal,Vector3(side*.69,0,.13),Vector3(1.48,.075,.59),"201b39")
    wing.rotation.y=side*-.34
   birds.append(animal)
+ land.build(self)
+ add_child(wilds)
+ wilds.setup(self)
  set_day(1.)
 
 func set_day(day):

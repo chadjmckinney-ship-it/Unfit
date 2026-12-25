@@ -12,7 +12,9 @@ const TINT=["d49b6a","9bb1bf","d4f18a","ffab64","65e8ff","d68b7a"]
 const NODE_TO_BAG=[3,2,4]
 const NODE_YIELD=[2,2,1]
 const SPAWN=Vector3(0,0,6)
-const WRECK_POS=Vector3(-5.9,0,-4.9)
+const Clock=preload("res://planet_clock.gd")
+const BASIN=preload("res://basin.gd")
+const WRECK_POS=Vector3(BASIN.WRECK.x,0,BASIN.WRECK.y)
 const RECIPES=[
  {"id":"cutter_mk2","group":"Tools","name":"Alloy Cutter Mk II","desc":"2x harvest speed and +2 bonus timber/stone yield","cost":[0,0,0,2,1,0]},
  {"id":"spear","group":"Weapons","name":"Spear","desc":"12 damage up close, 8 stamina a strike","cost":[2,1,1,0,0,0],"line":"A sharpened stick. Your species conquered a planet with those. I’ve read the file twice."},
@@ -24,7 +26,9 @@ const INTRO=[
  ["MARA   /   EMERGENCY LINK","Autumn Star broke apart on entry. One human life sign. I’m on your wrist now. Try to keep that arm."],
  ["SURVEY   /   KHEPRI  IX","Atmosphere breathable. Gravity 1.14 g. Category 9 deathworld. Permanent habitation deemed impossible."],
  ["MARA   /   SHIP AI","I checked your homeworld. Earth rates a twelve. You can stop looking so pleased with yourself."]]
-var world=preload("res://basin.gd").new()
+var world=BASIN.new()
+var trip=preload("res://expedition.gd").new()
+var rescue=preload("res://rescue.gd").new()
 var builder=preload("res://build.gd").new()
 var food=preload("res://food.gd").new()
 var combat=preload("res://combat.gd").new()
@@ -79,28 +83,21 @@ func _ready():
  var args=OS.get_cmdline_user_args()
  diagnostic="--verify" in args or "--capture" in args
  if diagnostic: test_arg="--capture" if "--capture" in args else "--verify"
- add_child(world)
- world.build()
- add_child(builder)
- builder.setup(world)
- add_child(food)
- food.setup(world)
  setup_player()
  setup_beam()
  add_child(cam)
  cam.current=true
  cam.fov=75
  cam.near=.035
+ cam.far=970.
+ cam.top_level=true
  cam.add_child(torch)
  torch.spot_range=17.
  torch.spot_angle=32
  torch.light_color=Color("b8e1ff")
  torch.light_energy=2.8
  torch.visible=false
- add_child(combat)
- combat.setup(self)
- add_child(creatures)
- creatures.setup(self)
+ setup_world("")
  add_child(hud)
  hud.game=self
  add_child(provisions)
@@ -134,6 +131,7 @@ func setup_player():
  cs.position=Vector3(0,0.90,0)
  player.add_child(cs)
  add_child(player)
+ player.top_level=true
 
 func setup_beam():
  var cyl=CylinderMesh.new()
@@ -152,9 +150,21 @@ func setup_beam():
  beam.visible=false
  add_child(beam)
 
+# Keep the controller and camera in a local physics frame. Terrain, saves and
+# other scene children use stable coordinates relative to the crash.
+func sync_origin(p):
+ var origin=Vector3(snappedf(p.x,512.),0,snappedf(p.z,512.))
+ if position!=-origin:
+  player.position+=-origin-position
+  position=-origin
+  # Static bodies otherwise stay in the old frame until the next physics tick.
+  for body in find_children("*","StaticBody3D",true,false): body.force_update_transform()
+ world.wilds.stream(Vector2(p.x,p.z))
+
 func set_player_pos(p):
+ sync_origin(p)
  pos=p
- player.position=p
+ player.position=p+position
  player.velocity=Vector3.ZERO
 
 func has_gear(id):
@@ -202,8 +212,45 @@ func say(text,seconds=6.,sender="MARA   /   SHIP AI"):
  message_time=seconds
  channel=sender
 
-func start_landing(title):
+func setup_world(key,revision=BASIN.Layout.VERSION):
+ add_child(world)
+ world.build(key,revision)
+ add_child(builder)
+ builder.setup(world)
+ add_child(food)
+ food.setup(world)
+ add_child(rescue)
+ rescue.setup(self)
+ trip.setup(self)
+ add_child(combat)
+ combat.setup(self)
+ add_child(creatures)
+ creatures.setup(self)
+
+# The title scene previews the original world. Recreate its world-dependent
+# nodes together before restoring saved resource indices or building pieces.
+func select_world(key:String,revision=BASIN.Layout.VERSION,force=false):
+ if key=="": revision=0
+ if world.layout.key==key and world.layout.generator==revision and not force: return
+ for node in [combat.view,combat,creatures,food,builder,rescue,world]:
+  node.free()
+ position=Vector3.ZERO
+ world=BASIN.new()
+ builder=preload("res://build.gd").new()
+ food=preload("res://food.gd").new()
+ rescue=preload("res://rescue.gd").new()
+ trip=preload("res://expedition.gd").new()
+ combat=preload("res://combat.gd").new()
+ creatures=preload("res://creatures.gd").new()
+ setup_world(key,revision)
+ set_player_pos(world.ground(SPAWN.x,SPAWN.z)+Vector3.UP*.05)
+ if menu: menu.apply_prefs()
+
+func start_landing(title,key=""):
  if mode!="menu": return false
+ if key=="": key=BASIN.Layout.random_key()
+ if not BASIN.Layout.valid(key): return false
+ select_world(key)
  save_path=records.new_path()
  slot_name=title
  if save_path=="" or not persist():
@@ -229,7 +276,7 @@ func begin():
  mode="play"
  Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if not diagnostic else Input.MOUSE_MODE_VISIBLE
  if menu: menu.hide()
- say("Hold LMB on trees for timber and rocks for stone. Press B to build, then Tab to browse structures and stations.",8.)
+ say("An escape pod came down %s. Follow SOS and press E to pick up the survivor. You can build later."%world.layout.bearing(),8.)
 
 func pause_play():
  mode="pause"
@@ -262,6 +309,12 @@ func _notification(what):
  if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT and mode=="play" and not diagnostic: pause_play()
  if what==NOTIFICATION_WM_CLOSE_REQUEST and mode not in ["intro","menu"]: save_game()
 
+func show_map(links=false):
+ open_screen("map")
+ trip.driving=false
+ rescue.chart.open(self,links)
+ Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+
 func _input(event):
  if diagnostic: return
  if event is InputEventKey and event.pressed and not event.echo:
@@ -274,6 +327,9 @@ func _input(event):
    get_viewport().set_input_as_handled()
    return
  if mode in ["menu","pause"]: return
+ if mode=="map":
+  rescue.chart.handle(self,event)
+  return
  if mode=="catalog":
   if event is InputEventKey and event.pressed and not event.echo:
    if event.keycode in [KEY_ESCAPE,KEY_TAB,KEY_B]:
@@ -312,6 +368,9 @@ func _input(event):
  var key=0
  if event is InputEventKey and event.pressed and not event.echo: key=event.keycode
  if key==0 and not primary: return
+ if mode=="play" and key==KEY_M:
+  show_map()
+  return
  if mode=="intro":
   if key==KEY_ESCAPE: begin()
   elif primary or key in [KEY_E,KEY_ENTER,KEY_SPACE]:
@@ -328,7 +387,7 @@ func _input(event):
    if page>2:
     heard=true
     resume_play()
-    say("New entry in the survey record. Permanent habitation confirmed. Population, one very stubborn human.",9.)
+    say("I’ve marked Issa’s pod on your map. Press M to check the route.",7.)
     save_game()
   return
  if mode in ["pack","cook"]:
@@ -360,6 +419,8 @@ func _input(event):
    else: pause_play()
   KEY_E: interact()
   KEY_R: rest()
+  KEY_V:
+   if not building: trip.toggle_drive()
   KEY_TAB: open_screen("pack")
   KEY_1: combat.select(0)
   KEY_2: combat.select(1)
@@ -370,6 +431,7 @@ func _input(event):
     player.velocity.y=5.9
     stamina-=8
   KEY_B:
+   trip.driving=false
    building=not building
    builder.set_ghost_visible(building)
    if building:
@@ -382,12 +444,14 @@ func _input(event):
 
 func update_camera():
  aim=Vector3(-sin(yaw),0,-cos(yaw))
- cam.position=pos+Vector3.UP*(1.66+sin(bob)*.029)
+ cam.position=player.position+Vector3.UP*(1.66+sin(bob)*.029)
  cam.rotation=Vector3(pitch,yaw,0)
 
 func move_player(delta,move,sprint):
  var speed=2.2 if combat.blocking else 4.5
  if combat.blocking: pass
+ elif trip.driving and not building:
+  speed=trip.DRIVE_SPEED
  elif sprint and stamina>1 and move.length()>.1:
   speed=7.6
   stamina=max(0.,stamina-delta*12)
@@ -401,13 +465,22 @@ func move_player(delta,move,sprint):
  elif player.velocity.y<0:
   player.velocity.y=0.
  player.move_and_slide()
- var flat=Vector2(player.position.x,player.position.z)
- if flat.length()>37.:
-  flat=flat.normalized()*37.
-  player.position.x=flat.x
-  player.position.z=flat.y
-  if message_time<=0: say("Suit tether limit. The valley beyond is outside this survey.",3.)
- pos=player.position
+ pos=player.position-position
+ var flat=Vector2(pos.x,pos.z)
+ # The streamed mesh is a height field. Keep the player above it even
+ # when multiple controller steps run before new collision shapes sync.
+ if maxf(absf(flat.x),absf(flat.y))>54. and player.velocity.y<=0.:
+  var floor_y=world.height(flat.x,flat.y)
+  if pos.y<floor_y-.04:
+   pos.y=floor_y+.01
+   player.position=pos+position
+   player.velocity.y=0.
+ var confined=world.player_limit(flat)
+ if confined!=flat:
+  pos.x=confined.x
+  pos.z=confined.y
+  player.position=pos+position
+ sync_origin(pos)
  if player.is_on_floor() and move.length()>.05:
   bob+=move.length()*speed*delta*1.8
  update_camera()
@@ -428,6 +501,10 @@ func find_target():
   else:
    prompt=d.name+"    /    "+(builder.preview_reason if builder.preview_reason!="" else "Cannot place here")
   return
+ prompt=trip.prompt()
+ if prompt!="": return
+ prompt=rescue.interaction()
+ if prompt!="": return
  beast=creatures.aimed(3.)
  if beast: prompt=creatures.prompt(beast)
  if prompt!="": return
@@ -438,7 +515,7 @@ func find_target():
  var best=4.
  for n in world.nodes+food.plants:
   if n.taken: continue
-  var d=n.root.position+Vector3.UP*.7-cam.position
+  var d=n.root.position+Vector3.UP*.7-cam.position+position
   var dist=d.length()
   var alignment=aim.dot(Vector3(d.x,0,d.z).normalized())
   if dist>3.35 or (alignment<.45 and dist>1.55): continue
@@ -480,18 +557,19 @@ func near_fixture():
  return best
 
 func can_rest():
+ if trip.active_station(): return true
  if not heard: return false
  return builder.nearest_piece(pos,"beacon",3.5)!=null or (shelter.sheltered and builder.nearest_piece(pos,"heater",3.5)!=null)
 
 func rest():
  if not can_rest(): return
- if fmod(elapsed,360.)<225.:
+ if fmod(elapsed,Clock.DAY)<Clock.SUNSET:
   say("The sun is still up, and you’re not tired. Rest opens at sunset.",4.)
   return
- elapsed=(floor(elapsed/360.)+1.)*360.
+ elapsed=(floor(elapsed/Clock.DAY)+1.)*Clock.DAY
  warmth=100.
  creatures.clear_wild()
- food.refresh(int(elapsed/360.))
+ food.refresh(int(elapsed/Clock.DAY))
  say("Morning. Your shelter held through the cold. Reeds and capfruit have regrown in the basin.",5.)
  save_game()
 
@@ -532,7 +610,7 @@ func find_harvest():
   var hrec=rhit.collider.get_meta("harvestable")
   if not hrec.taken:
    harvest_target=hrec
-   harvest_hit=rhit.position
+   harvest_hit=rhit.position-position
 
 func update_harvest(dt):
  if creatures.cut(dt,Input.is_physical_key_pressed(KEY_E)):
@@ -555,7 +633,7 @@ func update_harvest(dt):
   complete_harvest(harvest_target)
 
 func aim_beam(at):
- var wrist=cam.global_position+cam.global_basis.x*.28-cam.global_basis.y*.22-cam.global_basis.z*.35
+ var wrist=cam.global_position-position+cam.global_basis.x*.28-cam.global_basis.y*.22-cam.global_basis.z*.35
  var d=at-wrist
  var dist=max(0.05,d.length())
  beam.visible=true
@@ -572,7 +650,7 @@ func complete_harvest(hrec):
  if not done: return
  var amt=done.amount+(2 if has_gear("cutter_mk2") else 0)
  bag[done.bag_idx]+=amt
- food.refresh(int(elapsed/360.))
+ food.refresh(int(elapsed/Clock.DAY))
  if done.bag_idx==0 and bag[0]==amt and builder.pieces.size()==0:
   say("Good timber. Mine a boulder for stone. Press B, then Tab, and choose Stations to find the workbench.",6.)
  elif done.bag_idx==1 and bag[1]==amt and builder.pieces.size()==0:
@@ -615,6 +693,9 @@ func interact():
   find_target()
   save_game()
   return
+ if trip.interact() or rescue.interact():
+  find_target()
+  return
  if beast and creatures.interact(beast):
   find_target()
   return
@@ -623,7 +704,7 @@ func interact():
   var kind=food.KINDS[target.type]
   var first=not food.seen.has("found_"+kind.food)
   food.seen["found_"+kind.food]=true
-  food.gather(target,int(elapsed/360.))
+  food.gather(target,int(elapsed/Clock.DAY))
   if first and target.type==3: say("Edible, for you. Tab opens your pack. Two of them roasted at a heater go a lot further. Fell the tree and the fruit goes with it.",8.)
   elif first and target.type==4: say("Emberroot. Your skin temperature went up just holding it. Eat some before a cold night.",7.)
   elif first and target.type==5: say("Three tins of coffee survived reentry. Nothing else in that locker did. I’m told this is the correct priority.",7.)
@@ -660,22 +741,25 @@ func interact():
   scanner=5.
 
 func climate(dt):
- var cur_day=int(elapsed/360.)
+ var cur_day=int(elapsed/Clock.DAY)
  if cur_day>last_day_num:
   last_day_num=cur_day
   world.regrow_reeds()
   food.refresh(cur_day)
- var cycle=fmod(elapsed,360.)
- day=1.-smoothstep(195.,252.,cycle)+smoothstep(326.,360.,cycle)
+ var cycle=fmod(elapsed,Clock.DAY)
+ day=Clock.sunlight(cycle)
  world.set_day(day)
  shelter=builder.shelter_state(pos)
- if day>.44:
+ if cycle<Clock.SUNSET:
+  night_seen=false
   warmth=min(100.,warmth+dt*6.)
  else:
   if not night_seen:
    say("Temperature falling. Get under a roof with walls, place a heater, or return to the wreck for emergency heat.",7.)
    night_seen=true
-  if shelter.sheltered and shelter.warm_heater:
+  if trip.active_station():
+   warmth=min(100.,warmth+dt*8.)
+  elif shelter.sheltered and shelter.warm_heater:
    warmth=min(100.,warmth+dt*8.)
   elif shelter.sheltered:
    warmth=min(100.,warmth+dt*2.5)
@@ -684,16 +768,14 @@ func climate(dt):
   elif pos.distance_to(WRECK_POS)<7.5:
    warmth=min(100.,warmth+dt*3.)
   else:
-   warmth-=dt*1.85*(1.-food.cold_resist())*cold_mult()
+   warmth-=dt*.202*(1.-food.cold_resist())*cold_mult()
  if warmth<=0.:
   recoveries+=1
   warmth=80.
   creatures.clear_wild()
-  set_player_pos(world.ground(SPAWN.x,SPAWN.z)+Vector3.UP*.05)
-  yaw=0.
-  pitch=0.
-  elapsed=(floor(elapsed/360.)+1.)*360.
-  say("Emergency retrieval. I used the last of the pod’s heat to get you through the night. Your supplies are intact.",9.)
+  trip.recover()
+  elapsed=(floor(elapsed/Clock.DAY)+1.)*Clock.DAY
+  say("Emergency retrieval. You’re back at a safe landing. Your supplies are intact.",9.)
 
 func _process(delta):
  hud.queue_redraw()
@@ -718,6 +800,8 @@ func _process(delta):
  if Input.is_physical_key_pressed(KEY_D): move+=aim.cross(Vector3.UP)
  if Input.is_physical_key_pressed(KEY_A): move-=aim.cross(Vector3.UP)
  move_player(dt,move,Input.is_key_pressed(KEY_SHIFT))
+ rescue.tick()
+ trip.tick()
  find_target()
  update_harvest(dt)
  climate(dt)
@@ -740,7 +824,14 @@ func persist():
  var harvested=[]
  for i in world.harvestables.size():
   if world.harvestables[i].taken: harvested.append(i)
- var data={"version":4,"pos":[pos.x,pos.y,pos.z],"yaw":yaw,"pitch":pitch,"bag":bag,"gear":gear,"elapsed":elapsed,"warmth":warmth,"taken":taken,"harvested":harvested,"pieces":builder.serialize(),"heard":heard,"recoveries":recoveries,"food":food.serialize(),"combat":combat.serialize(),"creatures":creatures.serialize()}
+ var data={"version":5,"pos":[pos.x,pos.y,pos.z],"yaw":yaw,"pitch":pitch,"bag":bag,"gear":gear,"elapsed":elapsed,"warmth":warmth,"taken":taken,"harvested":harvested,"pieces":builder.serialize(),"heard":heard,"recoveries":recoveries,"food":food.serialize(),"combat":combat.serialize(),"creatures":creatures.serialize()}
+ data["issa"]=rescue.serialize()
+ data["journey"]=trip.serialize()
+ data["world_km"]=world.Wilds.WIDTH_KM
+ if world.layout.key!="":
+  data.version=6
+  data["world_seed"]=world.layout.key
+  data["generator"]=world.layout.generator
  data.merge({"slot_name":slot_name,"played":played,"estimated_playtime":estimated_playtime,"saved_at":Time.get_unix_time_from_system()})
  last_saved=records.write_slot(save_path,data)
  if last_saved: last_save_time=data.saved_at
@@ -751,6 +842,7 @@ func persist():
 func load_game():
  var data=records.read_slot(save_path)
  if data==null: return false
+ select_world(data.get("world_seed",""),int(data.get("generator",0)))
  slot_name=data.get("slot_name","First Landing")
  played=data.get("played",data.elapsed)
  estimated_playtime=data.get("estimated_playtime",not data.has("played"))
@@ -782,16 +874,18 @@ func load_game():
  yaw=float(data.yaw)
  pitch=float(data.pitch)
  elapsed=float(data.elapsed)
- last_day_num=int(elapsed/360.)
+ last_day_num=int(elapsed/Clock.DAY)
  food.deserialize(data.get("food"),last_day_num)
  warmth=float(data.warmth)
  heard=bool(data.heard)
+ rescue.restore(data.get("issa"))
+ trip.restore(data.get("journey"))
  recoveries=int(data.recoveries)
  update_camera()
  combat.deserialize(data.get("combat"))
  creatures.deserialize(data.get("creatures"))
  resume_play()
- say("Link restored. Hold LMB on trees/rocks to harvest, B to build.",4.)
+ say("Link restored. M opens your map. Q scans nearby terrain." if world.rescued else "Link restored. Check your field log and press M for the rescue route.",4.)
  return true
 
 func shot(name):
@@ -901,7 +995,7 @@ func verify():
  building=false
  builder.set_ghost_visible(false)
  # Test night cold outside vs warm inside
- elapsed=276.
+ elapsed=Clock.SUNSET+51.
  set_player_pos(world.ground(8.0,8.0)+Vector3.UP*.05)
  await get_tree().physics_frame
  climate(7.)
@@ -927,27 +1021,7 @@ func verify():
  # Reload into fresh world/builder and verify harvested tree/rock stay harvested
  var saved_food=JSON.stringify(food.serialize())
  var saved_fight=JSON.stringify([combat.serialize(),creatures.serialize()])
- for o in creatures.all+[combat.view]: o.free()
- combat.free()
- creatures.free()
- food.free()
- builder.free()
- world.free()
- world=preload("res://basin.gd").new()
- add_child(world)
- world.build()
- builder=preload("res://build.gd").new()
- add_child(builder)
- builder.setup(world)
- food=preload("res://food.gd").new()
- add_child(food)
- food.setup(world)
- combat=preload("res://combat.gd").new()
- creatures=preload("res://creatures.gd").new()
- add_child(combat)
- combat.setup(self)
- add_child(creatures)
- creatures.setup(self)
+ select_world("",0,true)
  bag=[0,0,0,0,0,0]
  gear={}
  heard=false
@@ -963,10 +1037,111 @@ func verify():
  assert(heard and world.nodes[7].taken and world.nodes[0].taken)
  shelter=builder.shelter_state(pos)
  assert(shelter.sheltered and shelter.warm_heater)
+ verify_basin()
+ verify_layouts()
  assert(save_game())
  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
  print("PASS harvest trees/rocks, pickups, timber/stone build, workbench, gear, build tabs, snapping, dismantle, physics, shelter, heater, beacon, food, creatures, combat, save and reload")
  get_tree().quit()
+
+func verify_layouts():
+ var exits={}
+ var sample=BASIN.Wilds.new()
+ for i in 128:
+  var key="TEST-%d"%i
+  var layout=BASIN.Layout.new(key)
+  var copy=BASIN.Layout.new(key)
+  assert(layout.pod==copy.pod and layout.station==copy.station and layout.landmarks==copy.landmarks)
+  assert(layout.pod.distance_to(world.WRECK)<world.TETHER-5.)
+  assert(world.Landscape.route_dist(layout.pod)<1.)
+  assert(layout.landmarks.size()==3 and layout.leads.size()==2)
+  exits[layout.pass_axis]=true
+  sample.layout=layout
+  assert(layout.generator==3 and sample.index_at(layout.station)==1)
+  # Probe one metre inside each boundary in every compass direction
+  # with ideal habitat, even if that seed has no such terrain there.
+  for id in [2,3,4]:
+   var distance=layout.terrain.MIN_DISTANCE[id]
+   var ideal=[Vector4(35.,1.,0.,0.),Vector4(0.,0.,1.,1.),Vector4(250.,0.,0.,0.)][id-2]
+   for j in 16:
+    var ray=Vector2.from_angle(TAU*j/16.)
+    var inner=world.WRECK+ray*(distance-1.)
+    var outer=world.WRECK+ray*(distance+2500.)
+    var blocked=layout.terrain.blend(inner,ideal)
+    assert(blocked[id-1]==0. and sample.index_at(inner)<id)
+    assert(layout.terrain.cover(blocked,1.)<id)
+    assert(layout.terrain.blend(outer,ideal)[id-1]>.99)
+  for r in layout.terrain.rivers:
+   var last=INF
+   for j in range(-12,14):
+    var u=j*1000.
+    var level=layout.terrain.river_level(u,r)
+    assert(level<=last and level>=layout.terrain.SEA-.001)
+    last=level
+   assert(is_equal_approx(layout.terrain.river_level(r.z-r.w,r),layout.terrain.river_level(r.z+r.w,r)))
+  var biomes={}
+  for x in range(-5,6):
+   for y in range(-5,6):
+    var p=Vector2(x,y)*2450.
+    var s=layout.terrain.sample(p)
+    assert(s==copy.terrain.sample(p) and s.is_finite())
+    var mix=layout.terrain.blend(p,s)
+    assert(is_equal_approx(mix.dot(Vector4.ONE),1.))
+    var region=sample.index_at(p)
+    for id in [2,3,4]:
+     if p.distance_to(world.WRECK)<layout.terrain.MIN_DISTANCE[id]:
+      assert(mix[id-1]==0. and region<id)
+    if region==4: assert(s.x>108.)
+    if region==2: assert(s.y>.03 and s.x<121.)
+    if region==3: assert(s.w>0.)
+    biomes[region]=true
+  assert(biomes.size()==5)
+  for id in layout.landmarks:
+   assert(sample.cell(layout.landmarks[id].p)==id)
+ assert(exits.size()==4)
+ sample.horizon.free()
+ sample.free()
+ print("PASS 128 V3 seeds, 3/6/10 km limits, five biomes, river profiles, lakes, Issa, station and leads")
+
+func verify_basin():
+ assert(world.MAP_SIZE==Vector2(30000,30000) and world.VALLEY_SIZE==Vector2(800,600))
+ assert(world.nodes.size()==42 and world.harvestables.size()==152 and food.plants.size()==66)
+ assert(world.strider_route.size()>0)
+ for point in world.strider_route:
+  assert(world.clear_at(point,4.) and world.margin(Vector2(point.x,point.z))>4.)
+ var outer=Vector2(200,0)
+ assert(heard and not world.rescued)
+ assert(is_equal_approx(world.player_limit(outer).distance_to(world.WRECK),world.TETHER))
+ assert(world.build_limit(outer)!="")
+ assert(world.player_limit(world.ISSA_SITE).is_equal_approx(world.ISSA_SITE))
+ set_player_pos(rescue.pod.position+Vector3.LEFT*2.)
+ interact()
+ assert(rescue.stage==rescue.CARRYING and not world.rescued)
+ assert(records.read_slot(save_path).issa.stage==rescue.CARRYING)
+ set_player_pos(world.ground(-2.,-1.))
+ interact()
+ assert(world.rescued and world.player_limit(outer)==outer and world.build_limit(outer)=="")
+ rescue.restore(null)
+ assert(not world.rescued)
+ rescue.restore(records.read_slot(save_path).issa)
+ assert(world.rescued and world.player_limit(Vector2(20000,-20000))==Vector2(15000,-15000))
+ assert(world.player_limit(Vector2(6400,0))==Vector2(6400,0))
+ assert(Clock.DAY==1800. and Clock.SUNSET==1200.)
+ var legacy={"version":4,"elapsed":585.}
+ Clock.upgrade(legacy)
+ assert(legacy.played==585. and legacy.elapsed==Clock.DAY+Clock.SUNSET)
+ var site=world.layout.station
+ set_player_pos(world.ground(site.x-4.,site.y)+Vector3.UP*.06)
+ trip.tick()
+ assert(trip.interact() and trip.active_station() and trip.can_jump())
+ var snapshot=records.read_slot(save_path)
+ trip.restore(snapshot.journey)
+ trip.tick()
+ assert(trip.drive_ready and trip.active_station())
+ assert(trip.travel(trip.HOME) and pos.distance_to(SPAWN)<1.)
+ assert(world.wilds.tiles.size()<=49)
+ print("PASS 30 km bounds, day migration, streaming, station save and return")
+ print("PASS Basin, Strider route, tether, Issa pickup, delivery and saved unlock")
 
 func verify_food(home):
  var was={"elapsed":elapsed,"last":last_day_num,"heard":heard}
@@ -1042,22 +1217,22 @@ func verify_food(home):
  elapsed=100.
  rest()
  assert(elapsed==100.)
- elapsed=300.
+ elapsed=Clock.SUNSET+75.
  rest()
- assert(elapsed==360.)
+ assert(elapsed==Clock.DAY)
  # A fed night outdoors is survivable and an unfed one is not
  set_player_pos(world.ground(8.,8.)+Vector3.UP*.05)
  await get_tree().physics_frame
  for fed in [true,false]:
   if not fed: food.active=[]
-  elapsed=720.+215.
+  elapsed=2.*Clock.DAY+Clock.SUNSET-10.
   last_day_num=2
   warmth=100.
   var lost=recoveries
-  while elapsed<720.+350. and recoveries==lost:
-   elapsed+=.1
-   climate(.1)
-   if fed: food.tick(.1)
+  while elapsed<3.*Clock.DAY-.1 and recoveries==lost:
+   elapsed+=.5
+   climate(.5)
+   if fed: food.tick(.5)
   print("Night fed=",fed," warmth ",snappedf(warmth,.1)," recovered ",recoveries-lost)
   assert((recoveries==lost)==fed)
  # Meals run out and stamina settles back to unfed
