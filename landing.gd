@@ -20,6 +20,9 @@ const INTRO=[
 var world=preload("res://basin.gd").new()
 var builder=preload("res://build.gd").new()
 var food=preload("res://food.gd").new()
+var combat=preload("res://combat.gd").new()
+var creatures=preload("res://creatures.gd").new()
+var beast=null
 var hud=preload("res://hud.gd").new()
 var player=CharacterBody3D.new()
 var cam=Camera3D.new()
@@ -82,6 +85,10 @@ func _ready():
  torch.light_color=Color("b8e1ff")
  torch.light_energy=2.8
  torch.visible=false
+ add_child(combat)
+ combat.setup(self)
+ add_child(creatures)
+ creatures.setup(self)
  add_child(hud)
  hud.game=self
  if diagnostic: save_path="user://verify_"+str(OS.get_process_id())+".json"
@@ -195,6 +202,9 @@ func _input(event):
    get_viewport().set_input_as_handled()
    return
  if mode in ["menu","pause"]: return
+ if mode=="name":
+  creatures.name_key(event)
+  return
  if event is InputEventMouseMotion and mode=="play":
   var speed=.00235*menu.sensitivity
   yaw-=event.relative.x*speed
@@ -232,10 +242,11 @@ func _input(event):
     say("New entry in the survey record. Permanent habitation confirmed. Population, one very stubborn human.",9.)
     save_game()
   return
- if mode=="pack" or mode=="cook":
-  if key in [KEY_TAB,KEY_ESCAPE] or (mode=="cook" and key==KEY_E): resume_play()
+ if mode in ["pack","cook","bench"]:
+  if key in [KEY_TAB,KEY_ESCAPE] or (mode!="pack" and key==KEY_E): resume_play()
   else:
-   var pick=key-KEY_1
+   var pick=9 if key==KEY_0 else key-KEY_1
+   if mode=="bench" and pick in [0,1]: combat.craft(pick+1)
    if mode=="pack" and pick>=0 and pick<food.FOODS.size(): eat_food(food.FOODS[pick])
    elif mode=="cook" and pick>=0 and pick<food.cooked().size(): cook_food(food.cooked()[pick])
   return
@@ -257,6 +268,9 @@ func _input(event):
   KEY_E: interact()
   KEY_R: rest()
   KEY_TAB: open_screen("pack")
+  KEY_1: combat.select(0)
+  KEY_2: combat.select(1)
+  KEY_3: combat.select(2)
   KEY_Q: scanner=8.
   KEY_SPACE:
    if player.is_on_floor() and stamina>=8:
@@ -279,8 +293,9 @@ func update_camera():
  cam.rotation=Vector3(pitch,yaw,0)
 
 func move_player(delta,move,sprint):
- var speed=4.5
- if sprint and stamina>1 and move.length()>.1:
+ var speed=2.2 if combat.blocking else 4.5
+ if combat.blocking: pass
+ elif sprint and stamina>1 and move.length()>.1:
   speed=7.6
   stamina=max(0.,stamina-delta*12)
  else: stamina+=delta*15*food.recovery()
@@ -306,6 +321,7 @@ func move_player(delta,move,sprint):
 
 func find_target():
  target=null
+ beast=null
  harvest_target=null
  prompt=""
  if building:
@@ -318,6 +334,9 @@ func find_target():
   else:
    prompt=d.name+"    /    "+(builder.preview_reason if builder.preview_reason!="" else "Cannot place here")
   return
+ beast=creatures.aimed(3.)
+ if beast: prompt=creatures.prompt(beast)
+ if prompt!="": return
  var best=4.
  for n in world.nodes+food.plants:
   if n.taken: continue
@@ -333,7 +352,7 @@ func find_target():
   if target.has("plant"): prompt="E    Gather "+food.KINDS[target.type].label+"    +"+str(target.amount)
   else: prompt="E    Gather "+LABELS[NODE_TO_BAG[target.type]]+"    +"+str(NODE_YIELD[target.type])
   find_harvest()
-  if harvest_target: prompt+="    /    HOLD LMB    "+("Cut tree" if harvest_target.kind=="tree" else "Mine")
+  if harvest_target and combat.held==0: prompt+="    /    HOLD LMB    "+("Cut tree" if harvest_target.kind=="tree" else "Mine")
   return
  var fixture=near_fixture()
  if fixture!="":
@@ -343,6 +362,8 @@ func find_target():
  find_harvest()
  if harvest_target:
   prompt="HOLD LMB    Cut Alien Tree    +4 Timber" if harvest_target.kind=="tree" else "HOLD LMB    Mine Boulder    +4 Stone"
+  if combat.held>0: prompt="1    Switch to the cutter"
+ elif combat.near_bench(): prompt="E    Work at the wreck"
 
 # The beacon only needs E until first contact; after that a heater beside it can be used.
 func near_fixture():
@@ -362,6 +383,7 @@ func rest():
   return
  elapsed=(floor(elapsed/360.)+1.)*360.
  warmth=100.
+ creatures.clear_wild()
  food.refresh(int(elapsed/360.))
  say("Morning. Your shelter held through the cold. Reeds and capfruit have regrown in the basin.",5.)
  save_game()
@@ -408,7 +430,7 @@ func update_harvest(dt):
   harvest_progress=0.
   beam.visible=false
   return
- var active=Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or (Input.is_physical_key_pressed(KEY_E) and not target)
+ var active=(combat.held==0 and not combat.blocking and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)) or (Input.is_physical_key_pressed(KEY_E) and not target and not beast)
  if not active:
   harvest_progress=max(0.,harvest_progress-dt*2.5)
   beam.visible=false
@@ -473,6 +495,9 @@ func interact():
   find_target()
   save_game()
   return
+ if beast and creatures.interact(beast):
+  find_target()
+  return
  if target and target.has("plant"):
   var kind=food.KINDS[target.type]
   var first=not food.seen.has("found_"+kind.food)
@@ -507,6 +532,9 @@ func interact():
  if fixture=="heater":
   open_screen("cook")
   return
+ if not harvest_target and combat.near_bench():
+  open_screen("bench")
+  return
  if not harvest_target:
   scanner=5.
 
@@ -539,6 +567,7 @@ func climate(dt):
  if warmth<=0.:
   recoveries+=1
   warmth=80.
+  creatures.clear_wild()
   set_player_pos(world.ground(SPAWN.x,SPAWN.z)+Vector3.UP*.05)
   yaw=0.
   pitch=0.
@@ -557,7 +586,7 @@ func _process(delta):
    touchdown=true
    update_camera()
   return
- if mode in ["pack","cook"]: message_time-=delta
+ if mode in ["pack","cook","bench"]: message_time-=delta
  if diagnostic or mode!="play": return
  var dt=min(delta,.06)
  elapsed+=dt
@@ -572,6 +601,8 @@ func _process(delta):
  update_harvest(dt)
  climate(dt)
  food.tick(dt)
+ combat.tick(dt)
+ creatures.tick(dt)
  scanner=max(0.,scanner-dt)
  message_time-=dt
  save_timer+=dt
@@ -588,7 +619,7 @@ func persist():
  var harvested=[]
  for i in world.harvestables.size():
   if world.harvestables[i].taken: harvested.append(i)
- var data={"version":3,"pos":[pos.x,pos.y,pos.z],"yaw":yaw,"pitch":pitch,"bag":bag,"elapsed":elapsed,"warmth":warmth,"taken":taken,"harvested":harvested,"pieces":builder.serialize(),"heard":heard,"recoveries":recoveries,"food":food.serialize()}
+ var data={"version":3,"pos":[pos.x,pos.y,pos.z],"yaw":yaw,"pitch":pitch,"bag":bag,"elapsed":elapsed,"warmth":warmth,"taken":taken,"harvested":harvested,"pieces":builder.serialize(),"heard":heard,"recoveries":recoveries,"food":food.serialize(),"combat":combat.serialize(),"creatures":creatures.serialize()}
  data.merge({"slot_name":slot_name,"played":played,"estimated_playtime":estimated_playtime,"saved_at":Time.get_unix_time_from_system()})
  last_saved=records.write_slot(save_path,data)
  if last_saved: last_save_time=data.saved_at
@@ -630,6 +661,8 @@ func load_game():
  heard=bool(data.heard)
  recoveries=int(data.recoveries)
  update_camera()
+ combat.deserialize(data.get("combat"))
+ creatures.deserialize(data.get("creatures"))
  resume_play()
  say("Link restored. Hold LMB on trees/rocks to harvest, B to build.",4.)
  return true
@@ -721,6 +754,7 @@ func verify():
  assert(shelter.sheltered and shelter.warm_heater and warmth==100.)
  await shot("Beacon")
  await verify_food(base_p)
+ await preload("res://test_creatures.gd").new().run(self,base_p)
  # Trigger distress beacon
  interact()
  assert(mode=="contact")
@@ -731,6 +765,10 @@ func verify():
  assert(FileAccess.file_exists(save_path))
  # Reload into fresh world/builder and verify harvested tree/rock stay harvested
  var saved_food=JSON.stringify(food.serialize())
+ var saved_fight=JSON.stringify([combat.serialize(),creatures.serialize()])
+ for o in creatures.all+[combat.view]: o.free()
+ combat.free()
+ creatures.free()
  food.free()
  builder.free()
  world.free()
@@ -743,6 +781,12 @@ func verify():
  food=preload("res://food.gd").new()
  add_child(food)
  food.setup(world)
+ combat=preload("res://combat.gd").new()
+ add_child(combat)
+ combat.setup(self)
+ creatures=preload("res://creatures.gd").new()
+ add_child(creatures)
+ creatures.setup(self)
  bag=[0,0,0,0,0]
  heard=false
  load_game()
@@ -750,13 +794,15 @@ func verify():
  await get_tree().physics_frame
  assert(builder.pieces.size()==8)
  assert(JSON.stringify(food.serialize())==saved_food,"Food did not reload")
+ assert(JSON.stringify([combat.serialize(),creatures.serialize()])==saved_fight,"Fight state did not reload "+saved_fight)
+ assert(creatures.companion and creatures.companion.pet)
  assert(world.harvestables[test_tree.id].taken and world.harvestables[test_rock.id].taken,"Harvested state did not reload")
  assert(heard and world.nodes[7].taken and world.nodes[0].taken)
  shelter=builder.shelter_state(pos)
  assert(shelter.sheltered and shelter.warm_heater)
  assert(save_game())
  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
- print("PASS harvest trees/rocks, pickups, timber/stone build, snapping, dismantle, physics, shelter, heater, beacon, food, save and reload")
+ print("PASS harvest trees/rocks, pickups, timber/stone build, snapping, dismantle, physics, shelter, heater, beacon, food, creatures, combat, save and reload")
  get_tree().quit()
 
 func verify_food(home):

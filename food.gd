@@ -12,11 +12,15 @@ const FOODS=[
  {"id":"capfruit","name":"Capfruit","short":"FRUIT","need":{},"stamina":15,"recovery":0.,"cold":0.,"secs":180.,"tag":"capfruit"},
  {"id":"reed_heart","name":"Reed heart","short":"HEART","need":{},"stamina":10,"recovery":0.,"cold":0.,"secs":180.,"tag":""},
  {"id":"emberroot","name":"Emberroot","short":"EMBER","need":{},"stamina":0,"recovery":0.,"cold":.15,"secs":180.,"tag":"emberroot"},
- {"id":"roast","name":"Roast capfruit","short":"ROAST","need":{"capfruit":2},"stamina":35,"recovery":0.,"cold":0.,"secs":360.,"tag":"capfruit"},
- {"id":"broth","name":"Reed broth","short":"BROTH","need":{"reed_heart":2},"stamina":20,"recovery":.25,"cold":0.,"secs":360.,"tag":""},
+ {"id":"roast","name":"Roast capfruit","short":"ROAST","need":{"capfruit":2},"health":10,"stamina":35,"recovery":0.,"cold":0.,"secs":360.,"tag":"capfruit"},
+ {"id":"broth","name":"Reed broth","short":"BROTH","need":{"reed_heart":2},"health":10,"stamina":20,"recovery":.25,"cold":0.,"secs":360.,"tag":""},
  {"id":"mash","name":"Emberroot mash","short":"MASH","need":{"emberroot":2},"stamina":0,"recovery":0.,"cold":.35,"secs":360.,"tag":"emberroot"},
- {"id":"stew","name":"Deathworld stew","short":"STEW","need":{"capfruit":1,"reed_heart":1,"emberroot":1},"stamina":30,"recovery":.15,"cold":.2,"secs":480.,"tag":""},
- {"id":"coffee","name":"Coffee","short":"COFFEE","need":{},"stamina":0,"recovery":1.,"cold":0.,"secs":COFFEE_SECS,"tag":"coffee"}]
+ {"id":"stew","name":"Deathworld stew","short":"STEW","need":{"capfruit":1,"reed_heart":1,"emberroot":1},"health":25,"stamina":30,"recovery":.15,"cold":.2,"secs":480.,"tag":""},
+ {"id":"coffee","name":"Coffee","short":"COFFEE","need":{},"stamina":0,"recovery":1.,"cold":0.,"secs":COFFEE_SECS,"tag":"coffee"},
+ {"id":"seared","name":"Seared haunch","short":"SEARED","need":{"haunch":1},"stamina":0,"health":40,"recovery":0.,"cold":0.,"secs":360.,"tag":""},
+ {"id":"ribs","name":"Ember ribs","short":"RIBS","need":{"haunch":1,"emberroot":1},"stamina":0,"health":25,"recovery":0.,"cold":.15,"secs":360.,"tag":"emberroot"}]
+# Carried but never eaten as they are
+const PARTS={"haunch":"haunch","hide":"hide"}
 const FIRST={
  "capfruit":"That compound is lethal to eleven registered species. You’ve gone back for seconds.",
  "emberroot":"It is chemically identical to an industrial irritant. You’re calling it spicy.",
@@ -38,6 +42,7 @@ var rng=RandomNumberGenerator.new()
 func setup(basin):
  world=basin
  for d in FOODS: pantry[d.id]=0
+ for k in PARTS: pantry[k]=0
  rng.seed=40417
  for h in world.harvestables:
   if h.kind=="tree": plant_by_tree(h)
@@ -154,7 +159,7 @@ func tick(dt):
 
 func total(stat):
  var t=0.
- for m in active: t+=def(m.id)[stat]
+ for m in active: t+=def(m.id).get(stat,0)
  return t
 func max_stamina(): return BASE_STAMINA+total("stamina")
 func recovery(): return 1.+total("recovery")+(1. if coffee_left>0. else 0.)
@@ -162,13 +167,14 @@ func cold_resist(): return min(COLD_CAP,total("cold"))
 
 func effect_text(d):
  var out=[]
+ if d.get("health",0)>0: out.append("+%d health"%d.health)
  if d.stamina>0: out.append("+%d stamina"%d.stamina)
  if d.recovery>0.: out.append("+%d%% recovery"%roundi(d.recovery*100))
  if d.cold>0.: out.append("%d%% cold resist"%roundi(d.cold*100))
  return ", ".join(out)+"  /  %d min"%roundi(d.secs/60.)
 func need_text(d):
  var out=[]
- for k in d.need: out.append("%d %s"%[d.need[k],def(k).name.to_lower()])
+ for k in d.need: out.append("%d %s"%[d.need[k],PARTS[k] if PARTS.has(k) else def(k).name.to_lower()])
  return ", ".join(out)
 
 func serialize():
@@ -181,6 +187,7 @@ func deserialize(data,day_num):
  seen={}
  coffee_left=0.
  for d in FOODS: pantry[d.id]=0
+ for k in PARTS: pantry[k]=0
  if data is Dictionary:
   for k in data.get("pantry",{}):
    if pantry.has(k): pantry[k]=int(data.pantry[k])

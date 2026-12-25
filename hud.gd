@@ -87,18 +87,25 @@ func _draw():
  if g.mode=="pack" or g.mode=="cook":
   food_screen(g)
   return
+ if g.mode=="bench":
+  bench_screen(g)
+  return
+ if g.mode=="name":
+  name_screen(g)
+  return
+ creature_bars(g)
  var cold=g.day<.44
  panel(26,24,315,118)
  label(44,49,"DAY %02d   /   KHEPRI IX"%(1+int(g.elapsed/360.)))
  var t=fmod(g.elapsed,360.)
  label(44,75,("DARK   /   %ds to dawn"%ceili(360.-t) if cold else ("Dawn breaking" if t>270 else "%ds to sunset"%maxi(0,ceili(225.-t)))),ORANGE)
- for i in 2:
-  var yy=99+i*23
-  label(44,yy,["HEAT","STAMINA"][i],DIM)
-  # The stamina bar itself gets longer when you are well fed (160 is the most food can give)
-  var full=196.*(1. if i==0 else g.food.max_stamina()/160.)
+ for i in 3:
+  var yy=96+i*19
+  label(44,yy,["HEALTH","HEAT","STAMINA"][i],DIM)
+  # Health and stamina bars get longer when you are well fed (150 and 160 are the most food can give)
+  var full=196.*[g.combat.max_health()/150.,1.,g.food.max_stamina()/160.][i]
   rect(125,yy-9,full,7,Color("294151"))
-  rect(125,yy-9,full*clampf([g.warmth/100.,g.stamina/g.food.max_stamina()][i],0.,1.),7,[ORANGE,ICE][i])
+  rect(125,yy-9,full*clampf([g.combat.health/g.combat.max_health(),g.warmth/100.,g.stamina/g.food.max_stamina()][i],0.,1.),7,[Color("ff6f61"),ORANGE,ICE][i])
  meal_slots(26,148)
  panel(909,24,346,130)
  var env_tag="SHELTERED" if g.shelter.sheltered else ("ROOF ONLY" if g.shelter.roof else "OUTSIDE")
@@ -160,6 +167,7 @@ func _draw():
    rect(640-dw*.5,488,dw,32,PANEL)
    txt(Vector2(0,509),dtxt,15,ORANGE,mono,HORIZONTAL_ALIGNMENT_CENTER,1280)
  else:
+  weapon_chips(g)
   rect(646,652,609,39,PANEL)
   txt(Vector2(657,676),"LMB Harvest  E Use  TAB Food  Q Scan  B Build  F Light  ESC Menu",14,PALE,mono)
  if g.scanner>0.:
@@ -234,16 +242,17 @@ func food_screen(g):
  var cooking=g.mode=="cook"
  var rows=f.cooked() if cooking else f.FOODS
  rect(-1000,-1000,3280,2720,Color("030d19a6"))
- var top=150 if cooking else 40
- panel(250,top,780,104+rows.size()*46)
+ var top=120 if cooking else 18
+ var rh=46 if cooking else 40
+ panel(250,top,780,100+rows.size()*rh)
  txt(Vector2(282,top+50),"Cook at the heater" if cooking else "Your pack",32,PALE,bold)
- label(700,top+46,"1-%d %s    TAB Close"%[rows.size(),"Cook" if cooking else "Eat"],DIM)
+ label(700,top+46,"%s    TAB Close"%("1-%d Cook"%rows.size() if cooking else "1-0 Eat"),DIM)
  for i in rows.size():
   var d=rows[i]
-  var y=top+76+i*46
+  var y=top+76+i*rh
   var ok=f.can_cook(d) if cooking else f.pantry[d.id]>0
-  rect(270,y,740,41,Color("0d2738f0") if ok else Color("0a1a26c0"))
-  label(284,y+26,str(i+1),ICE if ok else DIM)
+  rect(270,y,740,rh-5,Color("0d2738f0") if ok else Color("0a1a26c0"))
+  label(284,y+26,str((i+1)%10),ICE if ok else DIM)
   txt(Vector2(312,y+27),d.name,18,PALE if ok else DIM,bold)
   if cooking:
    txt(Vector2(480,y+17),f.need_text(d),14,ICE if ok else ORANGE)
@@ -253,6 +262,65 @@ func food_screen(g):
    txt(Vector2(490,y+27),f.effect_text(d),15,PALE if ok else DIM)
    label(955,y+26,"x%d"%f.pantry[d.id],ICE if ok else DIM)
  if cooking:
-  label(282,top+124+rows.size()*46,"IN PACK    Capfruit %d    Reed heart %d    Emberroot %d"%[f.pantry.capfruit,f.pantry.reed_heart,f.pantry.emberroot])
- else: meal_slots(250,top+112+rows.size()*46)
- if g.message_time>0.: comms(Vector2(295,570 if cooking else 592),g.channel,g.message,690)
+  label(282,top+122+rows.size()*rh,"IN PACK    Capfruit %d    Reed heart %d    Emberroot %d    Haunch %d"%[f.pantry.capfruit,f.pantry.reed_heart,f.pantry.emberroot,f.pantry.haunch])
+ else:
+  meal_slots(250,top+106+rows.size()*rh)
+  label(620,top+130+rows.size()*rh,"CARRYING    Haunch %d    Hide %d"%[f.pantry.haunch,f.pantry.hide],DIM)
+ if g.message_time>0.: comms(Vector2(295,580 if cooking else 598),g.channel,g.message,690)
+
+func weapon_chips(g):
+ for i in 3:
+  var has=g.combat.has(g.combat.WEAPONS[i].id)
+  var on=g.combat.held==i
+  var x=946+i*104
+  rect(x,610,101,34,Color("0d2738f0") if on else PANEL)
+  rect(x,610,101,3,ICE if on else Color("405764"))
+  txt(Vector2(x+9,632),"%d %s"%[i+1,g.combat.WEAPONS[i].name.to_upper()],13,(ICE if on else PALE) if has else Color("5c707c"),mono)
+func creature_bars(g):
+ if g.combat.flash>0.:
+  var a=g.combat.flash*.42
+  for r in [[-1000,-1000,3280,1034],[-1000,686,3280,1034],[-1000,-1000,1034,2720],[1246,-1000,1034,2720]]: rect(r[0],r[1],r[2],r[3],Color(1.,.25,.18,a))
+ if g.combat.blocking:
+  draw_arc(Vector2(640,360),26,-PI*.85,-PI*.15,24,ICE if g.stamina>=g.combat.BLOCK_COST else ORANGE,3.,true)
+ for c in g.creatures.all:
+  if c.state in ["dead","gone"]: continue
+  var d=c.position.distance_to(g.pos)
+  if d>(8. if c.pet else 22.): continue
+  var xy=projection(c.position+Vector3.UP*(1.75 if c.kind=="grimmaw" else 2.15))
+  if xy.x<60 or xy.x>1220 or xy.y<20 or xy.y>620: continue
+  if c.pet:
+   txt(xy-Vector2(100,0),g.creatures.pet_name,14,ICE,bold,HORIZONTAL_ALIGNMENT_CENTER,200)
+   continue
+  if not g.creatures.can_reach(c,g.pos): continue
+  rect(xy.x-37,xy.y,74,13,Color("07151fcc"))
+  rect(xy.x-35,xy.y+2,70.*clampf(c.hp/c.max_hp,0.,1.),4,Color("ff6f61"))
+  rect(xy.x-35,xy.y+8,70.*clampf(c.wind/100.,0.,1.),3,ICE)
+  if c.state=="winded": txt(xy-Vector2(100,6),"WINDED",14,ORANGE,bold,HORIZONTAL_ALIGNMENT_CENTER,200)
+  elif c.state=="crouch": txt(xy-Vector2(100,6),"!",26,Color("ff6f61"),bold,HORIZONTAL_ALIGNMENT_CENTER,200)
+func bench_screen(g):
+ rect(-1000,-1000,3280,2720,Color("030d19a6"))
+ panel(250,190,780,208)
+ txt(Vector2(282,240),"Work at the wreck",32,PALE,bold)
+ label(700,236,"1-2 Make    TAB Close",DIM)
+ for i in 2:
+  var w=g.combat.WEAPONS[i+1]
+  var y=266+i*56
+  var ok=g.combat.can_craft(i+1)
+  var has=g.combat.has(w.id)
+  rect(270,y,740,50,Color("0d2738f0") if ok else Color("0a1a26c0"))
+  label(284,y+31,str(i+1),ICE if ok else DIM)
+  txt(Vector2(312,y+32),w.name,20,PALE if ok or has else DIM,bold)
+  txt(Vector2(430,y+21),g.builder.cost_text(w.need),14,ICE if ok else (DIM if has else ORANGE))
+  txt(Vector2(430,y+41),w.text,13,DIM)
+  if has: label(900,y+31,"MADE",ICE)
+ label(282,422,"YOU HAVE    Timber %d    Stone %d    Reed %d"%[g.bag[0],g.bag[1],g.bag[2]])
+ if g.message_time>0.: comms(Vector2(295,570),g.channel,g.message,690)
+func name_screen(g):
+ rect(-1000,-1000,3280,2720,Color("030d198c"))
+ panel(350,232,580,220)
+ label(384,274,"SURVEY AMENDMENT   /   GRIMMAW, ONE")
+ txt(Vector2(382,318),"It isn’t leaving. What’s its name?",30,PALE,bold)
+ rect(384,346,512,50,Color("0d2738f0"))
+ var cursor="_" if fmod(Time.get_ticks_msec()/1000.,1.)<.6 else ""
+ txt(Vector2(400,381),g.creatures.naming+cursor,26,ICE,bold)
+ label(384,430,"Type a name, then ENTER",DIM)

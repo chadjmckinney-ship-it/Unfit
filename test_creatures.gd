@@ -1,0 +1,262 @@
+extends RefCounted
+# Plays real fights through the same calls the game makes. Run from landing.gd verify().
+const DT=1./30.
+var g
+
+func beat(n=1):
+ for i in n: await g.get_tree().physics_frame
+func place(p,face=null):
+ g.set_player_pos(p)
+ if face!=null: look(face)
+ g.update_camera()
+func look(at):
+ var d=at-g.pos
+ g.yaw=atan2(-d.x,-d.z)
+ g.pitch=0.
+ g.update_camera()
+# Walk straight at something at walking pace, staying on the ground
+func walk_at(c):
+ var d=c.position-g.pos
+ d.y=0.
+ if d.length()>1.7: place(g.world.ground(g.pos.x+d.normalized().x*4.5*DT,g.pos.z+d.normalized().z*4.5*DT))
+ look(c.position)
+func fresh(kind,p):
+ g.creatures.clear_wild()
+ var c=g.creatures.spawn(kind,p)
+ await beat(2)
+ return c
+func step(clock=300.):
+ g.elapsed=floor(g.elapsed/360.)*360.+clock
+ g.creatures.tick(DT)
+
+func run(game,home):
+ g=game
+ var was=[g.elapsed,g.last_day_num,g.heard,g.recoveries]
+ var beasts=g.creatures
+ var fight=g.combat
+ g.mode="play"
+ g.food.active=[]
+ g.elapsed=360.*5.
+ beasts.herd_day=5
+ beasts.night_day=5
+ beasts.howled=true
+ beasts.met=true
+
+ # Crafting spends materials and nothing else
+ g.bag=[3,6,3,4,2]
+ assert(not fight.has("spear"))
+ fight.select(1)
+ assert(fight.held==0)
+ assert(fight.craft(1) and fight.craft(2) and not fight.craft(1))
+ assert(g.bag==[0,5,0,4,2],"Craft cost "+str(g.bag))
+ place(g.world.ground(-5.9,1.),g.WRECK_POS)
+ assert(fight.near_bench())
+
+ # Fleetling: a walking human runs it down, spear finishes it
+ var c=await fresh("fleetling",g.world.ground(0.,-13.))
+ place(g.world.ground(0.,-3.),c.position)
+ var secs=0.
+ while c.state!="winded" and secs<120.:
+  walk_at(c)
+  step(100.)
+  secs+=DT
+ print("Fleetling winded after ",snappedf(secs,.1)," s of walking")
+ assert(c.state=="winded")
+ fight.select(1)
+ var blows=0
+ while c.state=="winded":
+  walk_at(c)
+  fight.cooldown=max(0.,fight.cooldown-DT)
+  g.stamina=75.
+  if g.pos.distance_to(c.position)<2.4 and fight.attack(): blows+=1
+  step(100.)
+ assert(c.state=="dead" and blows==2,"Fleetling blows "+str(blows)+" "+c.state)
+ assert(g.food.pantry.haunch==2 and g.food.pantry.hide==1)
+ # Left alone, one gets its wind back
+ c=await fresh("fleetling",g.world.ground(0.,-13.))
+ c.wind=40.
+ place(g.world.ground(0.,20.))
+ for i in 300: step(100.)
+ assert(c.wind>60.)
+
+ # Grimmaw: five blocked lunges empty an unfed player's stamina and wind it
+ c=await fresh("grimmaw",g.world.ground(0.,-13.))
+ c.state="stalk"
+ place(g.world.ground(0.,-3.),c.position)
+ fight.health=60.
+ g.stamina=75.
+ fight.blocking=true
+ secs=0.
+ while c.state!="winded" and secs<120.:
+  look(c.position)
+  step()
+  secs+=DT
+ print("Grimmaw winded after ",snappedf(secs,.1)," s, health ",fight.health," stamina ",g.stamina)
+ assert(c.state=="winded" and fight.health==35. and g.stamina==0.)
+ fight.blocking=false
+ g.stamina=75.
+ blows=0
+ while c.state=="winded":
+  walk_at(c)
+  fight.cooldown=max(0.,fight.cooldown-DT)
+  if g.pos.distance_to(c.position)<2.4 and fight.attack(): blows+=1
+  step()
+ assert(c.state=="dead" and blows==4,"Grimmaw blows "+str(blows)+" "+c.state)
+ # Blocking with your back turned does nothing
+ fight.health=60.
+ g.stamina=75.
+ fight.blocking=true
+ place(g.world.ground(0.,-3.),g.pos+Vector3(0,0,-5))
+ assert(fight.take(20.,g.pos+Vector3(0,0,3))=="hit" and fight.health==40. and g.stamina==75.)
+ fight.blocking=false
+
+ # Three open hits: down, next morning, meals gone, supplies kept
+ c=await fresh("grimmaw",g.world.ground(0.,-13.))
+ c.state="stalk"
+ place(g.world.ground(0.,-3.))
+ fight.health=60.
+ g.food.pantry.seared=1
+ g.bag=[4,5,4,4,2]
+ var falls=g.recoveries
+ var day=int(g.elapsed/360.)
+ secs=0.
+ while g.recoveries==falls and secs<90.:
+  g.elapsed=day*360.+300.
+  beasts.tick(DT)
+  secs+=DT
+ print("Unfed and unblocked, down after ",snappedf(secs,.1)," s")
+ assert(g.recoveries==falls+1 and int(g.elapsed/360.)==day+1 and fight.health==30. and beasts.all.is_empty())
+ assert(g.bag==[4,5,4,4,2] and g.food.pantry.seared==1 and g.food.active.is_empty())
+ # Food raises health, and it heals only after a quiet spell
+ g.food.eat("seared")
+ assert(fight.max_health()==100.)
+ fight.since_hit=0.
+ fight.tick(5.)
+ assert(fight.health==30.)
+ for i in 20: fight.tick(.5)
+ assert(fight.health>35.)
+
+ # A heater keeps wild ones out
+ beasts.night_day=int(g.elapsed/360.)
+ place(home+Vector3(0,.05,.2))
+ var fire=g.builder.nearest_piece(g.pos,"heater")
+ c=await fresh("grimmaw",g.world.ground(home.x+13.,home.z))
+ c.state="stalk"
+ fight.health=60.
+ var closest=99.
+ for i in 1800:
+  step()
+  closest=min(closest,c.position.distance_to(fire.pos))
+ print("Closest to the heater in a minute: ",snappedf(closest,.1)," m")
+ assert(closest>7.5 and fight.health==60.)
+
+ # Sling: uses stone, hits at range, stops at walls
+ g.building=false
+ var from=g.world.ground(0.,2.)
+ var mark=null
+ for i in 24:
+  var spot=from+Vector3(9,0,0).rotated(Vector3.UP,i*TAU/24.)
+  spot=g.world.ground(spot.x,spot.z)
+  if beasts.ray(from+Vector3.UP*1.66,spot+Vector3.UP*1.1).is_empty() and g.world.clear_at(spot,.5): mark=spot
+ c=await fresh("fleetling",mark)
+ place(from,c.position)
+ g.cam.look_at(c.position+Vector3.UP*1.15)
+ fight.select(2)
+ fight.cooldown=0.
+ var stone=g.bag[1]
+ assert(fight.attack())
+ for i in 20: fight.fly(DT)
+ assert(g.bag[1]==stone-1 and c.hp==20.,"Sling "+str(c.hp))
+ g.bag[1]=0
+ fight.cooldown=0.
+ assert(not fight.attack())
+
+ # Feeding the same one on three nights
+ g.food.pantry.haunch=3
+ for night in 3:
+  g.elapsed=360.*(10+night)+300.
+  beasts.clear_wild()
+  beasts.spawn_night(4 if night==0 else 1)
+  await beat(2)
+  c=beasts.all[0]
+  assert(c.known==(night>0))
+  c.wind=1.
+  beasts.wear(c,20.)
+  place(g.world.ground(c.position.x,c.position.z)+Vector3(1.6,.05,0))
+  g.cam.look_at(c.position+Vector3.UP*.75)
+  g.find_target()
+  assert(g.beast==c and g.prompt.begins_with("E    Offer"),"Feed prompt "+g.prompt)
+  assert(beasts.interact(c))
+  assert(not beasts.interact(c) or beasts.companion==c)
+ assert(beasts.companion==c and g.mode=="name" and g.food.pantry.haunch==0)
+ await g.shot("Naming")
+ for ch in "Biscuit":
+  var e=InputEventKey.new()
+  e.pressed=true
+  e.unicode=ch.unicode_at(0)
+  beasts.name_key(e)
+ var enter=InputEventKey.new()
+ enter.pressed=true
+ enter.keycode=KEY_ENTER
+ beasts.name_key(enter)
+ assert(beasts.pet_name=="Biscuit" and g.mode=="play")
+
+ # It follows through the doorway, over the foundation lip, and can't be hurt
+ beasts.clear_wild()
+ c.position=g.world.ground(home.x,home.z+3.4)
+ place(home+Vector3(0,.05,-.1))
+ await beat(2)
+ for i in 240: step(100.)
+ print("Companion ends ",snappedf(Vector2(c.position.x-home.x,c.position.z-home.z).length(),.1)," m from cabin center, height above deck ",snappedf(c.position.y-home.y,.01))
+ assert(abs(c.position.y-home.y)<.05,"Companion did not come inside")
+ beasts.hurt(c,500.)
+ assert(c.hp==c.max_hp)
+ # It pulls a wild one off you
+ place(g.world.ground(0.,-6.))
+ c.position=g.world.ground(1.5,-6.)
+ # One wild Grimmaw only: keep the night's own arrivals out of this check
+ beasts.night_day=int(g.elapsed/360.)
+ var wild=beasts.spawn("grimmaw",g.world.ground(0.,-15.))
+ wild.state="stalk"
+ fight.health=60.
+ for i in 900: step()
+ print("After 30 s beside the companion: wild health ",wild.hp if is_instance_valid(wild) else 0," player ",fight.health)
+ assert((not is_instance_valid(wild) or wild.hp<=0. or wild.state=="dead") and fight.health>=40. and g.recoveries==falls+1,"Companion did not protect the player")
+
+ # First night is a howl and nothing else; the second brings one
+ beasts.clear_wild()
+ beasts.howled=false
+ g.elapsed=0.
+ for i in 60: step(300.)
+ assert(beasts.howled and beasts.all.size()==1)
+ beasts.night_day=-1
+ beasts.killed_day=-1
+ g.elapsed=360.
+ step(300.)
+ assert(beasts.all.size()==2)
+ beasts.clear_wild()
+ beasts.herd_day=-1
+ g.elapsed=720.
+ step(20.)
+ assert(beasts.all.size()>=3,"Herd "+str(beasts.all.size()))
+ beasts.clear_wild()
+
+ beasts.herd_day=0
+ fight.select(1)
+ fight.health=44.
+ fight.tick(0.)
+ fight.health=44.
+ g.elapsed=was[0]
+ g.last_day_num=was[1]
+ g.heard=was[2]
+ g.recoveries=was[3]
+ g.warmth=100.
+ g.food.active=[]
+ g.food.eat("mash")
+ g.mode="play"
+ g.set_player_pos(home+Vector3(0,.05,.2))
+ g.yaw=0.
+ g.pitch=0.
+ g.update_camera()
+ await beat()
+ g.climate(.01)

@@ -392,11 +392,11 @@ func toggle_y():
 func controls():
  start_page("controls")
  heading("SYSTEM   /   KEYBOARD & MOUSE","Controls")
- var keys=["WASD  /  Mouse","Shift  /  Space","Hold left mouse","E  /  R","Tab  /  1–8","Q  /  F","B  /  1–0","R or scroll  /  Alt","Left  /  Right mouse","F5  /  F11","Esc"]
- var desc=["Move and look","Sprint and jump","Cut timber or mine stone","Gather, use or cook  /  Rest","Open pack  /  Eat or cook","Scan  /  Toggle lamp","Build mode  /  Choose piece","Rotate  /  Free placement","Place  /  Dismantle while building","Save game  /  Toggle fullscreen","Close current screen or pause"]
+ var keys=["WASD  /  Mouse","Shift  /  Space","Left mouse","E  /  R","Tab  /  1–0","1–3  /  Right mouse","Q  /  F","B  /  1–0","R or scroll  /  Alt","Left  /  Right mouse","F5  /  F11","Esc"]
+ var desc=["Move and look","Sprint and jump","Hold to cut or mine  /  Attack","Gather, use or cook  /  Rest","Open pack  /  Eat or cook","Choose weapon  /  Hold to block","Scan  /  Toggle lamp","Build mode  /  Choose piece","Rotate  /  Free placement","Place  /  Dismantle while building","Save game  /  Toggle fullscreen","Close current screen or pause"]
  for i in keys.size():
-  words(keys[i],292,205+i*30,251,17,ICE,game.hud.mono)
-  words(desc[i],572,202+i*30,417,18)
+  words(keys[i],292,197+i*29,251,17,ICE,game.hud.mono)
+  words(desc[i],572,194+i*29,417,18)
  button("Back",292,562,148,48,back)
 
 func _process(dt):
