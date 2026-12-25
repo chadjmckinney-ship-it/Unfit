@@ -250,7 +250,7 @@ func _draw():
  if g.harvest_progress>0.01 and g.harvest_target:
   var bw2=200.
   rect(640-bw2*.5,388,bw2,10,Color("07151fdd"))
-  rect(640-bw2*.5+2,390,(bw2-4)*clampf(g.harvest_progress,0.,1.),6,ORANGE if g.harvest_target.kind=="tree" else ICE)
+  rect(640-bw2*.5+2,390,(bw2-4)*clampf(g.harvest_progress,0.,1.),6,ORANGE if g.harvest_target.kind!="rock" else ICE)
  if g.prompt!="":
   var w=bold.get_string_size(g.prompt,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x+40
   rect(640-w*.5,435,w,44,PANEL)

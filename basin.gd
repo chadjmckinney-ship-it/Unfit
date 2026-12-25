@@ -5,7 +5,7 @@ var mats={}
 var blockers=[]
 var nodes=[]
 var harvestables=[]
-var stumps=[]
+var timber=preload("res://woodcutting.gd").new()
 var lights=[]
 var birds=[]
 var sky_mat
@@ -276,8 +276,8 @@ func tree(p,s):
  var g=group(self,p)
  g.scale=Vector3.ONE*s
  g.rotation.y=rng.randf()*TAU
- var blk=block(p,.52*s)
- var hrec={"id":harvestables.size(),"kind":"tree","root":g,"body":blk.body,"blocker_idx":blk.idx,"pos":p,"scale":s,"taken":false,"duration":1.15,"bag_idx":0,"amount":4}
+ var blk=block(p,.52*s,5.36*s+.55)
+ var hrec={"id":harvestables.size(),"kind":"tree","height":5.36*s,"root":g,"body":blk.body,"blocker_idx":blk.idx,"pos":p,"scale":s,"taken":false,"duration":1.15}
  blk.body.set_meta("harvestable",hrec)
  harvestables.append(hrec)
  # Preserve six legacy pod draws per crown. Variants use a private stream.
@@ -422,6 +422,8 @@ func build(key="",revision=Layout.VERSION):
    var wing=orb(animal,Vector3(side*.69,0,.13),Vector3(1.48,.075,.59),"201b39")
    wing.rotation.y=side*-.34
   birds.append(animal)
+ add_child(timber)
+ timber.setup(self)
  land.build(self)
  flora.setup(self)
  add_child(wilds)
@@ -456,16 +458,17 @@ func set_grass_decks(decks):
   mat.set_shader_parameter("decks",arr)
 
 func harvest_item(idx):
- if idx<0 or idx>=harvestables.size(): return null
- var rec=harvestables[idx]
- if rec.taken: return null
+ var rec=timber.source(idx)
+ if not rec or rec.taken: return null
  rec.taken=true
- rec.root.visible=false
+ if rec.has("slices"):
+  for slice in rec.slices:
+   var hidden=Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*.0001),slice[2].origin-Vector3.UP*25.)
+   slice[0].multimesh.set_instance_transform(slice[1],hidden)
+ else:
+  rec.root.visible=false
  rec.body.collision_layer=0
  blockers[rec.blocker_idx].y=-1.0
- if rec.kind=="tree":
-  var stump=taper(self,rec.pos+Vector3.UP*.12,.22*rec.scale,.30*rec.scale,.28,"3a2a42",0,7)
-  stumps.append(stump)
  return rec
 
 func regrow_reeds():

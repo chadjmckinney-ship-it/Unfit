@@ -16,6 +16,7 @@ static func texture(kind):
  var rng=RandomNumberGenerator.new()
  rng.seed=kind.hash()
  var duration=7. if kind=="thunder" else (5.+rng.randf()*3.)
+ if kind in ["split","crash"]: duration=.48 if kind=="split" else 1.18
  var samples=int(duration*RATE)
  var data=PackedByteArray()
  data.resize(samples*2)
@@ -58,23 +59,31 @@ static func texture(kind):
     else: x=.125*n+.47*mid+hit*n*.62
    "wreck":
     x=.147*sin((TAU*3.)*t*31.+.47*sin(t*3.))+.053*sin((TAU*3.)*t*63.)+slow*.64
+   "split":
+    for delay in [.0,.07,.094,.21]:
+     if t>delay: x+=(n*.65+mid*1.4)*exp(-(t-delay)*44.)
+   "crash":
+    x=(slow*5.6+mid*.45)*exp(-t*4.)+n*.29*exp(-t*3.)
+    x+=sin(t*TAU*(85.-38.*t))*.5*exp(-t*6.)
    "thunder":
     var wave=0.
     for delay in [0.,.28,1.06,2.17]:
      if t>delay: wave+=exp(-(t-delay)*1.55)/(1.+delay)
     x=((slow-soft)*5.6+soft*6.+.22*mid)*wave
     x+=.51*mid*exp(-t*12.)
-  var fade=.008 if kind=="thunder" else .045
+  var fade=.008 if kind in ["thunder","split","crash"] else .045
   x*=smoothstep(0.,fade,t)*smoothstep(0.,fade,duration-t)
   data.encode_s16(i*2,int(clampf(x,-.98,.98)*32760.))
   old=n
  stream.data=data
- if kind!="thunder":
+ if kind not in ["thunder","split","crash"]:
   stream.loop_mode=AudioStreamWAV.LOOP_FORWARD
   stream.loop_end=samples
  return stream
 
 func _ready():
+ for kind in ["split","crash"]:
+  if not bank.has(kind): bank[kind]=texture(kind)
  for kind in CHANNELS:
   if not bank.has(kind): bank[kind]=texture(kind)
   var player=AudioStreamPlayer.new()

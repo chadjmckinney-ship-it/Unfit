@@ -3,9 +3,11 @@ render_mode cull_disabled;
 uniform sampler2D strata : repeat_enable, filter_linear_mipmap;
 #include "res://landing_relief.gdshaderinc"
 uniform float wet;
+instance uniform float cut_y = -100.;
 varying float height;
 void vertex(){height=VERTEX.y;}
 void fragment(){
+ if(height<cut_y) discard;
  vec2 q=UV;
  float swell=texture(strata,q*vec2(.42,.042)).r;
  float drift=.38*sin(q.y*2.3+5.*q.x)+swell;

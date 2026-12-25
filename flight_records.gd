@@ -29,6 +29,14 @@ func readable(d):
  if not numbers(d.pos) or not d.pos.size() in [2,3]: return false
  if not numbers(d.bag) or not d.bag.size() in [3,5,6]: return false
  if not numbers(d.taken) or not numbers(d.get("harvested",[])): return false
+ var wood=d.get("woodcutting",{})
+ if not wood is Dictionary or not numbers(wood.get("cleared",[])): return false
+ for key in ["logs","falls"]:
+  if not wood.get(key,[]) is Array: return false
+  for row in wood.get(key,[]):
+   if not numbers(row) or row.size()!=(9 if key=="logs" else 4): return false
+   if key=="logs" and (row[1]<0 or row[1]>2 or row[1]!=floor(row[1]) or Quaternion(row[5],row[6],row[7],row[8]).length_squared()<.01): return false
+   if key=="falls" and (Vector2(row[1],row[2]).length_squared()<.01 or row[3]<0. or row[3]>1.): return false
  if not numbers([d.elapsed,d.yaw,d.pitch,d.warmth,d.recoveries,d.get("played",0),d.get("saved_at",0)]): return false
  if not d.pieces is Array or not d.get("slot_name","") is String: return false
  for piece in d.pieces:

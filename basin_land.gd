@@ -247,18 +247,19 @@ func refresh_area(min_x,max_x,min_z,max_z):
   mesh_node.mesh=mesh
   col_shape.shape=mesh.create_trimesh_shape()
 
-func batch(kind,point,scale,rot=0.):
+func batch(kind,point,scale,rot=0.,tree=null):
  if not batches.has(kind): batches[kind]=[]
- batches[kind].append(Transform3D(Basis(Vector3.UP,rot).scaled_local(scale),point))
+ batches[kind].append([Transform3D(Basis(Vector3.UP,rot).scaled_local(scale),point),tree])
 
 func populate(kind,mesh,tone,glow=0.,distance=0.,start=0.):
  if not batches.has(kind): return
  # Keep distant stands out of the near shadow cascades.
  var sectors={}
- for pose in batches[kind]:
+ for entry in batches[kind]:
+  var pose=entry[0]
   var tile=Vector2i(floori(pose.origin.x/48.),floori(pose.origin.z/48.))
   if not sectors.has(tile): sectors[tile]=[]
-  sectors[tile].append(pose)
+  sectors[tile].append(entry)
  var shared=basin.paint(tone,glow)
  if kind.begins_with("basalt"): shared=basin.flora.rock_mat
  elif kind.begins_with("stem"): shared=basin.forest.bark
@@ -267,15 +268,19 @@ func populate(kind,mesh,tone,glow=0.,distance=0.,start=0.):
   data.transform_format=MultiMesh.TRANSFORM_3D
   data.mesh=mesh
   data.instance_count=poses.size()
-  for i in data.instance_count: data.set_instance_transform(i,poses[i])
   var node=MultiMeshInstance3D.new()
+  for i in data.instance_count:
+   var entry=poses[i]
+   data.set_instance_transform(i,entry[0])
+   # Remember both detail levels so felling removes only this tree.
+   if entry[1]!=null: entry[1].slices.append([node,i,entry[0],start==0.])
   node.multimesh=data
   node.material_override=shared
   # Use identical bounds for the close and distant versions of a stand.
   # Both then switch at exactly the same camera position.
   if start>0. or kind=="sail" or kind.begins_with("stem"):
-   var bounds=AABB(poses[0].origin,Vector3.ZERO)
-   for pose in poses: bounds=bounds.expand(pose.origin)
+   var bounds=AABB(poses[0][0].origin,Vector3.ZERO)
+   for pose in poses: bounds=bounds.expand(pose[0].origin)
    node.custom_aabb=bounds.grow(14.)
   node.visibility_range_begin=start
   node.visibility_range_end=distance
@@ -378,7 +383,7 @@ func scenery():
    var q=p+Vector2.from_angle(rng.randf()*TAU)*rng.randf_range(0.,16.)
    if not open_ground(q,5.) or not scatter_clear(basin.ground(q.x,q.y),4.,exclusions): continue
    pillar(q,rng.randf_range(1.9,4.6),rng.randf_range(6.,24.))
- # Non-harvestable, luminous sail groves use their own silhouette and seed.
+ # Luminous sail groves use their own silhouette and seed.
  for j in 88:
   var center=Vector2(rng.randf_range(-370,370),rng.randf_range(-284,284))
   if center.x>90. and j%3!=0: continue
@@ -391,7 +396,8 @@ func scenery():
    var h=rng.randf_range(4.,12.)
    var rot=rng.randf()*TAU
    var width=.95+.19*sin(rot*3.+h)
-   batch("stem"+str(posmod(hash(q),3)),pos,Vector3(width,h/8.,width),rot)
+   var tree=basin.timber.register_sail(pos,h,width,basin.block(pos,.49,h+.9))
+   batch("stem"+str(posmod(hash(q),3)),pos,Vector3(width,h/8.,width),rot,tree)
    for k in 6:
     var angle=rot+TAU*k/6.
     var upper=k%2==0
@@ -399,11 +405,10 @@ func scenery():
     var level=(7.83-.14*floorf(k*.5)-(0. if upper else 1.12))*h/8.
     var length=(4.55 if upper else 3.76)+.72*cos(h+angle)
     var crown=pos+Vector3.UP*(level+.13)+axis*(length*.45)
-    batch("sail",crown,Vector3(length,1.79+.72*cos(h+angle),length*.72),angle)
+    batch("sail",crown,Vector3(length,1.79+.72*cos(h+angle),length*.72),angle,tree)
     if upper:
      var drop=crown+axis*(length*.14)-Vector3.UP*.09
-     batch("tip",drop,Vector3.ONE*(.88+.29*sin(rot+angle)),angle)
-   basin.block(pos,.49,h+.9)
+     batch("tip",drop,Vector3.ONE*(.88+.29*sin(rot+angle)),angle,tree)
  for i in 7: populate("basalt"+str(i),crag(i),"483e58")
  populate("basalt_chip",basin.flora.stone(4),"483e58",0.,145.)
  for v in 3:

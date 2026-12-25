@@ -62,6 +62,8 @@ var mode="intro"
 var page=0
 var target=null
 var harvest_target=null
+var cutting_body=null
+var cutter_only=false
 var harvest_hit=Vector3.ZERO
 var harvest_progress=0.
 var prompt=""
@@ -164,6 +166,7 @@ func sync_origin(p):
  if position!=-origin:
   player.position+=-origin-position
   position=-origin
+  for piece in world.timber.logs: piece.body.force_update_transform()
   # Static bodies otherwise stay in the old frame until the next physics tick.
   for body in find_children("*","StaticBody3D",true,false): body.force_update_transform()
  world.wilds.stream(Vector2(p.x,p.z))
@@ -246,6 +249,9 @@ func setup_world(key,revision=BASIN.Layout.VERSION):
 func select_world(key:String,revision=BASIN.Layout.VERSION,force=false):
  if key=="": revision=0
  if world.layout.key==key and world.layout.generator==revision and not force: return
+ harvest_target=null
+ cutting_body=null
+ harvest_progress=0.
  for node in [combat.view,combat,grader,strider,creatures,food,builder,rescue,world]:
   node.free()
  position=Vector3.ZERO
@@ -571,6 +577,7 @@ func find_target():
  beast=null
  carcass=null
  harvest_target=null
+ cutter_only=false
  prompt=""
  if building:
   var free_place=Input.is_key_pressed(KEY_ALT)
@@ -612,21 +619,37 @@ func find_target():
   if target.has("plant"): prompt="E    Gather "+food.KINDS[target.type].label+"    +"+str(target.amount)
   else: prompt="E    Gather "+LABELS[NODE_TO_BAG[target.type]]+"    +"+str(NODE_YIELD[target.type])
   find_harvest()
-  if harvest_target and combat.held==0: prompt+="    /    HOLD LMB    "+("Cut tree" if harvest_target.kind=="tree" else "Mine")
+  append_cut_prompt()
   return
  var fixture=near_fixture()
  if fixture!="":
   var bed_prompt="E / R    Rest until morning" if fmod(elapsed,Clock.DAY)>=Clock.SUNSET else "E / R    Rest after sunset"
   prompt={"core":"E    Manage settlement","bed":bed_prompt,"beacon":"E    Listen for survivors","heater":"E    Cook","workbench":"E    Use Workbench"}[fixture]
  if fixture!="bed" and can_rest(): prompt+=("    /    " if prompt!="" else "")+"R    Rest until morning"
- if prompt!="": return
+ if prompt!="":
+  find_harvest()
+  append_cut_prompt()
+  return
  if grader.active():
   prompt=grader.prompt()
   return
  find_harvest()
  if harvest_target:
-  prompt="HOLD LMB    "+("Cut Alien Tree    +%d Timber" if harvest_target.kind=="tree" else "Mine Boulder    +%d Stone")%(harvest_target.amount+(2 if has_gear("cutter_mk2") else 0))
-  if combat.held>0: prompt="1    Switch to the cutter"
+  prompt="HOLD LMB    "+cut_label() if combat.held==0 else "1    Switch to the cutter"
+
+func harvest_amount(rec):
+ return rec.amount+(rec.get("bonus",2) if has_gear("cutter_mk2") else 0)
+
+func cut_label():
+ match harvest_target.kind:
+  "tree": return "Fell Tree    /    %d logs"%world.timber.count_logs(harvest_target)
+  "log": return "Cut Log    +%d Timber"%harvest_amount(harvest_target)
+  "stump": return "Remove Stump    +1 Timber"
+ return "Mine Boulder    +%d Stone"%harvest_amount(harvest_target)
+
+func append_cut_prompt():
+ cutter_only=true
+ if harvest_target and combat.held==0: prompt+="    /    HOLD LMB    "+cut_label()
 
 # The beacon only needs E until first contact; after that a heater beside it can be used.
 # In a small cabin everything is in reach, so the one you are looking at wins, then the closest
@@ -689,11 +712,11 @@ func cook_food(d,count=1):
  else: say("You need "+food.need_text(d)+".",3.,"SUIT   /   KITCHEN")
 
 func find_harvest():
- # Raycast for harvestable tree or rock
+ harvest_target=null
  var space=get_world_3d().direct_space_state
  var rfrom=cam.global_position
  var rto=rfrom-cam.global_basis.z*4.3
- var rq=PhysicsRayQueryParameters3D.create(rfrom,rto,1)
+ var rq=PhysicsRayQueryParameters3D.create(rfrom,rto,3|world.timber.WOOD)
  var rhit=space.intersect_ray(rq)
  if not rhit.is_empty() and rhit.collider and rhit.collider.has_meta("harvestable"):
   var hrec=rhit.collider.get_meta("harvestable")
@@ -714,13 +737,19 @@ func update_harvest(dt):
   harvest_progress=0.
   beam.visible=false
   return
- var active=(combat.held==0 and not combat.blocking and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)) or (Input.is_physical_key_pressed(KEY_E) and not target and not beast)
+ if cutting_body!=harvest_target.body:
+  cutting_body=harvest_target.body
+  harvest_progress=0.
+ var active=(combat.held==0 and not combat.blocking and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)) or (Input.is_physical_key_pressed(KEY_E) and not cutter_only and not target and not beast)
  if not active:
   harvest_progress=max(0.,harvest_progress-dt*2.5)
   beam.visible=false
   return
  var spd=2.0 if has_gear("cutter_mk2") else 1.0
+ var previous=harvest_progress
  harvest_progress+=(dt*spd)/harvest_target.duration
+ if harvest_target.kind!="rock" and (previous==0. or int(previous*9.)!=int(harvest_progress*9.)):
+  world.timber.spray(harvest_hit)
  aim_beam(harvest_hit)
  if harvest_progress>=1.0:
   complete_harvest(harvest_target)
@@ -736,20 +765,26 @@ func aim_beam(at):
  beam.scale=Vector3(pulse,dist,pulse)
 
 func complete_harvest(hrec):
- var done=world.harvest_item(hrec.id)
+ var done=world.timber.collect(hrec) if hrec.kind in ["stump","log"] else world.harvest_item(hrec.id)
  harvest_progress=0.
  harvest_target=null
  beam.visible=false
  if not done: return
- var amt=done.amount+(2 if has_gear("cutter_mk2") else 0)
+ if done.kind=="tree":
+  world.timber.fell(done)
+  food.refresh(int(elapsed/Clock.DAY))
+  say("Cut the fallen logs for timber. Clear the stump for one more.",3.5,"SUIT   /   CUTTER")
+  save_game()
+  return
+ var amt=harvest_amount(done)
  bag[done.bag_idx]+=amt
  food.refresh(int(elapsed/Clock.DAY))
- if done.bag_idx==0 and bag[0]==amt and builder.pieces.size()==0:
-  say("Good timber. Mine a boulder for stone. Press B, then Tab, and choose Stations to find the workbench.",6.)
+ if done.kind=="log" and bag[0]==amt and builder.pieces.size()==0:
+  say("Timber +%d. "%amt+"Mine a boulder for stone. Press B, then Tab, and choose Stations to find the workbench.",6.)
  elif done.bag_idx==1 and bag[1]==amt and builder.pieces.size()==0:
   say("Solid stone. Press B to build, then Tab for the catalog. The workbench is under Stations.",6.)
  else:
-  say(("Harvested" if done.kind=="tree" else "Mined")+"  /  "+LABELS[done.bag_idx]+"  +"+str(amt),1.8,"SUIT   /   CUTTER")
+  say(("Mined" if done.kind=="rock" else "Harvested")+"  /  "+LABELS[done.bag_idx]+"  +"+str(amt),1.8,"SUIT   /   CUTTER")
  save_game()
 
 func dismantle_aimed():
@@ -950,7 +985,10 @@ func persist():
  var harvested=[]
  for i in world.harvestables.size():
   if world.harvestables[i].taken: harvested.append(i)
+ for tree in world.timber.grove:
+  if tree.taken: harvested.append(tree.id)
  var data={"version":5,"pos":[pos.x,pos.y,pos.z],"yaw":yaw,"pitch":pitch,"bag":bag,"gear":gear,"elapsed":elapsed,"warmth":warmth,"taken":taken,"harvested":harvested,"pieces":builder.serialize(),"heard":heard,"recoveries":recoveries,"food":food.serialize(),"combat":combat.serialize(),"creatures":creatures.serialize()}
+ data["woodcutting"]=world.timber.serialize()
  data["difficulty"]=difficulty
  if fallen!="": data["fallen"]=fallen
  data["issa"]=rescue.serialize()
@@ -974,7 +1012,7 @@ func load_game():
  var data=records.read_slot(save_path)
  if data==null or data.has("fallen") or fallen!="": return false
  difficulty=data.get("difficulty","Normal")
- select_world(data.get("world_seed",""),int(data.get("generator",0)))
+ select_world(data.get("world_seed",""),int(data.get("generator",0)),true)
  slot_name=data.get("slot_name","First Landing")
  played=data.get("played",data.elapsed)
  estimated_playtime=data.get("estimated_playtime",not data.has("played"))
@@ -990,6 +1028,7 @@ func load_game():
    n.root.visible=false
  for i in data.get("harvested",[]):
   world.harvest_item(int(i))
+ world.timber.restore(data.get("woodcutting",{}))
  if data.bag.size()==6:
   for i in 6: bag[i]=int(data.bag[i])
  elif data.bag.size()==5:
@@ -1035,6 +1074,21 @@ func shot(name):
  var path=OS.get_environment("LANDING_CAPTURES")
  if path!="": print("SHOT ",name," ",img.save_png(path+"/"+name+".png"))
 
+func verify_felling(tree,expected):
+ var before=bag[0]
+ complete_harvest(tree)
+ var wood=world.timber
+ assert(tree.taken and bag[0]==before and wood.stumps.has(tree.id))
+ for i in 100:
+  if wood.falls.is_empty(): break
+  await get_tree().physics_frame
+ assert(wood.logs.size()==wood.count_logs(tree))
+ for piece in wood.logs.duplicate():
+  complete_harvest(piece)
+  var saved=records.read_slot(save_path)
+  assert(saved!=null and saved.woodcutting.logs.size()==wood.logs.size())
+ assert(bag[0]==before+expected and wood.logs.is_empty())
+
 func verify():
  await get_tree().physics_frame
  await get_tree().physics_frame
@@ -1055,7 +1109,7 @@ func verify():
   if h.kind=="tree" and trees.size()<2: trees.append(h)
   if h.kind=="rock" and test_rock==null: test_rock=h
  assert(trees.size()==2 and test_rock!=null)
- complete_harvest(trees[0])
+ await verify_felling(trees[0],4)
  complete_harvest(test_rock)
  assert(bag[0]==4 and bag[1]==4)
  # Gather world nodes: 2 alloy (+4), 2 reeds (+4), 2 crystals (+2)
@@ -1106,11 +1160,11 @@ func verify():
  assert(workbench.craft(),"Failed crafting Alloy Cutter Mk II")
  assert(has_gear("cutter_mk2") and workbench.action.disabled and not workbench.craft())
  assert(bag==[4,4,4,2,1,0] and not craft_recipe(0))
+ resume_play()
  # Verify Cutter Mk II bonus yield (+6 instead of +4)
  var timber_before=bag[0]
- complete_harvest(trees[1])
+ await verify_felling(trees[1],6)
  assert(bag[0]==timber_before+6,"Expected +6 timber with Cutter Mk II")
- resume_play()
  # Browsing is reversible. Selecting changes the preview without spending materials.
  building=true
  builder.select_piece(0)
@@ -1169,7 +1223,6 @@ func verify():
  # Reload into fresh world/builder and verify harvested tree/rock stay harvested
  var saved_food=JSON.stringify(food.serialize())
  var saved_fight=JSON.stringify([combat.serialize(),creatures.serialize()])
- select_world("",0,true)
  bag=[0,0,0,0,0,0]
  gear={}
  heard=false
@@ -1181,6 +1234,12 @@ func verify():
  assert(JSON.stringify([combat.serialize(),creatures.serialize()])==saved_fight,"Fight state did not reload "+saved_fight)
  assert(creatures.companion and creatures.companion.pet)
  assert(world.harvestables[trees[0].id].taken and world.harvestables[trees[1].id].taken and world.harvestables[test_rock.id].taken,"Harvested state did not reload")
+ assert(world.timber.stumps.size()==2 and world.timber.logs.is_empty())
+ var old_timber=bag[0]
+ var stump=world.timber.stumps[trees[0].id]
+ complete_harvest(stump)
+ complete_harvest(stump)
+ assert(bag[0]==old_timber+1 and world.timber.stumps.size()==1)
  assert(has_gear("cutter_mk2") and has_gear("grader") and has_gear("spear") and has_gear("sling"),"Gear did not reload")
  assert(absf(world.height(6.,6.)-graded_y)<0.01,"Terrain edits did not reload: "+str(world.height(6.,6.))+" vs "+str(graded_y))
  assert(heard and world.nodes[7].taken and world.nodes[0].taken)
@@ -1189,6 +1248,25 @@ func verify():
  preload("res://test_weather.gd").verify(self)
  await verify_basin()
  verify_layouts()
+ # Outer trees use both near and distant batches. Save a partial harvest
+ # and load it into the same seed with a previously cleared stump.
+ var sail=world.timber.grove[0]
+ var sail_id=sail.id
+ var before=bag[0]
+ complete_harvest(sail)
+ assert(records.read_slot(save_path).woodcutting.falls.size()==1)
+ for i in 100:
+  if world.timber.falls.is_empty(): break
+  await get_tree().physics_frame
+ assert(world.timber.logs.size()==world.timber.count_logs(sail))
+ complete_harvest(world.timber.logs[0])
+ var left=world.timber.logs.size()
+ assert(load_game())
+ assert(world.timber.source(sail_id).taken and world.timber.stumps.has(sail_id))
+ assert(world.timber.logs.size()==left and not world.timber.stumps.has(trees[0].id))
+ for piece in world.timber.logs.duplicate(): complete_harvest(piece)
+ assert(bag[0]==before+6)
+ print("PASS red and sail trees, logs, both cutters, stump removal and partial reload")
  assert(save_game())
  preload("res://test_settlement.gd").verify(self)
  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
