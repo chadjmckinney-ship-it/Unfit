@@ -1,5 +1,9 @@
 shader_type sky;
 uniform float day = 1.0;
+uniform vec4 weather = vec4(0.0);
+uniform float clock = 0.;
+uniform float front_seed = 0.;
+uniform float bolt_angle = 0.;
 float hash(vec2 p){
  vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
  q+=dot(q,q.yzx+33.33);
@@ -48,7 +52,44 @@ void sky(){
  float sd=length(d-sun);
  col+=day*vec3(1.,.66,.33)*(.10/(sd+.035)+2.*(1.-smoothstep(.052,.055,sd)));
  vec2 cloud=d.xz/(h+.035)*1.8;
- float w=fb(cloud*vec2(.6,1.7));
- col=mix(col,horizon*1.1,smoothstep(.51,.83,w)*.52*exp(-h*2.8));
+ // Polar curtains hang behind the cloud deck.
+ if(weather.z>.001 && h>0.){
+  vec2 band=d.xz/(h+.21);
+  float wave=band.y+.34*sin(2.2*band.x+clock*.11)+.17*sin(4.9*band.x-clock*.16);
+  float edge=abs(wave+.92)-.55;
+  float rays=fb(vec2(band.x*24.+clock*.47,wave*.7));
+  vec3 glow=mix(vec3(.05,.94,.63),vec3(.52,.18,.93),smoothstep(-.04,.44,edge));
+  col+=weather.z*glow*(.19+rays*rays)*smoothstep(-.11,.03,edge)*exp(-max(edge,0.)*4.)*smoothstep(.04,.24,h);
+ }
+ if(weather.w>.001 && h>.03){
+  for(int j=0;j<3;j++){
+   float t=clock*.37+float(j)*4.37;
+   vec2 origin=vec2(hash(vec2(floor(t),front_seed)),hash(vec2(floor(t),float(j))))*3.-1.5;
+   float age=fract(t);
+   vec2 path=d.xz/(h+.12)-origin-vec2(2.3,-1.1)*age;
+   float along=dot(path,normalize(vec2(-2.3,1.1)));
+   float across=abs(dot(path,normalize(vec2(1.1,2.3))));
+   col+=vec3(1.3,1.75,2.)*weather.w*exp(-across*350.-abs(along)*10.)*smoothstep(-.02,0.,along)*sin(age*3.14159);
+  }
+ }
+ vec2 drift=vec2(-.018,.005)*clock+vec2(front_seed,0.);
+ float w=fb(cloud*vec2(.62,1.48)+drift);
+ float thick=fb(cloud*.74+drift*.72+vec2(1.7,w*.37));
+ float cover=smoothstep(.47-weather.x*.59,.85-weather.x*.52,w*.48+thick*.52);
+ vec3 silver=mix(vec3(.052,.087,.17),vec3(1.24,1.13,1.05),day);
+ vec3 base=mix(vec3(.012,.021,.056),vec3(.21,.32,.42),day);
+ vec3 vapor=mix(silver,base,clamp(thick*.72+weather.x*.68-.26,0.,1.));
+ vapor+=vec3(1.,.63,.33)*day*exp(-sd*5.)*(1.-thick)*1.7;
+ col=mix(col,vapor,cover*(.65+.35*weather.x)*smoothstep(-.1,.15,d.y));
+ col=mix(col,base,weather.x*.48)*(1.-.36*weather.x);
+ if(weather.y>.001){
+  vec2 axis2=vec2(sin(bolt_angle),cos(bolt_angle));
+  float angle=dot(normalize(d.xz+vec2(.0001)),axis2);
+  float side=dot(d.xz,vec2(-axis2.y,axis2.x));
+  float jag=.036*(n(vec2(h*62.,bolt_angle))-.5)+.07*(n(vec2(h*18.,1.))-.5);
+  float bolt=abs(side+.26*h+jag);
+  float light=exp(-bolt*390.)*smoothstep(.65,.98,angle)*(1.-smoothstep(.23,.43,h));
+  col+=vec3(.63,.8,1.)*weather.y*(.24+pow(max(angle,0.),9.)+light*4.);
+ }
  COLOR=col;
 }

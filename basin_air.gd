@@ -1,0 +1,124 @@
+extends Node3D
+
+# Stable world-space columns. Resample on movement, edits, or construction.
+# Each drop ends on the topmost deck, sloping roof or hillside in its column.
+const SIZE=34
+const COUNT=SIZE*SIZE*3
+var g
+var layers=[]
+var anchor=Vector2i(99999,99999)
+var revision=-1
+var piece_count=-1
+var had_rain=false
+var ceiling={}
+var crowns=[]
+
+func setup(game):
+ g=game
+ for i in 4:
+  var node=MultiMeshInstance3D.new()
+  var data=MultiMesh.new()
+  data.transform_format=MultiMesh.TRANSFORM_3D
+  data.use_custom_data=true
+  data.mesh=QuadMesh.new()
+  data.instance_count=[COUNT,COUNT/3,256,256][i]
+  node.multimesh=data
+  node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  var mat=ShaderMaterial.new()
+  mat.shader=preload("res://basin_air.gdshader")
+  mat.set_shader_parameter("kind",i)
+  node.material_override=mat
+  node.visible=false
+  add_child(node)
+  layers.append(node)
+ # Replace only non-harvestable sail crowns, preserving all collision.
+ for node in g.world.get_children():
+  if not node is MultiMeshInstance3D: continue
+  for pair in [["346c85",0.],["55cdd4",.47],["f2b56d",.67]]:
+   if node.material_override!=g.world.paint(pair[0],pair[1]): continue
+   var mat=ShaderMaterial.new()
+   mat.shader=preload("res://basin_crown.gdshader")
+   mat.set_shader_parameter("tint",Color(pair[0]))
+   mat.set_shader_parameter("glow",pair[1])
+   node.material_override=mat
+   crowns.append(mat)
+   break
+
+func roof_index():
+ ceiling.clear()
+ for rec in g.builder.pieces:
+  if rec.id not in ["roof","floor","foundation","stairs"]: continue
+  var pt=Vector2i(floori(rec.pos.x),floori(rec.pos.z))
+  if (pt-anchor).length()>30.: continue
+  for x in range(-2,3):
+   for z in range(-2,3):
+    var k=pt+Vector2i(x,z)
+    if not ceiling.has(k): ceiling[k]=[]
+    ceiling[k].append(rec)
+
+func surface(p):
+ var high=g.world.height(p.x,p.y)
+ for rec in ceiling.get(Vector2i(floori(p.x),floori(p.y)),[]):
+  var local=Vector3(p.x-rec.pos.x,0,p.y-rec.pos.z).rotated(Vector3.UP,-rec.rot_y)
+  if absf(local.x)>1.06 or absf(local.z)>1.06: continue
+  var y=rec.pos.y
+  if rec.id=="roof": y+=.73-local.z*.625
+  if rec.id=="stairs": y+=1.25-local.z*1.25
+  high=maxf(high,y)
+ return high
+
+# Wrap the grid as we walk so only newly visible rows need height queries.
+func populate(index,previous,reset):
+ var data=layers[index].multimesh
+ var size=SIZE if index==0 else 16
+ var stride=size*size
+ var rng=RandomNumberGenerator.new()
+ var bounds=AABB(g.pos-Vector3(23,65,23),Vector3(46,140,46))
+ data.custom_aabb=bounds
+ var splashes=layers[1].multimesh
+ if index==0: splashes.custom_aabb=bounds
+ var center=Vector2i(size/2,size/2)
+ var old=Rect2i(previous-center,Vector2i(size,size))
+ for j in data.instance_count:
+  var cell=anchor+Vector2i(j%size,(j/size)%size)-center
+  if not reset and old.has_point(cell): continue
+  var level=j/stride
+  var i=posmod(cell.x,size)+posmod(cell.y,size)*size+level*stride
+  rng.seed=hash(Vector3i(cell.x,cell.y,index*4+level))
+  var pt=Vector2(cell)+Vector2(rng.randf(),rng.randf())
+  var floor_y=surface(pt)
+  var pos=Vector3(pt.x,floor_y,pt.y)
+  var xf=Transform3D(Basis.IDENTITY,pos)
+  var seed_data=Color(rng.randf(),rng.randf(),rng.randf(),rng.randf())
+  data.set_instance_transform(i,xf)
+  data.set_instance_custom_data(i,seed_data)
+  # Share impact position and phase with the first layer of drops.
+  if index==0 and i<splashes.instance_count:
+   splashes.set_instance_transform(i,xf)
+   splashes.set_instance_custom_data(i,seed_data)
+
+func update_field(s):
+ var at=Vector2i(floori(g.pos.x),floori(g.pos.z))
+ var wet=s.rain>.015
+ var reset=revision!=g.world.land_revision or piece_count!=g.builder.pieces.size()
+ if reset or (at-anchor).length_squared()>=9 or (wet and not had_rain):
+  var previous=anchor
+  anchor=at
+  revision=g.world.land_revision
+  piece_count=g.builder.pieces.size()
+  roof_index()
+  if wet:
+   populate(0,previous,reset or not had_rain)
+  populate(2,previous,reset)
+  populate(3,previous,reset)
+ had_rain=wet
+ var strength=[s.rain,s.rain,s.twilight*(1.-s.rain),maxf(0.,s.flurry-.13)*.34*s.zone]
+ for i in layers.size():
+  var layer=layers[i]
+  layer.visible=strength[i]>.015 and s.zone>0.
+  if not layer.visible: continue
+  var mat=layer.material_override
+  mat.set_shader_parameter("climate",Vector4(strength[i],s.flurry,g.day,fposmod(g.elapsed,3600.)))
+ for mat in crowns:
+  mat.set_shader_parameter("gust",s.flurry*s.zone)
+  mat.set_shader_parameter("wet",s.wet)

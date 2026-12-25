@@ -3,6 +3,9 @@ render_mode unshaded,cull_disabled;
 uniform float light_level=1.;
 uniform int deck_count=0;
 uniform vec4 decks[64];
+uniform float gust=0.;
+uniform float afterglow=0.;
+varying vec2 meadow;
 void vertex(){
  vec3 p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
  for(int i=0;i<deck_count;i++){
@@ -10,11 +13,16 @@ void vertex(){
   if(dot(d,d)<2.4){VERTEX.y-=1.5;break;}
  }
  float sway=sin(p.z*.7+p.x*.3+TIME*1.65);
- VERTEX.x+=max(0.,VERTEX.y)*.24*sway;
+ meadow=p.xz;
+ vec3 lean=vec3(gust*(.32+.15*sin(p.z*.63-TIME*3.)),0.,0.);
+ VERTEX+=max(0.,VERTEX.y)*((vec4(lean,0.)*MODEL_MATRIX).xyz+vec3(.24*sway,0.,0.));
  VERTEX.y-=smoothstep(65.,93.,distance(p,CAMERA_POSITION_WORLD))*1.2;
  COLOR.rgb=mix(COLOR.rgb,COLOR.rbg,smoothstep(80.,230.,p.z)*.73);
  if(p.x>100.) COLOR.rgb*=vec3(1.75,.83,.57);
 }
 void fragment(){
  ALBEDO=COLOR.rgb*mix(vec3(.04,.09,.23),vec3(.47,.71,.66),light_level);
+
+ float patch=sin(meadow.x*.71+sin(meadow.y*.5))+cos(meadow.y*.79+meadow.x*.23);
+ ALBEDO+=vec3(.045,.83,.64)*afterglow*smoothstep(1.18,1.96,patch)*COLOR.g;
 }

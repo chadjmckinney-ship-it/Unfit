@@ -114,7 +114,8 @@ func _draw():
  var t=fmod(g.elapsed,g.Clock.DAY)
  var cold=t>=g.Clock.SUNSET
  panel(26,24,315,118)
- label(44,49,"DAY %02d   /   KHEPRI IX"%(1+int(g.elapsed/g.Clock.DAY)))
+ var forecast=g.weather.label.to_upper() if g.weather.label!="" else "KHEPRI IX"
+ label(44,49,"DAY %02d   /   "%(1+int(g.elapsed/g.Clock.DAY))+forecast,ORANGE if g.weather.rain>.06 and not g.weather.dry else ICE)
  label(44,75,("DARK   /   "+clock(ceili(g.Clock.DAY-t))+" to dawn" if cold else clock(ceili(g.Clock.SUNSET-t))+" to sunset"),ORANGE)
  for i in 3:
   var yy=96+i*19
@@ -260,6 +261,9 @@ func _draw():
    label(44,238,g.channel)
    draw_multiline_string(regular,Vector2(44,264),g.message,HORIZONTAL_ALIGNMENT_LEFT,403,17,4,PALE)
   else: comms(Vector2(26,510),g.channel,g.message,675)
+ elif not cold and g.weather.rain>.06 and not g.weather.dry and g.warmth<97.:
+  rect(26,520 if g.building else 581,420,45,PANEL)
+  label(44,548 if g.building else 609,"RAIN   /   A roof keeps your suit dry",ORANGE)
  elif cold and not g.shelter.sheltered and not g.shelter.warm_heater:
   rect(26,520 if g.building else 581,420,45,PANEL)
   label(44,548 if g.building else 609,"COLD   /   Seek shelter, heater, or wreck heat",ORANGE)

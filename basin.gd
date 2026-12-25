@@ -47,6 +47,7 @@ func build_limit(p:Vector2)->String:
 var grass=[]
 var smoke=[]
 const CHUNK_SIZE=18
+var land_revision=0
 var terrain_edits={}
 var terrain_chunks={}
 var terrain_colors=PackedColorArray()
@@ -214,6 +215,7 @@ func rebuild_terrain_chunk(cx,cz):
  ch.shape.shape=mesh.create_trimesh_shape()
 
 func refresh_terrain_area(min_x,max_x,min_z,max_z):
+ land_revision+=1
  if max_x>=-54. and min_x<=54. and max_z>=-54. and min_z<=54.:
   var cx0=clampi(floori((min_x+54.)/float(CHUNK_SIZE)),0,5)
   var cx1=clampi(floori((max_x+54.)/float(CHUNK_SIZE)),0,5)

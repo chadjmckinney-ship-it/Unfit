@@ -31,6 +31,7 @@ const INTRO=[
  ["SURVEY   /   KHEPRI  IX","Atmosphere breathable. Gravity 1.14 g. Category 9 deathworld. Permanent habitation deemed impossible."],
  ["MARA   /   SHIP AI","I checked your homeworld. Earth rates a twelve. You can stop looking so pleased with yourself."]]
 var world=BASIN.new()
+var weather
 var trip=preload("res://expedition.gd").new()
 var rescue=preload("res://rescue.gd").new()
 var builder=preload("res://build.gd").new()
@@ -236,6 +237,9 @@ func setup_world(key,revision=BASIN.Layout.VERSION):
  creatures.setup(self)
  add_child(strider)
  strider.setup(self)
+ weather=preload("res://basin_weather.gd").new()
+ world.add_child(weather)
+ weather.setup(self)
 
 # The title scene previews the original world. Recreate its world-dependent
 # nodes together before restoring saved resource indices or building pieces.
@@ -853,9 +857,14 @@ func climate(dt):
  day=Clock.sunlight(cycle)
  world.set_day(day)
  shelter=builder.shelter_state(pos)
+ weather.tick(dt)
  if cycle<Clock.SUNSET:
   night_seen=false
-  warmth=min(100.,warmth+dt*6.)
+  if weather.rain>.06 and not weather.dry:
+   # Rain chills a warm suit but cannot cause a daytime retrieval.
+   warmth-=minf(maxf(0.,warmth-55.),dt*.12*weather.rain*(1.-food.cold_resist())*cold_mult())
+  else:
+   warmth=min(100.,warmth+dt*6.)
  else:
   if not night_seen:
    say("Temperature falling. Get under a roof with walls, place a heater, or return to the wreck for emergency heat.",7.)
@@ -871,7 +880,7 @@ func climate(dt):
   elif pos.distance_to(WRECK_POS)<7.5:
    warmth=min(100.,warmth+dt*3.)
   else:
-   warmth-=dt*.202*(1.-food.cold_resist())*cold_mult()
+   warmth-=dt*.202*(1.-food.cold_resist())*cold_mult()*weather.exposure()
  if warmth<=0.:
   if end_run("Exposure"): return
   recoveries+=1
@@ -948,6 +957,7 @@ func persist():
  data["journey"]=trip.serialize()
  data["strider"]=strider.serialize()
  data["terrain"]=grader.serialize()
+ data["weather_release"]=weather.released if weather.released>=0. or not world.rescued else elapsed
  data["world_km"]=world.Wilds.WIDTH_KM
  if world.layout.key!="":
   data.version=6
@@ -1002,12 +1012,17 @@ func load_game():
  warmth=float(data.warmth)
  heard=bool(data.heard)
  rescue.restore(data.get("issa"))
+ weather.restore(data.get("weather_release"))
  strider.deserialize(data.get("strider"),not data.has("strider") and trip.had_network(data.get("journey")))
  trip.restore(data.get("journey"))
  recoveries=int(data.recoveries)
  update_camera()
  combat.deserialize(data.get("combat"))
  creatures.deserialize(data.get("creatures"))
+ day=Clock.sunlight(elapsed)
+ world.set_day(day)
+ shelter=builder.shelter_state(pos)
+ weather.tick(0.)
  resume_play()
  say("Link restored. M opens your map. Q scans nearby terrain." if world.rescued else "Link restored. Check your field log and press M for the rescue route.",4.)
  return true
@@ -1171,6 +1186,7 @@ func verify():
  assert(heard and world.nodes[7].taken and world.nodes[0].taken)
  shelter=builder.shelter_state(pos)
  assert(shelter.sheltered and shelter.warm_heater)
+ preload("res://test_weather.gd").verify(self)
  await verify_basin()
  verify_layouts()
  assert(save_game())

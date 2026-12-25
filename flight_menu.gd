@@ -476,6 +476,7 @@ func erase(r):
  else: notice.text="Save changed or is unavailable. Go back and check the list."
 
 func apply_prefs():
+ if game.weather.audio: game.weather.audio.volume=clampf(float(prefs.get_value("audio","ambience",.72)),0.,1.)
  sensitivity=clampf(float(prefs.get_value("controls","sensitivity",1.)),.25,3.)
  inverted=bool(prefs.get_value("controls","invert",false))
  var full=prefs.get_value("video","fullscreen",false)
@@ -524,6 +525,16 @@ func settings():
  slider.value_changed.connect(sensitivity_change.bind(amount))
  button("On" if inverted else "Off",675,407,311,44,toggle_y)
  button("View Controls",675,469,311,44,controls)
+ words("Environmental sound",292,526,311,19,WHITE,game.hud.bold)
+ var sound=HSlider.new()
+ sound.max_value=1.
+ sound.step=.01
+ sound.value=prefs.get_value("audio","ambience",.72)
+ place(sound,675,521,230,39)
+ var percent=words("%d%%"%roundi(sound.value*100),915,528,71,19,ICE,game.hud.mono,HORIZONTAL_ALIGNMENT_RIGHT)
+ sound.value_changed.connect(func(value):
+  percent.text="%d%%"%roundi(value*100)
+  change("audio","ambience",value))
  notice=words("Changes save automatically.",492,575,493,16,SOFT)
  button("Back",292,562,148,48,back)
 
