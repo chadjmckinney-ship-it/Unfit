@@ -897,16 +897,13 @@ func build_visuals(parent, id, is_ghost = false):
 			if not is_ghost:
 				world.lamp(parent, Vector3(0, 0.22, 0), "ffd28a", 2.8, 9.0)
 
+const SurfaceCollision = preload("res://surface_collision.gd")
+var fitted_shapes = {}
+
 func build_colliders(body, id):
-	if id in Storage.SIZES:
-		var bounds = Storage.SIZES[id]
-		_add_box_col(body, Vector3.UP * bounds.y * 0.5, bounds)
-		return
+	# Smooth surfaces for walking, solid rectangular construction and glazed walls.
+	# Everything else defaults to its assembled local shape, shared across placements.
 	match id:
-		"core":
-			_add_box_col(body, Vector3(0, 0.74, 0), Vector3(0.88, 1.48, 0.88))
-		"bed":
-			_add_box_col(body, Vector3(0, 0.24, 0), Vector3(0.92, 0.48, 1.84))
 		"foundation":
 			_add_box_col(body, Vector3(0, -0.12, 0), Vector3(2.0, 0.24, 2.0))
 		"floor":
@@ -919,61 +916,21 @@ func build_colliders(body, id):
 			_add_box_col(body, Vector3(0, 2.31, 0), Vector3(2.0, 0.38, 0.18))
 		"window":
 			_add_box_col(body, Vector3(0, WALL_H * 0.5, 0), Vector3(2.0, WALL_H, 0.18))
-		"pillar":
-			_add_box_col(body, Vector3(0, WALL_H * 0.5, 0), Vector3(0.24, WALL_H, 0.24))
 		"half_wall", "plank_half_wall":
 			_add_box_col(body, Vector3(0, 0.625, 0), Vector3(2.0, 1.25, 0.18))
-		"roof":
-			var slope_ang = atan2(1.25, 2.0)
-			var slope_len = sqrt(2.0 * 2.0 + 1.25 * 1.25)
-			_add_box_col(body, Vector3(0, 0.625, 0), Vector3(2.0, 0.16, slope_len), Vector3(slope_ang, 0, 0))
-		"roof_ridge":
-			var ra = atan2(0.625, 1.0)
-			var hl = sqrt(1.0 + 0.625 * 0.625)
-			_add_box_col(body, Vector3(0, 0.3125, 0.5), Vector3(2.0, 0.16, hl), Vector3(ra, 0, 0))
-			_add_box_col(body, Vector3(0, 0.3125, -0.5), Vector3(2.0, 0.16, hl), Vector3(-ra, 0, 0))
-		"roof_outer":
-			var sh = ConvexPolygonShape3D.new()
-			sh.points = PackedVector3Array([Vector3(-1, 1.25, -1), Vector3(-1, 0, 1), Vector3(1, 0, 1), Vector3(1, 0, -1), Vector3(-1, 1.10, -1), Vector3(-1, -0.15, 1), Vector3(1, -0.15, 1), Vector3(1, -0.15, -1)])
-			var cs = CollisionShape3D.new()
-			cs.shape = sh
-			body.add_child(cs)
-		"roof_inner":
-			var sh = ConvexPolygonShape3D.new()
-			sh.points = PackedVector3Array([Vector3(-1, 1.25, -1), Vector3(-1, 1.25, 1), Vector3(1, 0, 1), Vector3(1, 1.25, -1), Vector3(-1, 1.10, -1), Vector3(-1, 1.10, 1), Vector3(1, -0.15, 1), Vector3(1, 1.10, -1)])
-			var cs = CollisionShape3D.new()
-			cs.shape = sh
-			body.add_child(cs)
-		"roof_eave":
-			var ea = atan2(0.50, 1.05)
-			var el = sqrt(1.05 * 1.05 + 0.50 * 0.50)
-			_add_box_col(body, Vector3(0, 0.17, 0.525), Vector3(2.0, 0.14, el), Vector3(ea, 0, 0))
-		"gable":
-			_add_box_col(body, Vector3(0, 0.31, 0), Vector3(1.8, 0.62, 0.18))
-		"slope_wall":
-			_add_box_col(body, Vector3(-0.35, 0.55, 0), Vector3(1.3, 1.10, 0.18))
-		"slope_wall_r":
-			_add_box_col(body, Vector3(0.35, 0.55, 0), Vector3(1.3, 1.10, 0.18))
 		"stairs":
 			# Smooth walkable ramp collider
 			var ang = atan2(WALL_H, 2.0)
 			var rlen = sqrt(WALL_H * WALL_H + 4.0)
 			_add_box_col(body, Vector3(0, WALL_H * 0.5 - 0.08, 0), Vector3(1.96, 0.16, rlen), Vector3(ang, 0, 0))
-		"workbench":
-			_add_box_col(body, Vector3(0, 0.52, 0), Vector3(1.68, 1.04, 0.90))
-		"heater":
-			_add_box_col(body, Vector3(0, 0.5, 0), Vector3(0.76, 1.0, 0.76))
-		"beacon":
-			_add_box_col(body, Vector3(0, 0.5, 0), Vector3(1.26, 1.0, 0.64))
-		"table":
-			_add_box_col(body, Vector3(0, 0.39, 0), Vector3(1.48, 0.78, 0.86))
-		"chair":
-			_add_box_col(body, Vector3(0, 0.24, 0), Vector3(0.48, 0.48, 0.46))
-			_add_box_col(body, Vector3(0, 0.72, -0.22), Vector3(0.46, 0.54, 0.08))
 		"rug":
 			_add_box_col(body, Vector3(0, 0.008, 0), Vector3(2.04, 0.016, 1.44))
-		"lamp":
-			_add_box_col(body, Vector3(0, 0.19, 0), Vector3(0.28, 0.38, 0.28))
+		_:
+			# Old saves can contain unavailable pieces. Keep their records on reload.
+			if piece_def(id).id != id: return
+			if not fitted_shapes.has(id):
+				fitted_shapes[id] = SurfaceCollision.from_model(body.get_parent())
+			SurfaceCollision.attach(body, fitted_shapes[id])
 
 func local_sockets(id):
 	var s = []
@@ -1055,6 +1012,11 @@ func update_preview(cam, player_pos, bag, free_place = false):
 			hit_on_build = true
 	else:
 		hit_pos = world.ground(hit_pos.x, hit_pos.z)
+
+	# Allow dismantling through a rack's open center without hovering new pieces on empty air.
+	if not containers.is_empty():
+		var target = space.intersect_ray(PhysicsRayQueryParameters3D.create(ray_from, hit.position if hit else ray_to, Storage.RACK_TARGET))
+		if target: aim_dismantle = target.collider.get_meta("piece")
 
 	var candidate_pos = hit_pos
 	var candidate_rot = free_rot
@@ -1148,7 +1110,7 @@ func validate_placement(d, p, rot_y, player_pos, bag):
 		query.shape = BoxShape3D.new()
 		query.shape.size = bounds - Vector3.ONE * 0.04
 		query.transform = Transform3D(Basis(Vector3.UP, rot_y), to_global(p + Vector3.UP * bounds.y * 0.5))
-		query.collision_mask = 2
+		query.collision_mask = 2 | Storage.RACK_TARGET
 		if not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty():
 			preview_reason = "Leave space for storage"
 			return false
@@ -1207,6 +1169,7 @@ func place_piece(id, p, rot_y):
 	if id in Inventory.STORAGE:
 		rec.merge({"title":piece_def(id).name, "stock":Inventory.empty(Inventory.STORAGE[id])})
 		containers.append(rec)
+		Storage.add_target(rec)
 	elif id == "core":
 		rec.merge({"title": "Settlement %02d" % (cores.size()+1), "tier": 0, "active": false, "region": world.wilds.index_at(Vector2(p.x,p.z))})
 		cores.append(rec)

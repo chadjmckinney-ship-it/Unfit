@@ -229,6 +229,7 @@ func fire(w,hull):
   var rubble=w.part(hull.get_parent(),w.flora.stone(i),w.ground(foot.x,foot.z),Vector3(r,1.12,r),"39414a")
   rubble.material_override=w.flora.rock_mat
   rubble.rotation.y=.83*i
+  w.solid(w.surface_shape(rubble.mesh),rubble.transform)
   var plate=panel(hull,Vector3(.24,-.18,1.79+.51*i),Vector3(1.7,.18,.66),"39414a")
   plate.rotation=Vector3(.31*sin(i*4.),.14*i,-.24)
  var base=hull.position+hull.basis*Vector3(.51,2.71,-1.17)

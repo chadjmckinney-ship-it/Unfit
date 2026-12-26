@@ -23,7 +23,6 @@ func setup(g):
  var hull=w.group(pod,Vector3(0,.12,-2.25))
  hull.rotation.z=-.18
  hull.rotation.x=.15
- w.block(hull.global_position,1.54,4.2)
  w.orb(hull,Vector3(0,1.36,0),Vector3(3.,4.3,2.9),"a4bbc4")
  for side in [-1,1]:
   w.box(hull,Vector3(side*1.34,1.35,0),Vector3(.22,2.52,1.1),"db603a").rotation.z=-side*.17
@@ -31,6 +30,9 @@ func setup(g):
  w.orb(hull,Vector3(0,1.85,.73),Vector3(2.72,3.13,1.68),"182b40")
  for i in 7: w.box(hull,Vector3((i-3)*.21,3.12,1.1),Vector3(.14,.15,.18),"ffab55",2.)
  w.rod(hull,Vector3(.82,2.,-.3),Vector3(.82,6.,-.3),.06,"47394e")
+ # Capture the shell, landing legs and aerial before adding the signal effect.
+ var pose=w.global_transform.affine_inverse()*hull.global_transform
+ w.register_block(pose.origin,1.54,w.SurfaceCollision.from_model(hull),pose)
  pulse=w.group(hull,Vector3(.82,6.,-.3))
  w.orb(pulse,Vector3.ZERO,Vector3.ONE*.48,"ff784a",4.)
  w.rod(pulse,Vector3.ZERO,Vector3.UP*18.,.061,"ff9865",2.8)

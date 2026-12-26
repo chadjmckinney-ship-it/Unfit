@@ -1171,6 +1171,7 @@ func verify():
   if h.kind=="tree" and trees.size()<2: trees.append(h)
   if h.kind=="rock" and test_rock==null: test_rock=h
  assert(trees.size()==2 and test_rock!=null)
+ await preload("res://test_collision.gd").verify(self)
  # A log falling onto a boulder must hit the stone, not an invisible column.
  var rock_center=test_rock.root.global_position
  var probe=PhysicsRayQueryParameters3D.create(rock_center+Vector3.UP*7.,rock_center,1)

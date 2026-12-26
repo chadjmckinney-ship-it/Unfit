@@ -3,6 +3,8 @@ extends Node3D
 var rng=RandomNumberGenerator.new()
 var mats={}
 var blockers=[]
+const SurfaceCollision=preload("res://surface_collision.gd")
+var surface_shapes={}
 var nodes=[]
 var harvestables=[]
 var timber=preload("res://woodcutting.gd").new()
@@ -186,26 +188,28 @@ func clear_at(p,r):
  return true
 func clear_for_build(p,r):
  return clear_at(p,r)
-func block(p,r,h=6.):
- var sh=CylinderShape3D.new()
- sh.radius=r
- sh.height=h
- var center=Vector3(p.x,height(p.x,p.z)+h*.5-.5,p.z)
- return register_block(p,r,sh,Transform3D(Basis.IDENTITY,center))
-
-func register_block(p,r,shape,pose):
- # Keep placement and navigation footprints independent of the physical surface.
+func footprint(p,r):
+ # The order and radii also determine seeded scatter and saved resource IDs.
  var idx=blockers.size()
  blockers.append(Vector3(p.x,r,p.z))
+ return idx
+
+func surface_shape(mesh):
+ if not surface_shapes.has(mesh):
+  surface_shapes[mesh]=SurfaceCollision.from_faces(mesh.get_faces())
+ return surface_shapes[mesh]
+
+func solid(shape,pose):
  var sb=StaticBody3D.new()
  sb.collision_layer=1
  sb.collision_mask=0
- var cs=CollisionShape3D.new()
- cs.shape=shape
- sb.add_child(cs)
+ SurfaceCollision.attach(sb,shape)
  sb.transform=pose
  add_child(sb)
- return {"body":sb,"idx":idx}
+ return sb
+
+func register_block(p,r,shape,pose):
+ return {"body":solid(shape,pose),"idx":footprint(p,r)}
 
 func terrain():
  terrain_mat.shader=preload("res://basin_ground.gdshader")
@@ -281,13 +285,14 @@ func tree(p,s):
  var g=group(self,p)
  g.scale=Vector3.ONE*s
  g.rotation.y=rng.randf()*TAU
- var blk=block(p,.52*s,5.36*s+.55)
+ # Only the woody trunk, fork and branches are solid. The crown moves in wind.
+ forest.plant(self,g,harvestables.size())
+ var blk=register_block(p,.52*s,surface_shape(g.get_child(0).mesh),g.transform)
  var hrec={"id":harvestables.size(),"kind":"tree","height":5.36*s,"root":g,"body":blk.body,"blocker_idx":blk.idx,"pos":p,"scale":s,"taken":false,"duration":1.15}
  blk.body.set_meta("harvestable",hrec)
  harvestables.append(hrec)
  # Preserve six legacy pod draws per crown. Variants use a private stream.
  for k in 18: rng.randf()
- forest.plant(self,g,hrec.id)
 
 func wreck():
  salvage.grain=grain
@@ -297,7 +302,7 @@ func wreck():
   var z=j*1.36
   var rad=1.68 if j<2 else 1.68-(j-1)*.32
   salvage.section(self,g,j,z,rad)
-  block(g.to_global(Vector3(0,1.2,z)),rad+.1)
+  footprint(g.transform*Vector3(0,1.2,z),rad+.1)
  salvage.panel(g,Vector3(0,1.81,4.96),Vector3(1.46,.38,.52),"27333c",.14).rotation.x=.42
  for i in [-1,1]:
   var wing=group(g,Vector3(i*1.35,.83,-1))
@@ -307,7 +312,7 @@ func wreck():
   salvage.panel(wing,Vector3(i*3.32,0,0),Vector3(.42,.38,2.65),"e95627")
   for k in 3:
    salvage.panel(wing,Vector3(i*1.65,.17,-.75+.72*k),Vector3(2.5,.05,.09),"1b3441")
-  for k in 4: block(wing.to_global(Vector3(i*k,0,0)),1.14)
+  for k in 4: footprint(g.transform*wing.transform*Vector3(i*k,0,0),1.14)
  for x in [-.95,.95]:
   var eng=group(g,Vector3(x,2.85,-3.3))
   for j in 3:
@@ -331,6 +336,7 @@ func wreck():
  for i in 36: rng.randf()
  salvage.fire(self,g)
  salvage.combine(g)
+ solid(SurfaceCollision.from_model(g),g.transform)
 
 func resource_node(p,type):
  var g=group(self,p)

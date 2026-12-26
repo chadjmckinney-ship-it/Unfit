@@ -62,7 +62,12 @@ func add_part():
      world.rod(self,a,b,.13,"283749")
      world.rod(self,b,Vector3(0,3.65,z),.12,"dce1cf")
      world.rod(self,a+Vector3.UP*.25,a+Vector3.UP*.6,.14,"ff753f")
-     world.block(to_global(a),.15)
+     var post=CylinderShape3D.new()
+     post.radius=.14
+     post.height=b.y-a.y
+     var pose=world.global_transform.affine_inverse()*global_transform
+     pose.origin=pose*((a+b)*.5)
+     world.register_block(pose.origin,.15,post,pose)
    for side in [-1,1]:
     world.box(self,Vector3(1.91*side,2.6,0),Vector3(.18,.22,4.),"ced4bd")
    world.rod(self,Vector3(0,3.66,-2.1),Vector3(0,3.66,2.1),.13,"384153")

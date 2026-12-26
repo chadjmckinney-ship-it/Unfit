@@ -1,5 +1,8 @@
 extends RefCounted
 const Inventory=preload("res://inventory.gd")
+const SurfaceCollision=preload("res://surface_collision.gd")
+# Only storage interaction, dismantling and spacing queries opt into this layer.
+const RACK_TARGET=1<<5
 const SIZES={"chest":Vector3(1.16,.78,.78),"large_chest":Vector3(1.65,.98,.88),
  "cupboard":Vector3(1.12,1.85,.64),"log_rack":Vector3(1.85,1.08,.95),"stone_pile":Vector3(1.56,.76,1.25)}
 const STEEL="374a52"
@@ -70,20 +73,43 @@ static func contents(w,parent,id,qty):
    rock.material_override=w.flora.rock_mat
    rock.rotation.y=i*1.7
 
+static func add_target(rec):
+ if rec.id not in ["log_rack","stone_pile"]: return
+ var target=StaticBody3D.new()
+ target.collision_layer=RACK_TARGET
+ target.collision_mask=0
+ target.set_meta("piece",rec)
+ var box=BoxShape3D.new()
+ box.size=SIZES[rec.id]
+ SurfaceCollision.attach(target,box)
+ target.position.y=box.size.y*.5
+ rec.node.add_child(target)
+
 static func update_fill(w,rec):
  if rec.id not in ["log_rack","stone_pile"]: return
- var old=rec.node.get_node_or_null("Contents")
- if old: old.free()
- var parent=w.group(rec.node,Vector3.ZERO)
- parent.name="Contents"
  var amount=0
  for s in rec.stock:
   if s: amount+=s[1]
+ var count=ceili(amount/5.)
+ if rec.get("shown_count",0)==count: return
+ rec.shown_count=count
+ var old=rec.node.get_node_or_null("Contents")
+ if old: old.free()
+ if not count: return
+ var parent=w.group(rec.node,Vector3.ZERO)
+ parent.name="Contents"
  contents(w,parent,rec.id,amount)
+ # Each visible stack is solid only for as long as it exists.
+ var body=StaticBody3D.new()
+ body.collision_layer=2
+ body.collision_mask=0
+ body.set_meta("piece",rec)
+ SurfaceCollision.attach(body,SurfaceCollision.from_model(parent))
+ parent.add_child(body)
 
 static func aimed(g):
  var origin=g.cam.global_position
- var query=PhysicsRayQueryParameters3D.create(origin,origin-g.cam.global_basis.z*4.3,3)
+ var query=PhysicsRayQueryParameters3D.create(origin,origin-g.cam.global_basis.z*4.3,3|RACK_TARGET)
  var hit=g.get_world_3d().direct_space_state.intersect_ray(query)
  if not hit.is_empty() and hit.collider.has_meta("piece"):
   var rec=hit.collider.get_meta("piece")

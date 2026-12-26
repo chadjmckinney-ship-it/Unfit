@@ -10,6 +10,8 @@ var cover=PackedVector2Array()
 var places={}
 var trees=[]
 var spires=[]
+var crag_meshes=[]
+var stalk_meshes=[]
 var axes=PackedFloat32Array()
 var samples=PackedFloat32Array()
 var points=PackedVector3Array()
@@ -248,8 +250,12 @@ func refresh_area(min_x,max_x,min_z,max_z):
   col_shape.shape=mesh.create_trimesh_shape()
 
 func batch(kind,point,scale,rot=0.,tree=null):
+ return batch_pose(kind,Transform3D(Basis(Vector3.UP,rot).scaled_local(scale),point),tree)
+
+func batch_pose(kind,pose,tree=null):
  if not batches.has(kind): batches[kind]=[]
- batches[kind].append([Transform3D(Basis(Vector3.UP,rot).scaled_local(scale),point),tree])
+ batches[kind].append([pose,tree])
+ return pose
 
 func populate(kind,mesh,tone,glow=0.,distance=0.,start=0.):
  if not batches.has(kind): return
@@ -296,14 +302,16 @@ func pillar(p:Vector2,r:float,h:float):
  spires.append(p)
  var foot=basin.ground(p.x,p.y)
  var style=posmod(hash(p),7)
- batch("basalt"+str(style),foot+Vector3.UP*(h*.5-1.5),Vector3(r,h+3.,r),p.x)
+ var center=foot+Vector3.UP*(h*.5-1.5)
+ var extent=Vector3(r,h+3.,r)
+ var pose=batch("basalt"+str(style),center,extent,p.x)
+ basin.register_block(foot,r*.92,basin.surface_shape(crag_meshes[style]),pose)
  # Fallen slabs are confined to the base of the crag.
  for j in 11:
   var offset=Vector2.from_angle(j*2.4+p.x)*r*(.65+.37*absf(sin(p.y+j)))
   var at=basin.ground(p.x+offset.x,p.y+offset.y)
   var size=r*(.11+.155*absf(cos(j*1.68+p.y)))
   batch("basalt_chip",at-Vector3.UP*size*.25,Vector3(size,size*.97,size*.74),j+p.y)
- basin.block(foot,r*.92,h+.5)
 
 # Split a weathered outcrop into a central stack and leaning buttresses.
 # Keep the footprint within the original pillar's clearance.
@@ -366,6 +374,8 @@ func scatter_clear(p:Vector3,r:float,exclusions:Array)->bool:
  return true
 
 func scenery():
+ for i in 7: crag_meshes.append(crag(i))
+ for i in 3: stalk_meshes.append(basin.forest.stalk(i,true))
  var exclusions=[]
  if basin.layout.generator<=3:
   for pair in [[.41,242.],[-.68,-235.],[1.76,179.]]:
@@ -396,8 +406,12 @@ func scenery():
    var h=rng.randf_range(4.,12.)
    var rot=rng.randf()*TAU
    var width=.95+.19*sin(rot*3.+h)
-   var tree=basin.timber.register_sail(pos,h,width,basin.block(pos,.49,h+.9))
-   batch("stem"+str(posmod(hash(q),3)),pos,Vector3(width,h/8.,width),rot,tree)
+   var style=posmod(hash(q),3)
+   var size=Vector3(width,h/8.,width)
+   var pose=Transform3D(Basis(Vector3.UP,rot).scaled_local(size),pos)
+   var block=basin.register_block(pos,.49,basin.surface_shape(stalk_meshes[style]),pose)
+   var tree=basin.timber.register_sail(pos,h,width,block)
+   batch_pose("stem"+str(style),pose,tree)
    for k in 6:
     var angle=rot+TAU*k/6.
     var upper=k%2==0
@@ -409,10 +423,10 @@ func scenery():
     if upper:
      var drop=crown+axis*(length*.14)-Vector3.UP*.09
      batch("tip",drop,Vector3.ONE*(.88+.29*sin(rot+angle)),angle,tree)
- for i in 7: populate("basalt"+str(i),crag(i),"483e58")
+ for i in 7: populate("basalt"+str(i),crag_meshes[i],"483e58")
  populate("basalt_chip",basin.flora.stone(4),"483e58",0.,145.)
  for v in 3:
-  populate("stem"+str(v),basin.forest.stalk(v,true),"352945",0.,94.)
+  populate("stem"+str(v),stalk_meshes[v],"352945",0.,94.)
   populate("stem"+str(v),basin.forest.stalk(v,false),"352945",0.,0.,94.)
  populate("sail",basin.forest.sail(true),"346c85",0.,94.)
  populate("sail",basin.forest.sail(false),"346c85",0.,0.,94.)
