@@ -12,7 +12,7 @@ func _init():
   var U=PackedVector2Array()
   var n=d.p.size()/3
   var keep={}
-  for i in d.bones.size(): keep[i]=d.bones[i][0] in ["head","jawl","jawr"] or d.bones[i][0].ends_with("3")
+  for i in d.bones.size(): keep[i]=d.bones[i][0] in ["head","jawl","jawr"] or d.bones[i][0].right(1) in ["3","4"]
   for i in n:
    P.append(Vector3(d.p[i*3],d.p[i*3+1],d.p[i*3+2]))
    N.append(Vector3(d.n[i*3],d.n[i*3+1],d.n[i*3+2]).normalized())

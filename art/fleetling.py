@@ -7,7 +7,7 @@ bones=[["body",-1,[0,1.04,.2]],["chest",0,[0,1.08,-.18]],["neck",1,[0,1.14,-.36]
  ["tail1",0,[0,1.1,.46]],["tail2",6,[0,1.07,.76]],["tail3",7,[0,1.14,1.04]]]
 for s,m in (("l",-1),("r",1)):
     n=len(bones); bones+=[["f%s1"%s,1,[m*.115,1.03,-.27]],["f%s2"%s,n,[m*.14,.73,-.11]],["f%s3"%s,n+1,[m*.13,.36,-.285]]]
-    bones+=[["h%s1"%s,0,[m*.105,1.06,.28]],["h%s2"%s,n+3,[m*.15,.76,.12]],["h%s3"%s,n+4,[m*.14,.45,.47]]]
+    bones+=[["h%s1"%s,0,[m*.105,1.06,.28]],["h%s2"%s,n+3,[m*.15,.76,.12]],["h%s3"%s,n+4,[m*.14,.45,.47]],["f%s4"%s,n+2,[m*.13,.145,-.286]],["h%s4"%s,n+5,[m*.14,.145,.439]]]
 names=[b[0] for b in bones]
 B=Body()
 # Deep keel of a chest, a waist you could close your hands around, then all haunch
@@ -41,6 +41,7 @@ for leg,x,y,z,tz in FEET:
     B.cone(b,(x,y,z),(x,.16,tz+.014),.03,.024,HIDE,.03,True)
     B.cone(b,(x,y-.05,z+.022),(x,.18,tz+.036),.014,.012,HIDE,.02,True)
     B.ball(b,(x,.145,tz+.014),(.03,.034,.034),HIDE,.025,True)
+    b=leg+"*4"
     B.cone(b,(x,.14,tz+.008),(x,.085,tz-.03),.026,.028,HIDE,.02,True)
     B.cone(b,(x,.072,tz-.036),(x,.022,tz-.052),.033,.045,TOE,.006,True)
     B.ball(b,(x,.02,tz-.072),(.036,.034,.05),TOE,.012,True)

@@ -3,11 +3,13 @@ extends Node3D
 # The game keeps turning its plain hip, head and tail nodes; follow() copies those onto the
 # skeleton and adds what they can't do: knees, hocks, paws, jaw and breathing.
 
-const MODELS={"grimmaw":preload("res://models/grimmaw.res"),"fleetling":preload("res://models/fleetling.res")}
+const MODELS={"grimmaw":preload("res://models/grimmaw.res"),"fleetling":preload("res://models/fleetling.res"),"strider":preload("res://models/strider.res")}
 # How each one moves. Pairs are walk then run. toe runs from the last leg joint to the ball of the foot, front then hind.
 const WAYS={
  "grimmaw":{"toe":[Vector3(0,-.15,-.17),Vector3(0,-.22,-.26)],"runs":[2.9,6.],"stride":[1.15,2.5],"trot":0.,"top":6.5,"duty":[.62,.3],"lift":[.17,.3,.24],"bounce":.05,"pitch":.09,"arch":.13,"gallop":[.5,0.,.62,.12]},
- "fleetling":{"toe":[Vector3(0,-.355,-.095),Vector3(0,-.445,-.13)],"runs":[2.6,7.],"stride":[.95,3.3],"trot":.32,"top":9.,"duty":[.62,.25],"lift":[.13,.26,.2],"bounce":.1,"pitch":.1,"arch":.14,"gallop":[.46,0.,.56,.08]}}
+ "fleetling":{"toe":[Vector3(0,-.355,-.095),Vector3(0,-.445,-.13)],"tip":-.04,"lock":.3,"fold":[1.1,1.8,.75,1.2],"runs":[2.6,7.],"stride":[.95,3.3],"trot":.32,"top":9.,"duty":[.62,.25],"lift":[.13,.26,.2],"bounce":.1,"pitch":.1,"arch":.14,"gallop":[.46,0.,.56,.08]},
+ # Walks by its own rules, in strider_body.gd
+ "strider":{"toe":[Vector3(0,-1.72,-.04),Vector3(0,-1.96,-.34)],"tip":-.3,"lock":.22,"fold":[1.05,1.6,.7,1.1]}}
 const SHADER=preload("res://beast.gdshader")
 static var plain
 static var flayed
@@ -74,6 +76,10 @@ func measure():
   var front=n[0]=="f"
   limbs.append({"n":n,"front":front,"root":a,"ankle":c,"toe":way.toe[0 if front else 1],
    "la":u.length(),"lb":v.length(),"ua":u.angle(),"ub":v.angle(),"i":index[n+"1"],"j":index[n+"2"],"k":index[n+"3"]})
+  # Hoofed legs have a joint above the hoof as well, so the one higher up can lock straight
+  if index.has(n+"4"):
+   var d=at(n+"4")
+   limbs[-1].merge({"m":index[n+"4"],"fetlock":d,"b":v,"c":Vector2(d.y-c.y,d.z-c.z)})
 
 func at(name): return rest[index[name]]
 func bend(name,x,y=0.,z=0.): bones.set_bone_pose_rotation(index[name],Quaternion.from_euler(Vector3(x,y,z)))
@@ -158,6 +164,9 @@ func follow(c,dt,open):
    if not l.front: ball.z-=.06*run
    ball.y+=ball.x*slope.x+ball.z*slope.y
    var parent=ribs if l.front else hips
+   if l.has("m"):
+    stand(l,parent,ground,ball,foot*.8,folding(l,p,duty,run)*going,along*going)
+    continue
    var goal=parent.affine_inverse()*(ground*(ball-Basis(Vector3.RIGHT,foot)*l.toe))
    reach(l,goal-(l.root-at("chest" if l.front else "body")),foot-c.rig.rotation.x-pitch-(arch if l.front else 0.))
  if lying>.01:
@@ -165,6 +174,7 @@ func follow(c,dt,open):
    var to=LIE[l.n[0]]
    for q in [[l.i,to[0]],[l.j,to[1]],[l.k,to[2]]]:
     bones.set_bone_pose_rotation(q[0],bones.get_bone_pose_rotation(q[0]).slerp(Quaternion(Vector3.RIGHT,q[1]),lying))
+   if l.has("m"): bones.set_bone_pose_rotation(l.m,bones.get_bone_pose_rotation(l.m).slerp(Quaternion(),lying))
  if c.has_meta("tail"):
   var wag=c.get_meta("tail").rotation.y
   var sway=going*(1.-run)*.09*sin(turn+.6)
@@ -222,8 +232,46 @@ func reach(l,to,foot):
  bones.set_bone_pose_rotation(l.i,Quaternion(Vector3.BACK,out)*Quaternion(Vector3.RIGHT,one))
  bones.set_bone_pose_rotation(l.j,Quaternion(Vector3.RIGHT,two-one))
  bones.set_bone_pose_rotation(l.k,Quaternion(Vector3.RIGHT,foot-two))
+# A hoofed leg folds one way only: locked while it carries weight, tucked while it swings.
+# How far the front knee or the hock is folded at this point in the stride:
+func folding(l,p,duty,run):
+ if p<duty: return 0.
+ var s=sin(PI*pow((p-duty)/(1.-duty),.8))
+ return s*s*(-lerpf(way.fold[0],way.fold[1],run) if l.front else lerpf(way.fold[2],way.fold[3],run))
+# Set that fold first, then let shoulder and elbow (hip and knee) put the hoof on its spot.
+# frame maps a level space at the animal's feet into the skeleton. tilt is the hoof rolling over its toe.
+func stand(l,parent,frame,ball,tilt,fold,along):
+ var tip=ball+Vector3(0,0,way.tip)
+ var ankle=tip+Basis(Vector3.RIGHT,tilt)*(l.fetlock-l.ankle-l.toe-Vector3(0,0,way.tip))
+ # The shoulder blade and pelvis swing a little with the leg
+ var base=l.root-at("chest" if l.front else "body")+Vector3(0,0,-along*.2)
+ bones.set_bone_pose_position(l.i,base)
+ var to=parent.affine_inverse()*(frame*ankle)-base
+ # Weight on a front leg stands it up straight
+ if l.front: fold+=way.lock
+ var low=l.b+l.c.rotated(fold)
+ var lb=low.length()
+ var side=to.x-(l.fetlock.x-l.root.x)
+ var t=Vector2(Vector2(to.y,side).length()*signf(to.y),to.z)
+ var full=l.la+lb
+ var d=maxf(t.length(),absf(l.la-lb)+l.la*.1)
+ if d>full*.97: d=full*(.998-.028*exp(-(d/full-.97)/.028))
+ var line=t.angle()
+ var a=acos(clampf((l.la*l.la+d*d-lb*lb)/(2.*l.la*d),-1.,1.))
+ var upper=line+(-a if l.front else a)
+ var lower=(Vector2.from_angle(line)*d-Vector2.from_angle(upper)*l.la).angle()
+ var one=angle_difference(l.ua,upper)
+ var two=angle_difference(low.angle(),lower)
+ var i=Quaternion(Vector3.BACK,atan2(side,-to.y))*Quaternion(Vector3.RIGHT,one)
+ var j=Quaternion(Vector3.RIGHT,two-one)
+ var k=Quaternion(Vector3.RIGHT,fold)
+ bones.set_bone_pose_rotation(l.i,i)
+ bones.set_bone_pose_rotation(l.j,j)
+ bones.set_bone_pose_rotation(l.k,k)
+ bones.set_bone_pose_rotation(l.m,((parent.basis*Basis(i*j*k)).inverse()*frame.basis*Basis(Vector3.RIGHT,tilt)).orthonormalized().get_rotation_quaternion())
 func limp(dt):
  for l in limbs:
   var to=[-.15,-.45,-.5] if l.front else [.25,-.35,-.4]
   for q in [[l.i,to[0]],[l.j,to[1]],[l.k,to[2]]]:
    bones.set_bone_pose_rotation(q[0],bones.get_bone_pose_rotation(q[0]).slerp(Quaternion(Vector3.RIGHT,q[1]),1.-exp(-dt*8.)))
+  if l.has("m"): bones.set_bone_pose_rotation(l.m,bones.get_bone_pose_rotation(l.m).slerp(Quaternion(Vector3.RIGHT,-.35),1.-exp(-dt*8.)))

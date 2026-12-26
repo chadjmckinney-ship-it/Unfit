@@ -47,14 +47,11 @@ var aim_dir=Vector3.FORWARD
 var s=0.
 var way=1.
 var speed=0.
-var stride=0.
 var last_foot=0
 var length=0.
 var marks=PackedFloat32Array()
 var rig
-var neck
-var head
-var legs=[]
+var body
 var glows=[]
 var eyes=[]
 var prop
@@ -341,7 +338,7 @@ func in_reach(reach):
 func on_path(a,b):
  if state=="dead": return false
  var middle=p+Vector3.UP*(1.5 if low() else HIP+.2)
- var crown=p+face*3.5+Vector3.UP*(1.2 if low() else HIP+2.8)
+ var crown=body.crown()
  return Geometry3D.get_closest_point_to_segment(middle,a,b).distance_to(middle)<2. or Geometry3D.get_closest_point_to_segment(crown,a,b).distance_to(crown)<.9
 func hurt(amount,by,at):
  if state=="dead" or not w.rescued: return
@@ -419,55 +416,35 @@ func take_relay():
 
 # ---- how it looks ----
 
-func leg(at):
- var hip=w.group(rig,at)
- w.orb(hip,Vector3(0,-.1,0),Vector3(.95,1.5,1.1),"58747d")
- w.rod(hip,Vector3.ZERO,Vector3(0,-2.15,0),.24,"58747d")
- var knee=w.group(hip,Vector3(0,-2.15,0))
- w.orb(knee,Vector3.ZERO,Vector3(.5,.55,.55),"6f8c90")
- w.rod(knee,Vector3.ZERO,Vector3(0,-2.05,0),.16,"3f525d")
- w.taper(knee,Vector3(0,-2.05,0),.2,.36,.3,"2c3a45",0.,7)
- legs.append([hip,knee])
+const Body=preload("res://strider_body.gd")
+const RELAY=preload("res://models/relay.res")
 func draw():
  rig=w.group(self,Vector3(0,HIP,0))
- w.orb(rig,Vector3(0,.35,0),Vector3(2.6,2.3,5.1),"658790")
- w.orb(rig,Vector3(0,-.15,.1),Vector3(2.2,1.7,4.3),"bfa184")
- w.orb(rig,Vector3(0,.75,-1.5),Vector3(2.2,2.,2.3),"5f7f89")
- for x in [-1.05,1.05]: leg(Vector3(x,0,-1.5))
- for x in [-1.05,1.05]: leg(Vector3(x,0,1.5))
- # Stone-like plates with moss, tallest over the shoulder
- for i in 7:
-  var z=-1.9+i*.68
-  var tall=1.05-absf(i-1.6)*.14
-  var plate=w.taper(rig,Vector3(0,1.5+tall*.34-absf(z)*.09,z),.05,.42,tall,"47545f",0.,5)
-  plate.rotation.x=.22
-  w.orb(rig,Vector3((-1. if i%2 else 1.)*.5,1.38-absf(z)*.1,z),Vector3(.8,.3,.7),"4f9a7c" if i%2 else "3f8570")
+ body=Body.new()
+ rig.add_child(body)
+ body.position.y=-HIP
+ body.setup("strider")
  # Lines along its sides fade as it tires
+ var chest=body.mount("chest")
+ var hull=body.mount("body")
+ var skull=body.mount("head")
  for side in [-1,1]:
-  for i in 6: glows.append(w.orb(rig,Vector3(side*(1.24-absf(i-2.5)*.09),.42+.12*sin(i*1.3),-1.75+i*.7),Vector3(.12,.2,.46),"70eaff",2.4))
- neck=w.group(rig,Vector3(0,.95,-2.15))
- w.rod(neck,Vector3(0,-.15,.25),Vector3(0,1.15,-.75),.5,"5f7f89")
- w.rod(neck,Vector3(0,1.05,-.7),Vector3(0,2.15,-1.25),.35,"658790")
- for i in 4: w.orb(neck,Vector3(0,.2+i*.52,-.42-i*.3),Vector3(.55-i*.07,.5,.4),"3f8570")
- head=w.group(neck,Vector3(0,2.35,-1.45))
- w.orb(head,Vector3(0,0,-.1),Vector3(.72,.7,1.15),"658790")
- w.orb(head,Vector3(0,-.12,-.68),Vector3(.5,.42,.7),"8f8274")
- w.box(head,Vector3(0,.24,-.35),Vector3(.62,.16,.8),"47545f")
- for side in [-1,1]:
-  for i in 2: eyes.append(w.orb(head,Vector3(side*(.33-.03*i),.08+.04*i,-.36+.24*i),Vector3.ONE*(.13-.03*i),"70eaff",2.6))
-  # Swept fans, like the ribs of a broken umbrella
-  for i in 4: w.rod(head,Vector3(side*.26,.22,.12),Vector3(side*(.75+i*.3),1.15-i*.24,.55+i*.22),.055-.007*i,"d8cdb2")
- var tail=w.group(rig,Vector3(0,.4,2.4))
- w.rod(tail,Vector3.ZERO,Vector3(0,-.9,1.05),.15,"58747d")
- w.orb(tail,Vector3(0,-1.,1.15),Vector3(.4,.55,.4),"3f8570")
- # The relay, jammed in between two plates at an angle, still calling
- prop=w.group(rig,Vector3(.28,1.72,.55))
+  for q in Body.GLOWS:
+   var on=chest if q[2]<-.32 else hull
+   var o=w.orb(on,Vector3(side*q[0],q[1],q[2])-body.at("chest" if on==chest else "body"),Vector3(.06,.12,.28),"2fc4dd",1.15)
+   o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+   glows.append(o)
+  for q in Body.EYES: eyes.append(w.orb(skull,Vector3(side*q[0],q[1],q[2])-body.at("head"),Vector3(.8,1.,1.25)*q[3]*1.35,"1fb3cc",.9))
+ for e in eyes:
+  var slit=w.orb(e,Vector3(signf(e.position.x)*.36,0,-.08),Vector3(.36,.84,.2),"0b1418")
+  slit.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ # The relay, jammed in between two slabs at an angle, still calling
+ prop=w.group(hull,Vector3(.28,HIP+1.62,.55)-body.at("body"))
  prop.rotation=Vector3(-.28,.3,-.34)
- w.box(prop,Vector3(0,.12,0),Vector3(.95,.72,1.05),"d9dee0")
- w.box(prop,Vector3(0,.16,0),Vector3(1.,.2,1.1),"db603a")
- w.rod(prop,Vector3(0,.4,0),Vector3(0,2.5,0),.055,"8a98a0")
- w.taper(prop,Vector3(0,1.5,-.3),.62,.1,.3,"d9dee0",0.,12).rotation.x=-PI*.5
- for x in [-.5,.5]: w.rod(prop,Vector3(x,-.05,.2),Vector3(x*1.5,-.75,.5),.04,"27323c")
+ var case=MeshInstance3D.new()
+ case.mesh=RELAY
+ case.material_override=Body.material(false)
+ prop.add_child(case)
  lamp=w.orb(prop,Vector3(0,2.6,0),Vector3.ONE*.42,"ff5a12",2.2)
  ring=MeshInstance3D.new()
  var torus=TorusMesh.new()
@@ -494,21 +471,17 @@ func skeleton():
  for side in [-1,1]: w.rod(bones,Vector3(side*1.,.1,1.4),Vector3(side*2.6,.12,2.3),.1,"d8cdb2")
 
 func footsteps(d):
+ var foot=body.beat()
+ if foot==last_foot: return
+ last_foot=foot
  if speed<=0.: return
- stride+=speed*get_step()*.62
- var foot=int(floor(stride/PI))
- if foot!=last_foot:
-  last_foot=foot
-  sound("step",140. if speed>6. else 90.)
-  if d<30.: shake(d,.012 if speed<6. else .022)
-var step_dt=1./60.
-func get_step(): return step_dt
+ sound("step",140. if speed>6. else 90.)
+ if d<30.: shake(d,.012 if speed<6. else .022)
 func shake(d,amount):
  var near=clampf(1.-d/40.,0.,1.)
  if near>0.: g.combat.kick+=Vector3(-amount*near,0,amount*.5*near*(1. if last_foot%2 else -1.))
 
 func pose(dt):
- step_dt=dt
  position=Vector3.ZERO
  var quick=min(1.,dt*3.2) if dt>0. else 1.
  pose_down=lerpf(pose_down,1. if low() else 0.,quick)
@@ -518,32 +491,15 @@ func pose(dt):
  if state=="stomp_up": rear=.26*clampf((STOMP_UP-t)/.5,0.,1.)
  elif state=="charge_up": rear=-.13*clampf((CHARGE_UP-t)/.6,0.,1.)
  elif state=="charge": rear=-.1
- rig.rotation=Vector3(lerpf(rig.rotation.x,rear,quick*2. if quick<.5 else 1.),rotation_y(),pose_dead*.55+sin(knock*18.)*.03*knock)
- if speed>0.: rig.position.y+=absf(sin(stride))*.13
- var swing=clampf(speed/7.,.25,1.)*.55 if speed>0. else 0.
- for i in 4:
-  var side=1. if i in [0,3] else -1.
-  var hip=sin(stride)*swing*side
-  var knee=-maxf(0.,cos(stride)*side)*swing*1.3
-  if state=="stomp_up" and i<2:
-   hip=1.15*clampf((STOMP_UP-t)/.5,0.,1.)
-   knee=-1.5*clampf((STOMP_UP-t)/.5,0.,1.)
-  hip=lerpf(hip,1.25 if i<2 else -1.25,pose_down)
-  knee=lerpf(knee,-2.35 if i<2 else 2.35,pose_down)
-  legs[i][0].rotation.x=lerpf(legs[i][0].rotation.x,hip,min(1.,dt*12.) if dt>0. else 1.)
-  legs[i][1].rotation.x=lerpf(legs[i][1].rotation.x,knee,min(1.,dt*12.) if dt>0. else 1.)
- var bow=0.
- if state in ["charge_up","charge"]: bow=-.75
- elif low(): bow=-1.05
- elif state=="square": bow=-.25
- neck.rotation.x=lerpf(neck.rotation.x,bow+.05*sin(stride),quick)
- head.rotation.x=lerpf(head.rotation.x,-bow*.55,quick)
+ rig.rotation=Vector3(lerpf(rig.rotation.x,rear,quick*2. if quick<.5 else 1.),rotation_y(),pose_dead*1.28+sin(knock*18.)*.03*knock)
+ body.drive(self,dt)
+ body.body.material_override=Body.flesh() if cuts>0 else Body.material(false)
  var tired=clampf(wind/100.,0.,1.)
  for i in glows.size(): glows[i].visible=alive() and float(i%6)<ceilf(tired*6.)
  var hot=(state=="charge_up" and t<=LOCK) or state=="charge" or (state=="stomp_up" and t<.35)
  for e in eyes:
   e.visible=alive()
-  e.material_override=w.paint("ff1c10" if hot else "70eaff",2.6)
+  e.material_override=w.paint("ff1c10" if hot else "1fb3cc",2.4 if hot else .9)
  prop.visible=not relay
  lamp.visible=not relay and fmod(w.world_time,1.5)<.8
  lamp.scale=Vector3.ONE*.42*(1.+clampf(dist()/170.,0.,2.4))

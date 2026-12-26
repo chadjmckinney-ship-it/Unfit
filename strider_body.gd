@@ -1,0 +1,163 @@
+extends "res://beast.gd"
+# The Strider's skeleton. strider.gd decides where it is and what it is doing; drive() works out how
+# a four-metre leg gets there: hooves stay where they were put down, on whatever ground is there.
+
+const GLOWS=[[1.08,4.8,-.8],[1.02,4.85,-.38],[.99,4.78,.04],[.98,4.65,.46],[1.17,4.6,.88],[1.29,4.66,1.3]]
+const EYES=[[.344,7.568,-4.12,.12],[.36,7.608,-3.78,.084]]
+# When each hoof lands in a stride: front left, hind left, front right, hind right
+const STEP=[.25,0.,.75,.5]
+static var raw
+var facing=null
+var spin=0.
+var hang=0.
+var kneel=0.
+var fallen=0.
+var raise=0.
+var paw=0.
+var bow=[0.,0.,0.]
+var tail=0.
+
+static func flesh():
+ if raw==null:
+  raw=material(true).duplicate()
+  raw.set_shader_parameter("fibre",19.)
+  raw.set_shader_parameter("streak",.45)
+ return raw
+
+func mount(bone):
+ var a=BoneAttachment3D.new()
+ bones.add_child(a)
+ a.bone_name=bone
+ return a
+
+func drive(b,dt):
+ var ease=func(rate): return 1.-exp(-dt*rate) if dt>0. else 1.
+ var dead=b.state=="dead"
+ var tired=1.-clampf(b.wind/100.,0.,1.) if not b.relay else 0.
+ kneel=b.pose_down
+ fallen=b.pose_dead
+ breath+=dt*(1.1+tired*2.6+(1.5 if b.state=="down" else 0.))
+ var puff=0. if dead else sin(breath)*(.012+tired*.022+kneel*.014)
+ bones.set_bone_pose_scale(index.chest,Vector3(1.+puff,1.+puff*.6,1.))
+ for n in ["neck","fl1","fr1"]: bones.set_bone_pose_scale(index[n],Vector3(1./(1.+puff),1./(1.+puff*.6),1.))
+ # Turning on the spot is stepping too
+ var yaw=b.rotation_y()
+ if facing!=null and dt>0.: spin=lerpf(spin,minf(absf(angle_difference(facing,yaw))/dt,2.),ease.call(6.))
+ facing=yaw
+ speed=lerpf(speed,b.speed,ease.call(6.))
+ var pivot=smoothstep(.12,.5,spin)*(1.-smoothstep(.2,1.5,speed))
+ going=lerpf(going,0. if b.low() or b.state in ["stomp_up","charge_up"] else maxf(smoothstep(.05,1.2,b.speed),pivot),ease.call(7.))
+ var run=smoothstep(4.5,9.,speed)
+ var long=lerpf(4.1,6.6,run)+maxf(0.,speed-9.4)*.45
+ var duty=lerpf(.64,.4,run)-clampf((speed-9.4)*.012,0.,.07)
+ phase=fposmod(phase+(speed/long+pivot*spin*.32)*dt,1.)
+ var turn=phase*TAU
+ var stomping=b.state=="stomp_up"
+ # Both front hooves come up slowly and go down all at once
+ raise=lerpf(raise,smoothstep(0.,.75,(b.STOMP_UP-b.t)/b.STOMP_UP) if stomping else 0.,ease.call(14. if stomping else 26.))
+ paw=lerpf(paw,1. if b.state=="charge_up" and b.t>b.LOCK else 0.,ease.call(7.))
+ var up=1.-kneel
+ var dip=going*(lerpf(-.2+.05*cos(turn*2.),-.34+.15*sin(turn*2.-.6),run))*up-.1*up
+ var pitch=going*lerpf(.012*sin(turn*2.+.8),.04*cos(turn*2.-.5),run)*up
+ var roll=going*lerpf(.035,.02,run)*sin(turn+.3)*up
+ var arch=-going*lerpf(.01,.05,run)*cos(turn*2.)*up
+ bones.set_bone_pose_position(index.body,at("body")+Vector3(-going*(1.-run)*.09*sin(turn+.3)*up,dip,0))
+ bend("body",pitch,going*.03*cos(turn)*up,roll)
+ bend("chest",arch,-going*.05*cos(turn)*up,-roll*.7)
+ carry(b,dt,run,turn,tired,pitch+arch)
+ # Everything a leg needs in one frame: standing at the Strider's feet, looking where it looks
+ var home=Transform3D(Basis(Vector3.UP,yaw),Vector3(b.p.x,b.w.height(b.p.x,b.p.z),b.p.z))
+ var inside=(b.rig.transform*transform).affine_inverse()
+ var hips=bones.get_bone_pose(index.body)
+ var ribs=hips*Transform3D(Basis(bones.get_bone_pose_rotation(index.chest)),at("chest")-at("body"))
+ for i in 4:
+  var l=limbs[i]
+  var p=fposmod(phase-STEP[i],1.)
+  var sweep=minf(duty*long,3.)*clampf(speed/2.,0.,1.)
+  var along=0.
+  var lift=0.
+  var foot=0.
+  if p<duty: along=(.5-p/duty)*sweep
+  else:
+   var u=(p-duty)/(1.-duty)
+   along=(smoothstep(0.,1.,u)-.5+(duty-1.)/duty*u*(u-1.)*(2.*u-1.))*sweep
+   var rise=sin(PI*(u+.12*u*(1.-u)))
+   lift=rise*rise*lerpf(.5,1.05 if l.front else .85,run)
+   foot=lerpf(.85,1.25,run)*smoothstep(.36,.9,u)
+  foot-=lerpf(.85,1.25,run)*smoothstep(duty*lerpf(.7,.5,run),duty+.36*(1.-duty),p)
+  foot*=going*.8
+  var fold=folding(l,p,duty,run)*going
+  var ball=l.ankle+l.toe+Vector3(0,lift,-along)*going
+  if l.front:
+   var high=raise*(1. if l.n=="fl" else .82)
+   ball+=Vector3(0,1.75*high,-.55*high)
+   foot-=.9*high
+   fold-=1.35*high
+   if l.n=="fr" and paw>.01:
+    var k=fposmod(b.t*1.7,1.)
+    var pick=pow(sin(PI*k),2.)*paw
+    ball+=Vector3(0,.5*pick,(.75*cos(PI*2.*k)-.15)*paw)
+    foot-=.6*pick
+    fold-=.8*pick
+  var parent=ribs if l.front else hips
+  var frame=inside*home
+  var stands=home*Vector3(ball.x,0,ball.z)
+  var land=clampf(b.w.height(stands.x,stands.z)-home.origin.y,-1.1,1.1)
+  stand(l,parent,frame,ball+Vector3.UP*land,foot,fold,along*going)
+  # Lying down it folds like a camel: front hooves back under it, hind hooves forward along the belly
+  if kneel>.001:
+   var was=[]
+   for q in [l.i,l.j,l.k,l.m]: was.append(bones.get_bone_pose_rotation(q))
+   var tuck=Vector3(ball.x*1.04,land+.2,-.35) if l.front else Vector3(ball.x*1.1,land+.2,.35)
+   var rolled=-1.42 if l.front else 1.36
+   var goal=parent.affine_inverse()*(frame*(tuck-Basis(Vector3.RIGHT,rolled)*l.toe))
+   reach(l,goal-(l.root-at("chest" if l.front else "body")),0.)
+   var above=parent.basis*Basis(bones.get_bone_pose_rotation(l.i)*bones.get_bone_pose_rotation(l.j))
+   bones.set_bone_pose_rotation(l.k,(above.inverse()*frame.basis*Basis(Vector3.RIGHT,rolled)).orthonormalized().get_rotation_quaternion())
+   bones.set_bone_pose_rotation(l.m,Quaternion(Vector3.RIGHT,-.3 if l.front else .2))
+   var n=0
+   for q in [l.i,l.j,l.k,l.m]:
+    bones.set_bone_pose_rotation(q,was[n].slerp(bones.get_bone_pose_rotation(q),smoothstep(0.,1.,kneel)))
+    n+=1
+  if fallen>.01:
+   var to=([.25,-.35,-.3] if l.n=="fl" else [.6,-.8,-.7]) if l.front else ([-.1,-.2,.1] if l.n=="hl" else [-.4,.15,.35])
+   for q in [[l.i,to[0]],[l.j,to[1]],[l.k,to[2]],[l.m,-.2]]:
+    bones.set_bone_pose_rotation(q[0],bones.get_bone_pose_rotation(q[0]).slerp(Quaternion(Vector3.BACK,(-.42 if l.n[1]=="r" else .06) if q[0]==l.i else 0.)*Quaternion(Vector3.RIGHT,q[1]),fallen))
+
+# Neck, head, jaw and tail
+func carry(b,dt,run,turn,tired,steady):
+ var ease=1.-exp(-dt*4.) if dt>0. else 1.
+ hang=lerpf(hang,tired*(0. if b.low() else 1.),ease)
+ var to=[-.12*run,-.1*run,.2*run]
+ var gape=.05+tired*.12*(.5+.5*sin(breath))
+ match b.state:
+  "charge_up","charge": to=[-.72,-.42,.5]
+  "stomp_up": to=[.3,.12,-.3]
+  "square": to=[-.3,-.12,.3]
+  "down": to=[-1.1,-.42,1.15]
+  "dead": to=[-.62,-.3,.25]
+ if b.state in ["charge_up","charge","stomp_up"]: gape=.5
+ elif b.state=="dead": gape=.35
+ var alive=b.state!="dead"
+ if b.state not in ["charge","charge_up","stomp_up"]: to=[to[0]-hang*.22,to[1]-hang*.2,to[2]+hang*.22]
+ for i in 3: bow[i]=lerpf(bow[i],to[i],ease)
+ jaw=lerpf(jaw,gape,ease)
+ var nod=going*.045*cos(turn*2.+.9)
+ var look=sin(breath*.31)*.16*(1.-going*.6)*(1.-run) if alive else 0.
+ var heave=sin(breath)*.03*(tired+b.pose_down) if alive else 0.
+ bend("neck",bow[0]-steady*.6+nod+heave,look*.4+(.3*b.pose_dead))
+ bend("neck2",bow[1]-steady*.3-heave*.5,look*.4+(.1*b.pose_dead))
+ bend("head",bow[2]-nod,look*.6)
+ bend("jaw",-jaw*.6)
+ # The tail is a wet rope: it follows, late
+ tail=lerpf(tail,clampf(speed*.045,0.,.5),1.-exp(-dt*2.) if dt>0. else 1.)
+ var sway=going*.13*sin(turn-.7)+.03*sin(breath*.5)*(1. if alive else 0.)
+ bend("tail1",-tail*.5+b.pose_down*-.25,sway)
+ bend("tail2",-tail*.5+b.pose_down*-.5,sway*1.3)
+ bend("tail3",-tail*.5+b.pose_down*-.45+going*.06*cos(turn*2.-1.5),sway*1.5)
+
+# Where the skull is right now, in map coordinates
+func crown(): return get_parent().transform*transform*(bones.get_bone_global_pose(index.head)*Vector3(0,.05,-.4))
+
+# A hoof goes down twice a stride at the front; that is the beat you hear
+func beat(): return int(floor(phase*2.+.5))
