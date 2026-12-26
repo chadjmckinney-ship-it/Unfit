@@ -1,0 +1,175 @@
+extends Node3D
+# A sculpted, skinned animal. Models come from art/*.py through art/bake.gd.
+# The game keeps turning its plain hip, head and tail nodes; follow() copies those onto the
+# skeleton and adds what they can't do: knees, hocks, paws, jaw and breathing.
+
+const MODELS={"grimmaw":preload("res://models/grimmaw.res")}
+const SHADER=preload("res://beast.gdshader")
+static var plain
+static var flayed
+var bones
+var body
+var index={}
+var rest=[]
+var jaw=0.
+var lying=0.
+# Gait: where it is in its stride, how fast, how much of a run, and which way it is travelling
+var phase=randf()
+var speed=0.
+var going=0.
+var heading=Vector3.FORWARD
+var last=null
+var limbs=[]
+# Belly down, forearms out in front, hind feet tucked beside it
+const LIE={"f":[-.6,2.1,-1.5],"h":[.9,-1.45,1.95]}
+var breath=randf()*6.
+
+static func material(bare):
+ if plain==null:
+  plain=ShaderMaterial.new()
+  plain.shader=SHADER
+  flayed=plain.duplicate()
+  flayed.set_shader_parameter("skinned",1.)
+ return flayed if bare else plain
+
+func setup(kind):
+ var mesh=MODELS[kind]
+ bones=Skeleton3D.new()
+ add_child(bones)
+ for b in mesh.get_meta("bones"):
+  var i=bones.add_bone(b[0])
+  index[b[0]]=i
+  var at=Vector3(b[2][0],b[2][1],b[2][2])
+  rest.append(at)
+  if b[1]>=0: bones.set_bone_parent(i,b[1])
+  bones.set_bone_rest(i,Transform3D(Basis(),at-(rest[b[1]] if b[1]>=0 else Vector3.ZERO)))
+ bones.reset_bone_poses()
+ body=MeshInstance3D.new()
+ body.mesh=mesh
+ body.material_override=material(false)
+ bones.add_child(body)
+ body.skin=bones.create_skin_from_rest_transforms()
+ body.skeleton=NodePath("..")
+ measure()
+
+# Each leg's bones flattened to its bending plane as (y,z), and the ball of the foot it stands on
+func measure():
+ for n in ["fl","hl","fr","hr"]:
+  var a=at(n+"1")
+  var b=at(n+"2")
+  var c=at(n+"3")
+  var u=Vector2(b.y-a.y,b.z-a.z)
+  var v=Vector2(c.y-b.y,c.z-b.z)
+  var front=n[0]=="f"
+  limbs.append({"n":n,"front":front,"root":a,"ankle":c,"toe":Vector3(0,-.15,-.17) if front else Vector3(0,-.22,-.26),
+   "la":u.length(),"lb":v.length(),"ua":u.angle(),"ub":v.angle(),"i":index[n+"1"],"j":index[n+"2"],"k":index[n+"3"]})
+
+func at(name): return rest[index[name]]
+func bend(name,x,y=0.,z=0.): bones.set_bone_pose_rotation(index[name],Quaternion.from_euler(Vector3(x,y,z)))
+func skinned(): body.material_override=material(true)
+
+# legs: front left, hind left, front right, hind right
+# Walk: one foot at a time, three down. Run: hind pair, then front pair, then all four in the air.
+const WALK=[.25,0.,.75,.5]
+const RUN=[.5,0.,.62,.12]
+func follow(c,dt,open):
+ var tired=c.state in ["winded","stagger"]
+ breath+=dt*(5.5 if tired else (1.3 if c.state=="sleep" else 2.2))
+ var dead=c.state=="dead"
+ jaw=lerpf(jaw,open,1.-exp(-dt*14.))
+ # The lower jaw is two halves: they drop, then swing apart
+ bend("jawl",-jaw*.75,jaw*.6)
+ bend("jawr",-jaw*.75,-jaw*.6)
+ var puff=0. if dead else sin(breath)*(.035 if tired else .014)
+ bones.set_bone_pose_scale(index.chest,Vector3(1.+puff,1.+puff*.6,1.))
+ # Undo the chest's swell further down so the head and paws hold still
+ for n in ["neck","fl1","fr1"]: bones.set_bone_pose_scale(index[n],Vector3(1./(1.+puff),1./(1.+puff*.6),1.))
+ # Speed and direction of travel, eased so it never snaps from stand to run
+ var pace=0. if dead or c.state=="sleep" else c.pace
+ speed=lerpf(speed,pace,1.-exp(-dt*9.))
+ going=lerpf(going,1. if pace>.2 else 0.,1.-exp(-dt*9.))
+ if last!=null:
+  var moved=c.global_basis.inverse()*(c.global_position-last)
+  moved.y=0.
+  if moved.length()>.002 and pace>.2: heading=heading.lerp(moved.normalized(),1.-exp(-dt*8.))
+ last=c.global_position
+ var run=smoothstep(2.9,6.,speed)*going
+ # Ground covered per stride, and the share of it each foot spends planted
+ var long=lerpf(1.15,2.5,run)+maxf(0.,speed-6.5)*.12
+ var duty=lerpf(.62,.3,run)
+ phase=fposmod(phase+speed*dt/long,1.)
+ var turn=phase*TAU
+ var dip=going*(-.05-.02*run+lerpf(.014*cos(turn*2.),.05*sin(turn-2.2),run))
+ var pitch=run*.09*cos(turn-.9)
+ var arch=-run*.13*cos(turn)
+ bones.set_bone_pose_position(index.body,at("body")+Vector3(0,dip,0))
+ bend("body",pitch,0.,going*(1.-run)*.03*sin(turn))
+ bend("chest",arch,going*(1.-run)*.04*sin(turn))
+ var steady=-(pitch+arch)
+ bend("neck",c.head.rotation.x*.35+steady*.5+going*(1.-run)*.035*cos(turn*2.+1.))
+ bend("head",c.head.rotation.x*.65+steady*.5,c.head.rotation.y,c.head.rotation.z)
+ lying=lerpf(lying,1. if c.state=="sleep" else 0.,1.-exp(-dt*5.))
+ if dead: limp(dt)
+ else:
+  var hips=Transform3D(Basis(Vector3.RIGHT,pitch),at("body")+Vector3(0,dip,0))
+  var ribs=hips*Transform3D(Basis(Vector3.RIGHT,arch),at("chest")-at("body"))
+  var ground=c.rig.transform.affine_inverse()
+  for i in 4:
+   var l=limbs[i]
+   var p=fposmod(phase-lerpf(WALK[i],RUN[i],run),1.)
+   var sweep=duty*long
+   var along=0.
+   var up=0.
+   var foot=0.
+   if p<duty:
+    # Planted: the body passes over it, and the heel peels up at the end
+    var u=p/duty
+    along=(.5-u)*sweep
+    foot=-.75*smoothstep(.62,1.,u)
+   else:
+    # Swinging: tuck, reach, set down toes up
+    var u=(p-duty)/(1.-duty)
+    along=(smoothstep(0.,1.,u)-.5)*sweep
+    up=sin(PI*pow(u,.8))*lerpf(.17,.3 if l.front else .24,run)
+    foot=lerpf(-.75,-1.25,sin(minf(u*2.5,1.)*PI*.5)) if u<.4 else lerpf(-1.25,.22,smoothstep(.4,.85,u))
+    if u>.85: foot=lerpf(.22,0.,(u-.85)/.15)
+   foot*=going
+   var ball=l.ankle+l.toe+(heading*along+Vector3.UP*up)*going
+   if not l.front: ball.z-=.06*run
+   var parent=ribs if l.front else hips
+   var goal=parent.affine_inverse()*(ground*(ball-Basis(Vector3.RIGHT,foot)*l.toe))
+   reach(l,goal-(l.root-at("chest" if l.front else "body")),foot-c.rig.rotation.x-pitch-(arch if l.front else 0.))
+ if lying>.01:
+  for l in limbs:
+   var to=LIE[l.n[0]]
+   for q in [[l.i,to[0]],[l.j,to[1]],[l.k,to[2]]]:
+    bones.set_bone_pose_rotation(q[0],bones.get_bone_pose_rotation(q[0]).slerp(Quaternion(Vector3.RIGHT,q[1]),lying))
+ if c.has_meta("tail"):
+  var wag=c.get_meta("tail").rotation.y
+  var sway=going*(1.-run)*.09*sin(turn+.6)
+  bend("tail1",sin(breath*.6)*.05-pitch*1.4,wag*.6+sway)
+  bend("tail2",run*.1*cos(turn-1.6),wag*.8+sway)
+  bend("tail3",run*.12*cos(turn-2.3),wag+sway)
+ # Eyes hang off the head node, so put it where the head bone really is
+ var pose=bones.get_bone_global_pose(index.head)
+ c.head.position=pose.origin
+
+# Bend shoulder, elbow and wrist (hip, knee and hock) so the ankle lands on a point
+func reach(l,to,foot):
+ var t=Vector2(Vector2(to.y,to.x-(l.ankle.x-l.root.x)).length()*signf(to.y),to.z)
+ var d=clampf(t.length(),absf(l.la-l.lb)+.05,(l.la+l.lb)*.995)
+ var line=t.angle()
+ var a=acos(clampf((l.la*l.la+d*d-l.lb*l.lb)/(2.*l.la*d),-1.,1.))
+ var upper=line+(-a if l.front else a)
+ var lower=(Vector2.from_angle(line)*d-Vector2.from_angle(upper)*l.la).angle()
+ var one=angle_difference(l.ua,upper)
+ var two=angle_difference(l.ub,lower)
+ var out=atan2(to.x-(l.ankle.x-l.root.x),-to.y)
+ bones.set_bone_pose_rotation(l.i,Quaternion(Vector3.BACK,out)*Quaternion(Vector3.RIGHT,one))
+ bones.set_bone_pose_rotation(l.j,Quaternion(Vector3.RIGHT,two-one))
+ bones.set_bone_pose_rotation(l.k,Quaternion(Vector3.RIGHT,foot-two))
+func limp(dt):
+ for l in limbs:
+  var to=[-.15,-.45,-.5] if l.front else [.25,-.35,-.4]
+  for q in [[l.i,to[0]],[l.j,to[1]],[l.k,to[2]]]:
+   bones.set_bone_pose_rotation(q[0],bones.get_bone_pose_rotation(q[0]).slerp(Quaternion(Vector3.RIGHT,q[1]),1.-exp(-dt*8.)))

@@ -22,6 +22,7 @@ const CARCASS_LIFE=300.
 const CUT_TIME={"fleetling":3.,"grimmaw":5.}
 const SCENT=12.
 const Settlement=preload("res://settlement.gd")
+const Beast=preload("res://beast.gd")
 # A grazed-out or killed herd is replaced after this many seconds of daylight
 const HERD_AGAIN=360.
 # A hunter that can't get at you gives up after this long
@@ -54,6 +55,7 @@ class Creature extends CharacterBody3D:
  var pet=false
  var foe=null
  var rig
+ var beast
  var legs=[]
  var eyes=[]
  var head
@@ -214,33 +216,28 @@ func draw_fleetling(c):
 
 func draw_grimmaw(c):
  var w=g.world
- w.orb(c.rig,Vector3(0,.92,-.3),Vector3(.86,.84,.95),"35304a")
- w.orb(c.rig,Vector3(0,.84,.36),Vector3(.64,.64,1.),"3f3956")
- for i in 5:
-  var plate=w.box(c.rig,Vector3(0,1.31-i*.045,-.58+i*.29),Vector3(.62-i*.06,.1,.33),"5d6478" if i%2 else "4b5266")
-  plate.rotation.x=-.18
- for x in [-.29,.29]:
-  leg(c,Vector3(x,.78,-.44),.78,.12,"3f3956","2a2639")
-  leg(c,Vector3(x*.85,.74,.62),.74,.11,"3f3956","2a2639")
- w.rod(c.rig,Vector3(0,1.08,-.6),Vector3(0,1.2,-.92),.24,"3f3956")
- c.head=w.group(c.rig,Vector3(0,1.22,-1.02))
- w.box(c.head,Vector3(0,.04,0),Vector3(.5,.36,.42),"3f3956")
- w.box(c.head,Vector3(0,-.02,-.31),Vector3(.38,.22,.32),"4a4463")
- w.box(c.head,Vector3(0,-.17,-.24),Vector3(.42,.11,.44),"2a2639")
- w.box(c.head,Vector3(0,.23,.02),Vector3(.4,.07,.34),"5d6478")
- w.orb(c.head,Vector3(0,.05,-.47),Vector3(.15,.11,.09),"17131f")
+ c.beast=Beast.new()
+ c.rig.add_child(c.beast)
+ c.beast.setup("grimmaw")
+ for n in ["fl1","hl1","fr1","hr1"]: c.legs.append(w.group(c.rig,c.beast.at(n)))
+ c.head=w.group(c.rig,c.beast.at("head"))
+ # Two pairs: big ones under the brow, small ones further down the snout
  for s in [-1,1]:
-  c.eyes.append(w.orb(c.head,Vector3(s*.16,.1,-.2),Vector3.ONE*.075,"ffb84d",4.))
-  w.taper(c.head,Vector3(s*.15,-.09,-.42),.0,.028,.14,"ece3cb",0.,4).rotation.x=PI
-  var ear=w.box(c.head,Vector3(s*.29,.1,.06),Vector3(.06,.25,.18),"2a2639")
-  ear.rotation.z=s*.35
- var tail=w.group(c.rig,Vector3(0,.98,.8))
- w.rod(tail,Vector3.ZERO,Vector3(0,.2,.3),.05,"3f3956")
- c.set_meta("tail",tail)
+  for i in 2:
+   var socket=w.group(c.head,Vector3(s*.165,.063,-.36) if i==0 else Vector3(s*.142,.046,-.505))
+   socket.rotation=Vector3(.12,-s*(.62 if i==0 else .95),s*.3)
+   socket.scale=Vector3(1.3,.85,.8)*(1. if i==0 else .5)
+   c.eyes.append(w.orb(socket,Vector3.ZERO,Vector3.ONE*.075,"ffa62b",1.5))
+   var slit=w.orb(c.eyes[-1],Vector3(0,0,-.36),Vector3(.2,.86,.36),"120a08")
+   slit.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ c.set_meta("tail",w.group(c.rig,c.beast.at("tail1")))
 
 # A pale stripe marks the one you've been feeding
 func mark(c):
  c.known=true
+ if c.beast:
+  c.beast.body.set_instance_shader_parameter("blaze",1.)
+  return
  g.world.box(c.head,Vector3(0,.275,0),Vector3(.09,.03,.42),"ffd489",.7)
 
 # ---- movement ----
@@ -836,6 +833,9 @@ func dress(c):
   var n=0
   for o in c.rig.find_children("*","MeshInstance3D",true,false):
    if c.head.is_ancestor_of(o): continue
+   if c.beast:
+    c.beast.skinned()
+    break
    o.material_override=w.paint("c4695f" if n%3 else "e0a597")
    n+=1
  elif c.cuts==2:
@@ -1072,6 +1072,7 @@ func animate(c,dt):
  c.knock=max(0.,c.knock-dt*4.)
  if c.state=="dead":
   fall(c,dt*5.)
+  if c.beast and c.cuts<2: c.beast.follow(c,dt,.35)
   return
  var swing=sin(c.stride)*clampf(c.pace/5.,0.,1.)*(.75 if c.kind=="fleetling" else .6)
  for i in c.legs.size(): c.legs[i].rotation.x=swing*(1. if i in [0,3] else -1.)
@@ -1084,7 +1085,9 @@ func animate(c,dt):
   # Rear back, then drop flat just before it comes
   low=.1 if c.t>FLARE else -.3
   nose=.4 if c.t>FLARE else -.1
- elif c.state=="sleep": low=-.42
+ elif c.state=="sleep":
+  low=-.54 if c.beast else -.42
+  if c.beast: nose=-.35
  elif c.state=="eat": nose=-.6+sin(g.world.world_time*11.)*.12
  elif c.state=="idle" and c.kind=="fleetling" and c.goal==Vector3.ZERO: nose=-.9
  c.rig.position.y=lerpf(c.rig.position.y,low,min(1.,dt*8.))
@@ -1095,15 +1098,22 @@ func animate(c,dt):
  var flare=c.kind=="grimmaw" and not c.pet and (c.state=="lunge" or (c.state=="crouch" and c.t<=FLARE))
  if flare!=c.flared:
   c.flared=flare
-  for e in c.eyes: e.material_override=g.world.paint("ff3626" if flare else "ffb84d",7. if flare else 4.)
+  for e in c.eyes: e.material_override=g.world.paint("ff1808" if flare else "ffa62b",3.2 if flare else 1.5)
  var bright=2.8 if flare else 1.9 if c.state in ["crouch","prowl","warn"] else (.35 if c.state in ["winded","stagger","sleep"] else 1.)
- for e in c.eyes: e.scale=Vector3.ONE*(.075 if c.kind=="grimmaw" else .06)*bright
+ for e in c.eyes: e.scale=Vector3.ONE*(.075*(1.+(bright-1.)*.14) if c.beast else .06*bright)
  if c.state in ["winded","stagger","sleep"] or (c.state=="crouch" and c.t<=FLARE):
   for i in c.legs.size(): c.legs[i].rotation.x=(-.55 if i in [0,2] else .55)*(1.4 if c.state=="sleep" else 1.)
  if c.has_meta("tail"):
   var happy=max(0.,c.get_meta("happy",0.)-dt)
   c.set_meta("happy",happy)
   c.get_meta("tail").rotation.y=sin(g.world.world_time*(17. if happy>0. else 5.))*((.9 if happy>0. else .35) if c.pet else .08)
+
+ if c.beast:
+  for e in c.eyes: e.visible=c.state!="sleep"
+  var open={"lunge":.75,"warn":.4,"winded":.38,"stagger":.5,"crouch":.55 if c.t<=FLARE else .15}.get(c.state,.03)
+  if c.state=="eat": open=.2+.2*sin(g.world.world_time*11.)
+  if c.state in ["winded","stagger"]: open+=.06*sin(g.world.world_time*9.)
+  c.beast.follow(c,dt,open)
 
 # ---- saving ----
 

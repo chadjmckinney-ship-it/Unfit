@@ -789,7 +789,7 @@ func update_harvest(dt):
   complete_harvest(harvest_target)
 
 func aim_beam(at):
- var wrist=cam.global_position-position+cam.global_basis.x*.28-cam.global_basis.y*.22-cam.global_basis.z*.35
+ var wrist=cam.global_transform*combat.arms.nozzle(cam.global_transform.affine_inverse()*(at+position))-position
  var d=at-wrist
  var dist=max(0.05,d.length())
  beam.visible=true

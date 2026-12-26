@@ -27,6 +27,7 @@ var shots=[]
 var swing=0.
 var view=Node3D.new()
 var models=[]
+var arms=preload("res://arms.gd").new()
 var strike=-1.
 var guard_age=99.
 var lowered=99.
@@ -48,19 +49,9 @@ func setup(game):
   var m=Node3D.new()
   view.add_child(m)
   models.append(m)
- var w=g.world
- w.rod(models[1],Vector3(0,0,.75),Vector3(0,0,-1.05),.022,"7c5949")
- w.taper(models[1],Vector3(0,0,-1.2),0.,.055,.34,"9bb1bf",0.,5).rotation.x=-PI/2
- w.rod(models[1],Vector3(0,0,-.98),Vector3(0,0,-1.06),.036,"d4f18a")
- w.rod(models[2],Vector3(0,-.24,0),Vector3(0,.04,0),.024,"7c5949")
- for side in [-1,1]: w.rod(models[2],Vector3(0,.04,0),Vector3(side*.1,.2,0),.019,"7c5949")
- w.rod(models[2],Vector3(-.1,.2,0),Vector3(0,.13,.14),.007,"d4f18a")
- w.rod(models[2],Vector3(.1,.2,0),Vector3(0,.13,.14),.007,"d4f18a")
- # Grader / Hoe viewmodel
- w.rod(models[3],Vector3(0,-.12,.55),Vector3(0,.08,-.72),.024,"7c5949")
- w.box(models[3],Vector3(0,-.04,-.76),Vector3(.34,.18,.04),"586878").rotation.x=.32
- w.box(models[3],Vector3(0,-.11,-.79),Vector3(.35,.035,.045),"7fffe4",1.4).rotation.x=.32
+ arms.setup(self)
  for o in view.find_children("*","MeshInstance3D",true,false): o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ view.add_child(arms)
  g.cam.add_child(view)
  pose(0.)
 
@@ -142,28 +133,31 @@ func felt(c,by):
  var middle=c.position+Vector3.UP*(.95 if c.kind=="grimmaw" else 1.1)
  burst(middle+(from-middle).normalized()*.45,"ff8a70",11 if c.state in ["winded","stagger"] else 7)
 
-func pose(_dt):
+func pose(dt):
  for i in WEAPONS.size(): models[i].visible=i==(0 if g.creatures.working else held) and not (g.building or g.mode in ["intro","menu"])
  var push=sin(swing*PI)
  view.position=Vector3(.33,-.3,-.52)
  view.rotation=Vector3(.04,.09,0)
+ # How far the block is up. It only moves the picture: blocking and parrying count from the button.
+ var up=arms.brace(dt)
  if held==1:
   # Draw back, drive through the middle of the view, recover
   var p=1.-swing if swing>0. else 0.
   var out=-.22*sin(clampf(p/.18,0.,1.)*PI*.5) if p<.18 else lerpf(-.22,1.,smoothstep(.18,.33,p))*(1.-smoothstep(.5,1.,p))
   var centre=clampf(out,0.,1.)
   view.position=view.position.lerp(Vector3(.07,-.17,-.52),centre)
-  view.position.z-=out*.85
+  view.position.z-=out*.5
   view.rotation=view.rotation.lerp(Vector3(.05,0,0),centre)
-  if blocking:
-   view.position=Vector3(.12,-.12,-.75)
-   view.rotation=Vector3(0,1.25,.25)
+  view.position=view.position.lerp(Vector3(.12,-.12,-.75),up)
+  # The spear swings straight up, then tips over across the body
+  view.quaternion=view.quaternion.slerp(arms.UPRIGHT,arms.lift).slerp(arms.ACROSS,arms.tip)
  elif held==2:
   view.position+=Vector3(-.08,.1,push*.18)
  elif held==3:
   view.rotation.x-=push*.58
   view.position.y-=push*.08
- elif blocking: view.position.y+=.1
+ else: view.position.y+=.1*up
+ arms.follow(dt)
 
 func attack():
  if cooldown>0. or blocking or g.creatures.working: return false
