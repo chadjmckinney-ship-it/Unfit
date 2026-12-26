@@ -48,7 +48,7 @@ const PIECES = [
 	{"id":"log_rack","name":"Log Rack","short":"LOG RACK","cat":"storage","subcategory": "Bulk", "cost":[4,0,0,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"Holds 100 timber. The stack grows as you fill it."},
 	{"id":"stone_pile","name":"Stone Pile","short":"STONE PILE","cat":"storage","subcategory": "Bulk", "cost":[4,0,0,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"A timber frame for storing up to 100 stone."},
 	{"id":"table","name":"Timber Table","short":"TABLE","cat":"decor","subcategory": "Furniture", "cost":[2,0,0,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"Crafted breadboard timber table. Lamps and gear can be placed on top."},
-	{"id":"chair","name":"Timber Chair","short":"CHAIR","cat":"decor","subcategory": "Furniture", "cost":[1,0,0,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"Reclined craftsman chair with a padded hide-and-reed seat."},
+	{"id":"chair","name":"Timber Chair","short":"CHAIR","cat":"decor","subcategory": "Furniture", "cost":[1,0,0,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"Slatted timber chair with a padded leather seat."},
 	{"id":"rug","name":"Hide Rug","short":"RUG","cat":"decor","subcategory": "Rugs", "cost":[0,0,1,0,0,1],"snaps":[],"snap_rot":PI/12.0,"description":"Woven reed hearth mat topped with a trimmed predator hide pelt."},
 	{"id":"lamp","name":"Crystal Lamp","short":"LAMP","cat":"decor","subcategory": "Lighting", "cost":[1,0,0,0,1,0],"snaps":[],"snap_rot":PI/12.0,"description":"Caged bronze-and-timber crystal lantern. Sets on tables, floors, or ground."},
 ]
@@ -72,6 +72,7 @@ var preview_reason = ""
 var aim_dismantle = null
 var ghost_ok_mat = StandardMaterial3D.new()
 var ghost_bad_mat = StandardMaterial3D.new()
+var furniture = preload("res://cabin_furniture.gd").new()
 var pbr_mats = {}
 var pbr_ready = false
 
@@ -464,6 +465,10 @@ func _gable_boards(parent, panel_height = 0.0):
 		_pbox(parent, Vector3(bx, bh * 0.5, 0), Vector3(0.23, bh, 0.15), "wood_plank1" if b % 2 == 0 else "wood_plank2")
 
 func build_visuals(parent, id, is_ghost = false):
+	if id in ["chest", "large_chest", "table", "chair"]:
+		_init_pbr()
+		furniture.model(self, parent, id, Storage.SIZES.get(id, Vector3.ZERO))
+		return
 	if id in Storage.SIZES:
 		Storage.model(world, parent, id, is_ghost)
 		return
@@ -848,59 +853,6 @@ func build_visuals(parent, id, is_ghost = false):
 			_porb(parent, Vector3(0, 4.52, -0.14), Vector3(0.28, 0.28, 0.28), "glow_cyan")
 			if not is_ghost:
 				world.lamp(parent, Vector3(0, 4.52, -0.14), "64ffff", 2.4, 6.0)
-		"table":
-			# Breadboard-ended timber dining/craft table with trestle stretchers, brass pins & iron ferrules
-			for j in 4:
-				var tz = -0.315 + j * 0.21
-				_pbox(parent, Vector3(0, 0.755, tz), Vector3(1.18, 0.052, 0.198), "wood_plank2" if j % 2 == 0 else "wood_plank1")
-			# Breadboard end caps + brass dowel pins
-			for sx in [-0.665, 0.665]:
-				_pbox(parent, Vector3(sx, 0.754, 0), Vector3(0.145, 0.054, 0.855), "wood_trim")
-				for pz in [-0.28, 0.0, 0.28]:
-					_pcyl(parent, Vector3(sx, 0.782, pz), 0.012, 0.012, 0.008, "brass", 6)
-			# Recessed apron frame + under-bevel
-			_pbox(parent, Vector3(0, 0.685, 0), Vector3(1.18, 0.09, 0.68), "wood_dark")
-			for sx in [-0.56, 0.56]:
-				for sz in [-0.31, 0.31]:
-					# Tapered square-chamfered leg + bronze foot ferrule
-					_pcyl(parent, Vector3(sx, 0.37, sz), 0.052, 0.038, 0.70, "wood_beam", 4, Vector3(0, PI * 0.25, 0))
-					_pcyl(parent, Vector3(sx, 0.045, sz), 0.044, 0.042, 0.09, "bronze", 4, Vector3(0, PI * 0.25, 0))
-				# Side lower stretchers & top knee corbels
-				_pbox(parent, Vector3(sx, 0.20, 0), Vector3(0.06, 0.065, 0.60), "wood_dark")
-				_prod(parent, Vector3(sx, 0.54, -0.30), Vector3(sx * 0.82, 0.68, -0.30), 0.028, "wood_dark")
-				_prod(parent, Vector3(sx, 0.54, 0.30), Vector3(sx * 0.82, 0.68, 0.30), 0.028, "wood_dark")
-			# Central pegged H-stretcher beam
-			_pbox(parent, Vector3(0, 0.20, 0), Vector3(1.22, 0.065, 0.085), "wood_trim")
-			for sx in [-0.59, 0.59]:
-				_pbox(parent, Vector3(sx, 0.20, 0), Vector3(0.04, 0.09, 0.04), "brass")
-		"chair":
-			# Ergonomic frontier craftsman chair with reclined slatted backrest & padded hide cushion
-			# Planked seat + front bullnose edge
-			for j in 3:
-				_pbox(parent, Vector3(0, 0.445, -0.15 + j * 0.15), Vector3(0.48, 0.042, 0.142), "wood_plank2" if j == 1 else "wood_plank1")
-			_pbox(parent, Vector3(0, 0.415, 0), Vector3(0.44, 0.045, 0.42), "wood_dark")
-			# Padded hide-and-reed seat cushion
-			_pbox(parent, Vector3(0, 0.478, 0.01), Vector3(0.41, 0.036, 0.38), "hide_warm")
-			_pbox(parent, Vector3(0, 0.482, 0.01), Vector3(0.36, 0.032, 0.33), "weave_red")
-			# Front legs + bronze feet
-			for sx in [-0.20, 0.20]:
-				_pcyl(parent, Vector3(sx, 0.215, 0.19), 0.030, 0.024, 0.43, "wood_beam", 4, Vector3(0, PI * 0.25, 0))
-				_pcyl(parent, Vector3(sx, 0.035, 0.19), 0.028, 0.026, 0.07, "bronze", 4, Vector3(0, PI * 0.25, 0))
-				# Back leg extending cleanly up into reclined backrest stile
-				_pcyl(parent, Vector3(sx, 0.215, -0.19), 0.032, 0.025, 0.43, "wood_beam", 4, Vector3(0, PI * 0.25, 0))
-				_pcyl(parent, Vector3(sx, 0.035, -0.19), 0.028, 0.026, 0.07, "bronze", 4, Vector3(0, PI * 0.25, 0))
-				_prod(parent, Vector3(sx, 0.44, -0.19), Vector3(sx, 0.98, -0.26), 0.028, "wood_dark")
-				_pbox(parent, Vector3(sx, 0.99, -0.26), Vector3(0.062, 0.04, 0.062), "brass")
-				# Side stretchers
-				_pbox(parent, Vector3(sx, 0.15, 0.0), Vector3(0.035, 0.04, 0.36), "wood_dark")
-			_pbox(parent, Vector3(0, 0.15, -0.19), Vector3(0.38, 0.04, 0.035), "wood_dark")
-			# Reclined backrest rails & 3 vertical craftsman slats
-			var back = world.group(parent, Vector3(0, 0.72, -0.225))
-			back.rotation.x = -0.13
-			_pbox(back, Vector3(0, 0.21, 0), Vector3(0.45, 0.085, 0.042), "wood_trim")
-			_pbox(back, Vector3(0, -0.16, 0), Vector3(0.42, 0.055, 0.036), "wood_dark")
-			for bx in [-0.12, 0.0, 0.12]:
-				_pbox(back, Vector3(bx, 0.025, 0), Vector3(0.065, 0.34, 0.024), "wood_plank2")
 		"rug":
 			# Layered woven reed & crimson-bordered hearth rug with organic predator-hide pelt centerpiece
 			_pbox(parent, Vector3(0, 0.008, 0), Vector3(2.04, 0.014, 1.44), "reed_a")

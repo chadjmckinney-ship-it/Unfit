@@ -7,6 +7,7 @@ uniform vec3 light_col : source_color = vec3(0.52, 0.39, 0.35);
 // 0 = cylindrical peeled log (along local Y), 1 = roof board (along local Z),
 // 2 = auto-longest-axis plank/beam, 3 = cut log end-grain growth rings
 uniform int axis_mode = 0;
+uniform bool furniture_uv = false;
 uniform float bump_strength = 0.30;
 
 varying vec3 v_local;
@@ -80,7 +81,7 @@ vec3 wood_eval(vec3 p, vec3 sz, float seed) {
 		float h = clamp(rings * 0.55 + pore - crack * 0.85, 0.0, 1.0);
 		return vec3(tone, crack, h);
 	}
-	vec2 uv = wood_uv(p, sz);
+	vec2 uv = furniture_uv ? p.xy : wood_uv(p, sz);
 	// Low-frequency cathedral wood-grain growth bands
 	float w1 = fbm(vec2(uv.x * 8.5 + seed * 1.7, uv.y * 1.15 + seed * 0.6));
 	float rings = sin((uv.x * 26.0 + w1 * 5.2 + seed * 3.0)) * 0.5 + 0.5;
@@ -101,6 +102,11 @@ void vertex() {
 	v_local = VERTEX * v_size;
 	vec3 wp = MODEL_MATRIX[3].xyz;
 	v_seed = fract(sin(dot(floor(wp * 20.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453) * 19.0;
+	// Assembled furniture has board-local coordinates and a stable seed per part.
+	if (furniture_uv) {
+		v_local = vec3(UV * vec2(1.55, 1.2), 0.0);
+		v_seed = UV2.x;
+	}
 }
 
 void fragment() {
