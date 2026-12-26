@@ -187,18 +187,23 @@ func clear_at(p,r):
 func clear_for_build(p,r):
  return clear_at(p,r)
 func block(p,r,h=6.):
+ var sh=CylinderShape3D.new()
+ sh.radius=r
+ sh.height=h
+ var center=Vector3(p.x,height(p.x,p.z)+h*.5-.5,p.z)
+ return register_block(p,r,sh,Transform3D(Basis.IDENTITY,center))
+
+func register_block(p,r,shape,pose):
+ # Keep placement and navigation footprints independent of the physical surface.
  var idx=blockers.size()
  blockers.append(Vector3(p.x,r,p.z))
  var sb=StaticBody3D.new()
  sb.collision_layer=1
  sb.collision_mask=0
  var cs=CollisionShape3D.new()
- var sh=CylinderShape3D.new()
- sh.radius=r
- sh.height=h
- cs.shape=sh
+ cs.shape=shape
  sb.add_child(cs)
- sb.position=Vector3(p.x,height(p.x,p.z)+h*.5-.5,p.z)
+ sb.transform=pose
  add_child(sb)
  return {"body":sb,"idx":idx}
 
@@ -391,6 +396,8 @@ func build(key="",revision=Layout.VERSION):
   if seeded and harvestables.size()>=62: break
   var p=ground(rng.randf_range(-36.,36.),rng.randf_range(-36.,36.))
   if p.length()>13 and layout.clear_lane(Vector2(p.x,p.z)) and clear_at(p,2.4): tree(p,rng.randf_range(.66,1.6))
+ # Share the seven local hulls. Each rock keeps its own scale and tilt.
+ var rock_hulls={}
  for i in (1500 if seeded else 138):
   if seeded and harvestables.size()>=152: break
   var p=ground(rng.randf_range(-36.,36.),rng.randf_range(-36.,36.))
@@ -400,7 +407,9 @@ func build(key="",revision=Layout.VERSION):
   var stone=part(self,flora.stone(i%7),p,Vector3.ONE*radius,"3e4f64")
   stone.material_override=flora.rock_mat
   stone.rotation.z=rng.randf_range(-.46,.46)
-  var blk=block(p,radius*.82)
+  if not rock_hulls.has(stone.mesh):
+   rock_hulls[stone.mesh]=stone.mesh.create_convex_shape()
+  var blk=register_block(p,radius*.82,rock_hulls[stone.mesh],stone.transform)
   var hrec={"id":harvestables.size(),"kind":"rock","root":stone,"body":blk.body,"blocker_idx":blk.idx,"pos":p,"scale":radius,"taken":false,"duration":1.35,"bag_idx":1,"amount":4}
   blk.body.set_meta("harvestable",hrec)
   harvestables.append(hrec)

@@ -204,10 +204,6 @@ func fly(dt):
   s.life-=dt
   var struck=g.creatures.on_path(from,to)
   var wall=space.intersect_ray(PhysicsRayQueryParameters3D.create(to_global(from),to_global(to),3))
-  # Rock collision is a tall column; above the visible stone a shot should sail over
-  if not wall.is_empty() and wall.collider.has_meta("harvestable"):
-   var rock=wall.collider.get_meta("harvestable")
-   if rock.kind=="rock" and wall.position.y>rock.pos.y+rock.scale*.85: wall={}
   if not wall.is_empty() and (not struck or from.distance_to(to_local(wall.position))<from.distance_to(struck.position+Vector3.UP*.7)-.7): s.life=0.
   elif struck:
    g.creatures.hurt(struck,10.,"sling")

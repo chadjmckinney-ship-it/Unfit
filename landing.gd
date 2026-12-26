@@ -1171,6 +1171,12 @@ func verify():
   if h.kind=="tree" and trees.size()<2: trees.append(h)
   if h.kind=="rock" and test_rock==null: test_rock=h
  assert(trees.size()==2 and test_rock!=null)
+ # A log falling onto a boulder must hit the stone, not an invisible column.
+ var rock_center=test_rock.root.global_position
+ var probe=PhysicsRayQueryParameters3D.create(rock_center+Vector3.UP*7.,rock_center,1)
+ var hit=get_world_3d().direct_space_state.intersect_ray(probe)
+ assert(not hit.is_empty() and hit.collider==test_rock.body)
+ assert(hit.position.y<=(test_rock.root.global_transform*test_rock.root.get_aabb()).end.y+.01)
  await verify_felling(trees[0],4)
  complete_harvest(test_rock)
  assert(bag[0]==4 and bag[1]==4)
