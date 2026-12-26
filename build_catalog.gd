@@ -12,13 +12,25 @@ const DETAILS={
  "doorway":"Leave a walkable opening in a timber wall.",
  "window":"Look outside through a framed opening in the wall.",
  "pillar":"Add a vertical post at a corner or along a deck.",
- "roof":"Cover a room with sloped reed panels. Rotate to change the pitch direction.",
+ "half_wall":"Low timber wall for railings, balconies, or knee-walls.",
+ "roof":"Cover a room with a sloped timber-shingle roof panel. Rotate to change pitch direction.",
+ "roof_ridge":"Peaked 2m x 2m A-frame ridge cap. Closes a 2m hall in one piece or caps opposing slopes.",
+ "roof_outer":"Hipped outside roof corner that wraps cleanly around rectangular or L-shaped corners.",
+ "roof_inner":"Valley inside roof corner for L-shaped or T-shaped roofs.",
+ "roof_eave":"1m sloped porch overhang with knee-braces. Snaps onto wall, doorway, or window tops.",
+ "gable":"Triangular timber fill that closes the peaked ends under a Roof Ridge.",
+ "slope_wall":"Left-hand sloped timber wall fill with outward rake overhang for gable ends.",
+ "slope_wall_r":"Right-hand sloped timber wall fill with outward rake overhang for gable ends.",
  "stairs":"Connect two floors with a flight of timber steps.",
  "workbench":"Craft weapons, clothing and tool upgrades. Leave Build Mode and press E at the bench.",
  "heater":"Warm the area and cook meals. Leave Build Mode and press E nearby to cook.",
  "core":"Rescue Issa first. Place near a sheltered, heated bed and a workbench. Press E to manage.",
  "bed":"Rest after sunset. Add a roof, walls and a nearby heater to house a settlement.",
- "beacon":"Pick up the survivors’ distress call. Leave Build Mode and press E to listen."
+ "beacon":"Pick up the survivors’ distress call. Leave Build Mode and press E to listen.",
+ "table":"Crafted breadboard timber table. Lamps and gear can be placed on top.",
+ "chair":"Reclined craftsman chair with a padded hide-and-reed seat.",
+ "rug":"Woven reed hearth mat topped with a trimmed predator hide pelt.",
+ "lamp":"Caged bronze-and-timber crystal lantern. Sets on tables, floors, or ground."
 }
 
 const COLUMNS=5
@@ -180,7 +192,7 @@ func make_preview(id):
  camera.projection=Camera3D.PROJECTION_ORTHOGONAL
  view.add_child(camera)
  var direction=Vector3(.54,.58,1.).normalized()
- if id in ["foundation","floor","roof","stairs"]: direction=Vector3(.76,.72,1.).normalized()
+ if id in ["foundation","floor","roof","roof_ridge","roof_outer","roof_inner","roof_eave","stairs","rug"]: direction=Vector3(.76,.72,1.).normalized()
  camera.look_at_from_position(direction*12.,Vector3.ZERO,Vector3.UP)
  var bounds=AABB()
  var first=true
