@@ -114,7 +114,9 @@ func _draw():
  var t=fmod(g.elapsed,g.Clock.DAY)
  var cold=t>=g.Clock.SUNSET
  panel(26,24,315,118)
+ var cap=g.world.wilds.cap
  var forecast=g.weather.label.to_upper() if g.weather.label!="" else "KHEPRI IX"
+ if cap.density>.48: forecast=g.world.Wilds.ZONES[1][int(cap.garden>=.5)].to_upper()
  label(44,49,"DAY %02d   /   "%(1+int(g.elapsed/g.Clock.DAY))+forecast,ORANGE if g.weather.rain>.06 and not g.weather.dry else ICE)
  label(44,75,("DARK   /   "+clock(ceili(g.Clock.DAY-t))+" to dawn" if cold else clock(ceili(g.Clock.SUNSET-t))+" to sunset"),ORANGE)
  for i in 3:
@@ -125,6 +127,12 @@ func _draw():
   rect(125,yy-9,full,7,Color("294151"))
   rect(125,yy-9,full*clampf([g.combat.health/g.combat.max_health(),g.warmth/100.,g.stamina/g.food.max_stamina()][i],0.,1.),7,[Color("ff6f61"),ORANGE,ICE][i])
  meal_slots(26,148)
+ if cap.concentration>.48 or cap.exposure>.015:
+  rect(26,189,315,27,PANEL)
+  var warning="GOLD SPORES" if cap.concentration>.48 else "CLEARING"
+  var penalty=roundi(100.*(1.-cap.recovery()))
+  var hint="Stamina regen -%d%%"%penalty if penalty>0 else "Seek clear air" if cap.concentration>.48 else "Breathing clear"
+  label(38,208,warning+" / "+hint,ORANGE if cap.concentration>.48 else ICE)
  panel(909,24,346,130)
  var env_tag="SHELTERED" if g.shelter.sheltered else ("ROOF ONLY" if g.shelter.roof else "OUTSIDE")
  if g.shelter.warm_heater: env_tag+="  •  WARM"
@@ -226,6 +234,17 @@ func _draw():
    rect(xy.x-71,xy.y-37,142,25,PANEL)
    var tint=g.food.KINDS[n.type].tint if n.type>2 else g.TINT[g.NODE_TO_BAG[n.type]]
    label(xy.x-65,xy.y-19,["Alloy","Silk reed","Crystal","Capfruit","Emberroot","Coffee"][n.type]+"  %dm"%ceili(row[0]),Color(tint))
+  var listed={}
+  for row in cap.nearby(g,srange,true):
+   var crop=row[1]
+   if listed.get(crop.id,0)>=2: continue
+   var xy=projection(g.to_global(crop.pos+Vector3.UP*.92))
+   if xy.x<111 or xy.x>1169 or xy.y<220 or xy.y>560: continue
+   if drawn.any(func(pt):return abs(xy.y-pt.y)<29 and abs(xy.x-pt.x)<202): continue
+   listed[crop.id]=listed.get(crop.id,0)+1
+   drawn.append(xy)
+   rect(xy.x-98,xy.y-37,196,25,PANEL)
+   label(xy.x-90,xy.y-19,g.inventory.defs[crop.id].name+"  %dm"%ceili(row[0]),ORANGE)
   rect(504,24,272,34,PANEL)
   label(521,46,"SCANNING   /   %d s   •   %d m"%[ceili(g.scanner),int(srange)])
  # Compass marker to nearest beacon, workbench, or foundation

@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded,cull_disabled,depth_draw_never;
 uniform int kind;
+uniform float spores=0.;
 uniform vec4 climate;
 varying vec4 tone;
 
@@ -29,8 +30,10 @@ void vertex(){
  }else if(kind==2){
   float beat=t*.8+seed.w*38.;
   center+=vec3(sin(beat)*.42,1.48+sin(beat*.63)*.36+seed.z*1.7,cos(beat*.72)*.35);
-  center+=(dx*shape.x+dy*shape.y)*(.038+.067*seed.z);
+  center+=spores*vec3(.84*sin(t*.56+seed.x*2.),.46*sin(beat*.42),.52*cos(beat*.71));
+  center+=(dx*shape.x+dy*shape.y)*(.038+.067*seed.z)*(1.-.35*spores);
   tone=vec4(mix(vec3(.19,1.9,1.44),vec3(2.3,1.34,.28),seed.y),active*(.54+.43*sin(beat*2.)));
+  tone.rgb=mix(tone.rgb,vec3(3.4,1.82,.26),spores);
  }else{
   float u=fract(t*.32+seed.y);
   center+=vec3((u-.5)*wind*7.,.25+seed.z*1.6+.45*sin(u*6.28),.3*cos(t*3.+seed.w));

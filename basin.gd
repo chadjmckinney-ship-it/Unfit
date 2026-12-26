@@ -437,6 +437,7 @@ func sync_landscape_origin():
  var offset=-global_position
  if offset==last_origin: return
  last_origin=offset
+ wilds.surface.set_shader_parameter("origin_offset",Vector2(offset.x,offset.z))
  for mat in grass+[flora.rock_mat]:
   mat.set_shader_parameter("origin_offset",Vector2(offset.x,offset.z))
 

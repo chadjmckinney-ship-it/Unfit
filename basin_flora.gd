@@ -135,13 +135,13 @@ func stream(w,p:Vector2):
   last_quality=quality
   pending.clear()
   var needed={}
-  if p.length()<550. and w.Landscape.distance_left(p)>-95.:
+  if w.Landscape.distance_left(p)>-95. or w.wilds.cap.habitat:
    for x in range(-radius,radius+1):
     for z in range(-radius,radius+1):
      var key=anchor+Vector2i(x,z)
      var center=(Vector2(key)+Vector2(.5,.5))*TILE
      if center.distance_to(p)>DISTANCES[quality]+23.: continue
-     if w.Landscape.distance_left(center)<-10.: continue
+     if w.Landscape.distance_left(center)<-10. and (not w.wilds.cap.habitat or w.wilds.cap.field(w.wilds,center).x<.04): continue
      needed[key]=true
      if not patches.has(key): pending.append(key)
   for old in patches.keys():
@@ -174,7 +174,7 @@ func scatter_tile(w,tile):
  var outer=tile.x< -4 or tile.y< -4 or tile.x>=4 or tile.y>=4
  var center=(Vector2(tile)+Vector2(.5,.5))*TILE
  var rim=w.Landscape.distance_left(center)<20.
- var mix_at=w.land.weights(center)
+ var mix_at=w.land.weights(center) if not rim else Vector2.ZERO
  var counts=[870,26,170,36]
  if outer:
   counts=[870,26+roundi(39.*mix_at.x),170+roundi(97.*mix_at.y),53]
@@ -186,8 +186,25 @@ func scatter_tile(w,tile):
    var age=sin(.51*p.x+.27*p.y)+cos(.6*p.y)
    var scale=rng.randf_range(.55,1.23)
    var rot=rng.randf()*TAU
-   if rim and w.Landscape.distance_left(p)<0.: continue
-   var cover=w.land.weights(p) if outer else Vector2.ZERO
+   var frontier=rim and w.Landscape.distance_left(p)<0.
+   var pos:Vector3
+   var cover=Vector2.ZERO
+   if frontier:
+    var wild=w.wilds
+    if not wild.cap.habitat: continue
+    var id=wild.cell(p)
+    var cell=wild.tiles.get(id)
+    if cell:
+     var local=p-Vector2(id)*wild.TILE
+     var uv=(local+Vector2.ONE*wild.HALF)/wild.STEP
+     var ix=roundi(uv.y)*(wild.CELLS+1)+roundi(uv.x)
+     var f=cell.cover[ix]
+     if rng.randf()>f.x or cell.water[ix]>.26: continue
+     cover=Vector2((1.-f.y)*.76,.29)
+     pos=Vector3(p.x,wild.tile_height(cell.verts,local),p.y)
+    else:
+     pos=w.ground(p.x,p.y)
+   elif outer: cover=w.land.weights(p)
    var wood=cover.x
    var rock=cover.y
    if outer:
@@ -208,7 +225,7 @@ func scatter_tile(w,tile):
     scale*=rng.randf_range(.022,.095) if not outer and edge<1.53 else rng.randf_range(.04,.19)
    if k==1: scale*=1.22
    if k==3 and age<(.44 if outer else .71): continue
-   var pos=w.ground(p.x,p.y)
+   if not frontier: pos=w.ground(p.x,p.y)
    if k==2 and outer: pos.y-=scale*.085
    var basis=Basis(Vector3.UP,rot).scaled_local(Vector3(scale,scale*(.68 if k==2 else 1.),scale))
    poses.append(Transform3D(basis,pos))

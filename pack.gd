@@ -390,6 +390,16 @@ func icon(id,p,s=1.):
  else:
   draw_set_transform(p,0.,Vector2.ONE*s)
   match id:
+   "resin":
+    poly([-14,7,0,-22,13,3,11,12,2,18,-9,15],"d86b19")
+    poly([-11,6,0,-19,4,3,-1,12,-8,12],"ffc457")
+    draw_circle(Vector2(-5,4),3,Color("ffefaf"))
+   "hardcap","spore_leather":
+    for j in 3:
+     var y=9-j*9
+     var violet=id=="spore_leather"
+     poly([-20,y+3,-13,y-5,2,y-8,14,y-5,20,y+2,6,y+5,-9,y+6],"a85292" if violet else "cc432c")
+     poly([-19,y+3,-6,y,5,y,18,y+2,4,y+6,-10,y+6],"e6abd6" if violet else "ffb957")
    "timber":
     for j in 3:
      var a=Vector2(-12,9-j*9)

@@ -116,12 +116,15 @@ func update_field(s):
   populate(2,previous,reset)
   populate(3,previous,reset)
  had_rain=wet
- var strength=[s.rain,s.rain,s.twilight*(1.-s.rain),maxf(0.,s.flurry-.13)*.34*s.zone]
+ var cap=g.world.wilds.cap
+ var drifting=cap.density*(.18+.15*cap.garden+.67*cap.concentration) if not s.sheltered else 0.
+ var strength=[s.rain,s.rain,maxf(drifting,s.twilight*(1.-s.rain)),maxf(0.,s.flurry-.13)*.34*s.zone]
  for i in layers.size():
   var layer=layers[i]
-  layer.visible=strength[i]>.015 and s.zone>0.
+  layer.visible=strength[i]>.015 and (s.zone>0. or i==2)
   if not layer.visible: continue
   var mat=layer.material_override
+  if i==2: mat.set_shader_parameter("spores",cap.density)
   mat.set_shader_parameter("climate",Vector4(strength[i],s.flurry,g.day,fposmod(g.elapsed,3600.)))
  for mat in crowns:
   mat.set_shader_parameter("gust",s.flurry*s.zone)

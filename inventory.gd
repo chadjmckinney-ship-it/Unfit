@@ -38,6 +38,9 @@ func setup(game):
   elif f.need.is_empty(): desc+=". Eat raw or cook at a heater."
   if f.id=="capfruit": desc+=" Juice requires 2 capfruits."
   define(f.id,f.name,"Drinks" if f.get("drink",false) else "Food",.25 if f.need.is_empty() else .5,20 if f.need.is_empty() else 10,desc)
+ define("resin","Amber resin","Materials",.25,30,"Collect the golden sap at the roots of Cinder trees.")
+ define("hardcap","Hardcap","Materials",.55,30,"Tough, red fruiting bodies gathered beneath the Cinder Canopy.")
+ define("spore_leather","Spore leather","Materials",.4,30,"Flexible violet plates from the margins of Spore Gardens.")
  define("haunch","Raw haunch","Food",1.,20,"Cook at a heater or offer to a winded Grimmaw.")
  for r in g.RECIPES:
   define(r.id,r.name,"Gear",GEAR_KG.get(r.id,1.),1,r.desc)
@@ -397,6 +400,8 @@ static func valid_slots(list,n,kind):
   if kind=="stone_pile" and id!="stone": return false
   if id in MATERIALS:
    if kind=="cupboard" or s[1]>LIMITS[MATERIALS.find(id)]: return false
+  elif id in preload("res://capwood.gd").ITEMS:
+   if kind=="cupboard" or s[1]>30: return false
   elif id in EQUIP:
    if kind=="cupboard" or s[1]!=1: return false
   elif id=="haunch":

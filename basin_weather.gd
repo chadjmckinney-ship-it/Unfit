@@ -134,12 +134,15 @@ func exposure():
 func tick(dt):
  if w.rescued and released<0.: released=g.elapsed
  sample(g.elapsed)
+ var cap=w.wilds.cap
+ cap.tick(g,dt)
  if DisplayServer.get_name()=="headless": return
  w.flora.stream(w,Vector2(g.pos.x,g.pos.z))
  w.sync_landscape_origin()
- if zone==0. and previous_zone==0.: return
+ if zone==0. and previous_zone==0. and cap.density==0.: return
+ var basin_update=zone>0. or previous_zone<0. or w.inside_basin
  if (zone>0.)!=w.inside_basin: w.apply_lighting(w.quality,zone>0.)
- previous_zone=zone
+ previous_zone=zone+cap.density
  var t=g.elapsed
  var sun=g.day
  var shade=(cloud-.08)*zone
@@ -154,11 +157,43 @@ func tick(dt):
  w.env.fog_height_density=.013*fog
  w.env.fog_light_energy+=flash*.4
  w.env.fog_sky_affect=.05+fog*.72
+ var forest=cap.density
+ var gardens=forest*cap.garden
+ var woods=forest-gardens
+ var cloud_dust=cap.concentration
+ w.sky_mat.set_shader_parameter("basin",maxf(zone,forest))
+ var shafts=woods>.05 and w.quality==3
+ w.env.volumetric_fog_enabled=shafts
+ if shafts:
+  w.env.volumetric_fog_density=.0058*woods
+  w.env.volumetric_fog_length=74.
+  w.env.volumetric_fog_albedo=Color("ffe2aa")
+  w.env.volumetric_fog_sky_affect=.18
+  w.env.volumetric_fog_anisotropy=.61
+  w.env.volumetric_fog_ambient_inject=.05
+  w.sun.light_volumetric_fog_energy=2.4
+ if zone==0.:
+  w.env.ssao_enabled=forest>.32 and w.quality>=2
+  w.env.ssil_enabled=forest>.32 and w.quality==3
+  w.sun.directional_shadow_max_distance=72.+forest*[0.,4.,19.,43.][w.quality]
+  w.sun.shadow_normal_bias=2.-.94*forest
+  w.sun.light_energy+=sun*(woods*2.31+gardens*.89)
+  w.sun.light_color=w.sun.light_color.lerp(Color("ffca8b"),woods).lerp(Color("ddedff"),gardens)
+  w.env.fog_light_color=w.env.fog_light_color.lerp(Color("113443").lerp(Color("3f7488"),sun),woods)
+  w.env.fog_light_color=w.env.fog_light_color.lerp(Color("343867").lerp(Color("7d99bd"),sun),gardens)
+  w.env.fog_light_color=w.env.fog_light_color.lerp(Color("ffbc55"),cloud_dust*.44)
+  w.env.fog_density+=.014*woods+.0048*gardens+.012*cloud_dust
+  w.env.fog_sky_affect+=.035*forest
+  w.env.ambient_light_energy*=1.-.26*woods
+  cap.material.set_shader_parameter("daylight",sun)
  var sky=w.sky_mat
  sky.set_shader_parameter("weather",Vector4(shade,flash,aurora,meteors))
  sky.set_shader_parameter("clock",fposmod(t,86400.))
  sky.set_shader_parameter("front_seed",roll(1,441)*100.)
  sky.set_shader_parameter("bolt_angle",roll(floori(t/17.),25)*TAU)
+ air.update_field(self)
+ audio.mix(self)
+ if not basin_update: return
  for mat in w.grass:
   mat.set_shader_parameter("light_level",sun*(1.-.48*shade)+flash*.4)
   mat.set_shader_parameter("gust",gust)
@@ -167,11 +202,9 @@ func tick(dt):
  for mat in [w.flora.rock_mat,w.forest.bark,w.forest.tissue]: mat.set_shader_parameter("wet",wet)
  if t>=next_frame or next_frame-t>.05 or zone==0.:
   next_frame=t+.033
-  for cap in caps:
-   cap[0].rotation.z=cap[1]+gust*(.07*sin(t*1.9+cap[2])+.055)
+  for crown in caps:
+   crown[0].rotation.z=crown[1]+gust*(.07*sin(t*1.9+crown[2])+.055)
  w.salvage.weather(wet,rain,gust,sun)
- air.update_field(self)
- audio.mix(self)
 
 func _process(_dt):
  if audio and not audio.players.is_empty():

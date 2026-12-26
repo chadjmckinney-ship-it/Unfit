@@ -57,6 +57,7 @@ var gear={}
 var inventory=preload("res://inventory.gd").new()
 var pack=preload("res://pack.gd").new()
 var container_target=null
+var cap_target=null
 var workbench=preload("res://workbench.gd").new()
 var elapsed=0.
 var last_day_num=0
@@ -262,6 +263,7 @@ func select_world(key:String,revision=BASIN.Layout.VERSION,force=false):
  if key=="": revision=0
  if world.layout.key==key and world.layout.generator==revision and not force: return
  harvest_target=null
+ cap_target=null
  cutting_body=null
  harvest_progress=0.
  for node in [combat.view,combat,grader,strider,creatures,food,builder,rescue,world]:
@@ -537,7 +539,7 @@ func move_player(delta,move,sprint):
  elif sprint and inventory.weight<=inventory.max_kg() and stamina>1 and move.length()>.1:
   speed=7.6
   stamina=max(0.,stamina-delta*(7. if strider.relay else 12.))
- else: stamina+=delta*15*food.recovery()
+ else: stamina+=delta*15*food.recovery()*world.wilds.cap.recovery()
  stamina=min(stamina,food.max_stamina())
  if inventory.weight>inventory.max_kg() and combat.dodging<=0. and not trip.driving: speed*=.65
  var horiz=move.normalized()*speed if move.length()>.01 else Vector3.ZERO
@@ -594,6 +596,7 @@ func try_step_up(prev_pos,horiz,delta):
  player.velocity.y=0.
 
 func find_target():
+ cap_target=null
  target=null
  beast=null
  carcass=null
@@ -656,6 +659,13 @@ func find_target():
   find_harvest()
   append_cut_prompt()
   return
+ var cap=world.wilds.cap
+ if cap.density>0. or world.Landscape.distance_left(Vector2(pos.x,pos.z))<0.:
+  var close=cap.nearby(self,3.15)
+  if not close.is_empty():
+   cap_target=close[0][1]
+   prompt="E    Gather "+inventory.defs[cap_target.id].name+"    +"+str(cap_target.amount)
+   return
  if grader.active():
   prompt=grader.prompt()
   return
@@ -876,6 +886,10 @@ func interact():
   find_target()
   return
  if carcass: return # held, not tapped: see update_harvest
+ if cap_target:
+  world.wilds.cap.collect(self,cap_target)
+  find_target()
+  return
  if target and target.has("plant"):
   var kind=food.KINDS[target.type]
   var first=not food.seen.has("found_"+kind.food)
@@ -1038,6 +1052,7 @@ func persist():
  if fallen!="": data["fallen"]=fallen
  data["issa"]=rescue.serialize()
  data["journey"]=trip.serialize()
+ data["capwood"]=world.wilds.cap.serialize()
  data["strider"]=strider.serialize()
  data["terrain"]=grader.serialize()
  data["weather_release"]=weather.released if weather.released>=0. or not world.rescued else elapsed
@@ -1099,6 +1114,7 @@ func load_game():
  weather.restore(data.get("weather_release"))
  strider.deserialize(data.get("strider"),not data.has("strider") and trip.had_network(data.get("journey")))
  trip.restore(data.get("journey"))
+ world.wilds.cap.restore(world.wilds,data.get("capwood"))
  recoveries=int(data.recoveries)
  update_camera()
  inventory.restore(data.get("inventory"))
@@ -1352,6 +1368,7 @@ func verify():
  print("PASS red and sail trees, logs, both cutters, stump removal and partial reload")
  assert(save_game())
  preload("res://test_inventory.gd").verify(self)
+ preload("res://test_capwood.gd").verify(self)
  preload("res://test_settlement.gd").verify(self)
  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
  print("PASS harvest trees/rocks, pickups, timber/stone build, workbench, gear, build tabs, snapping, dismantle, physics, shelter, heater, beacon, food, creatures, combat, save and reload")

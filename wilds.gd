@@ -12,7 +12,7 @@ const STEP=8.6
 const CELLS=20
 const RADIUS=3
 const NAMES=["Landfall Basin","The Capwood","Glass Flats","Drowned Shelf","The High Quiet"]
-const ZONES=[["Rain meadows","Sail groves"],["Cinder canopy","Spore garden"],["Copper dunes","Mirror fields"],["Shell banks","Tidal pools"],["Blue moraine","Ice needles"]]
+const ZONES=[["Rain meadows","Sail groves"],["Cinder Canopy","Spore Gardens"],["Copper dunes","Mirror fields"],["Shell banks","Tidal pools"],["Blue moraine","Ice needles"]]
 const COLORS=[["28685f","598d77"],["523551","985565"],["cc925e","8bbccb"],["5e938a","225573"],["655979","b5d8e3"]]
 const SITES=["Waystation","Survey wreck","Array ruins","Settlement","Cave"]
 var layout
@@ -23,6 +23,7 @@ var w
 var macro=FastNoiseLite.new()
 var detail=FastNoiseLite.new()
 var tiles={}
+var rim_tiles={}
 var site_cache={}
 var pending=[]
 var previews={}
@@ -34,10 +35,12 @@ var peak=CylinderMesh.new()
 var leaf=SphereMesh.new()
 var indices=PackedInt32Array()
 var chunks_built=0
+var cap=preload("res://capwood.gd").new()
 
 func setup(basin):
  w=basin
  layout=w.layout
+ cap.setup(w)
  first_cell=cell(layout.station)
  site_seed=layout.stream(59731)
  scenery_seed=layout.stream(1091)
@@ -48,6 +51,7 @@ func setup(basin):
  detail.frequency=.008
  detail.fractal_octaves=2
  surface.shader=preload("res://wilds.gdshader")
+ w.Surfaces.bind_material(surface,w.Surfaces.SOIL)
  surface.set_shader_parameter("coastal",layout.generator>=2)
  for shape in [peak,trunk]:
   shape.height=1.
@@ -63,6 +67,11 @@ func setup(basin):
    var k=z*(CELLS+1)+x
    indices.append_array(PackedInt32Array([k,k+1,k+CELLS+2,k,k+CELLS+2,k+CELLS+1]))
  add_child(horizon)
+ # The rounded Basin ends before its square collision mesh. These 16
+ # border patches live with the permanent floor and its obstacle index.
+ for x in range(-2,3):
+  for z in range(-2,3):
+   if maxi(absi(x),absi(z))==2: fringe(Vector2i(x,z))
  stream(Vector2.ZERO)
 
 # A coarse, visual-only extension meets the outermost row of the loaded
@@ -126,6 +135,10 @@ func index_at(p:Vector2)->int:
  return region
 
 func zone_at(p:Vector2)->int:
+ if index_at(p)==1: return int(cap.field(self,p).y>=.5)
+ return generic_zone(p)
+
+func generic_zone(p:Vector2)->int:
  return 1 if macro.get_noise_2d(p.x+3210.,p.y-7410.)+detail.get_noise_2d(p.x,p.y)*.22>0 else 0
 
 func lookup(id):
@@ -133,6 +146,10 @@ func lookup(id):
   if site_cache.size()>384: site_cache.clear()
   site_cache[id]=site(id)
  return site_cache[id]
+
+func pool_at(p:Vector2,forest:float,garden:float)->float:
+ if garden<.55 or forest<.01 or layout.on_pass(p,18.,881.): return 0.
+ return cap.habitat.pool(p,garden)*forest*smoothstep(465.,526.,maxf(absf(p.x),absf(p.y)))
 
 func water_at(p:Vector2)->float:
  return wetness(p,layout.terrain.sample(p).z if layout.terrain else layout.water(p))
@@ -251,16 +268,31 @@ func _process(_dt):
   previews.erase(id)
   if Time.get_ticks_usec()-start>2400: break
 
+func fringe(id):
+ var at=Vector2(id)*TILE
+ var root=Node3D.new()
+ root.position=Vector3(at.x,0.,at.y)
+ add_child(root)
+ var body=StaticBody3D.new()
+ root.add_child(body)
+ var data={"node":root,"blocks":[],"crops":[]}
+ rim_tiles[id]=data
+ cap.scatter(self,id,at,data,body,PackedVector3Array(),[],[])
+ for b in data.blocks:
+  w.blockers.append(Vector3(b.x+at.x,b.y,b.z+at.y))
+
 func generate(id):
  var at=Vector2(id)*TILE
  var root=Node3D.new()
  root.position=Vector3(at.x,0,at.y)
  add_child(root)
- var data={"node":root,"blocks":[]}
+ var data={"node":root,"blocks":[],"crops":[]}
  tiles[id]=data
  chunks_built+=1
  var verts=PackedVector3Array()
  var colors=PackedColorArray()
+ var cover=PackedVector2Array()
+ var water_mask=PackedFloat32Array()
  var normals=PackedVector3Array()
  var n=CELLS+1
  for j in n:
@@ -271,16 +303,24 @@ func generate(id):
    var h=natural_height(p,maxf(absf(p.x),absf(p.y))-430.,geo.x) if layout.terrain else raw(p)
    var tone=clampf(.5+macro.get_noise_2d(p.x+3210.,p.y-7410.)*2.+.4*detail.get_noise_2d(p.x,p.y),0.,1.)
    var tint:Color
+   var forest=0.
    if layout.terrain:
     var weights=layout.terrain.blend(p,geo)
+    forest=weights.x
     tint=Geo.tint(weights,SOIL).lerp(Geo.tint(weights,CANOPY),tone)
     tint=tint.lerp(Color("e3edf7"),smoothstep(185.,304.,h)*.86*(weights.w if layout.generator>=3 else 1.))
    else:
     var b=index_at(p)
+    forest=float(b==1)
+    geo=Vector4(64.,0.,layout.water(p),0.)
     tint=Color(COLORS[b][0]).lerp(Color(COLORS[b][1]),tone)
    tint=tint.lerp(Color("72576a"),1.-smoothstep(0.,65.,maxf(absf(p.x),absf(p.y))-430.))
    if layout.on_pass(p,8.,840.): tint=tint.lerp(Color("e9a658"),(1.-smoothstep(1.,8.,absf(p.cross(layout.pass_axis))))*.88)
-   var water=wetness(p,geo.z) if layout.terrain else water_at(p)
+   var garden=cap.habitat.garden(p,geo) if forest>0. else 0.
+   var pool=pool_at(p,forest,garden)
+   var water=wetness(p,maxf(geo.z,pool))
+   cover.append(Vector2(forest,garden))
+   water_mask.append(water)
    tint=tint.lerp(Color("2096af"),water)
    tint.a=1.-water
    verts.append(Vector3(offset.x,h,offset.y))
@@ -296,6 +336,7 @@ func generate(id):
  arr[Mesh.ARRAY_VERTEX]=verts
  arr[Mesh.ARRAY_NORMAL]=normals
  arr[Mesh.ARRAY_COLOR]=colors
+ arr[Mesh.ARRAY_TEX_UV]=cover
  arr[Mesh.ARRAY_INDEX]=indices
  var mesh=ArrayMesh.new()
  mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
@@ -308,6 +349,10 @@ func generate(id):
  var shape=CollisionShape3D.new()
  shape.shape=mesh.create_trimesh_shape()
  body.add_child(shape)
+ data.verts=verts
+ data.cover=cover
+ data.water=water_mask
+ cap.scatter(self,id,at,data,body,verts,cover,water_mask)
  scenery(id,at,data,body,verts)
 
 func site(id:Vector2i):
@@ -364,6 +409,10 @@ func instance(batch,shape,tone,glow,point,size,rot=0.):
  if not batch.has(key): batch[key]=[]
  batch[key].append(Transform3D(Basis(Vector3.UP,rot).scaled_local(size),point))
 
+func plant_height(at:Vector2,verts:PackedVector3Array,q:Vector2)->float:
+ if verts.is_empty(): return w.land.height(at.x+q.x,at.y+q.y)
+ return tile_height(verts,q)
+
 func tile_height(verts:PackedVector3Array,q:Vector2)->float:
  # Use the very same triangles as the renderer and collision shape for
  # scattering. Avoid recomputing the drainage profile for each plant.
@@ -380,7 +429,7 @@ func scenery(id,at,data,body,verts):
  var batch={}
  var point=lookup(id)
  var region=index_at(at)
- var grove=zone_at(at)
+ var grove=generic_zone(at)
  var count=91 if layout.terrain else [32,75,27,31,32][region]+grove*16
  for i in count:
   var q=Vector2(r.randf_range(-82.,82.),r.randf_range(-82.,82.))
@@ -391,19 +440,19 @@ func scenery(id,at,data,body,verts):
   var b:int
   if layout.terrain:
    b=layout.terrain.cover(layout.terrain.blend(p,geo),r.randf())
-   grove=zone_at(p)
+   grove=generic_zone(p)
    if r.randf()*91.>[32,75,27,31,32][b]+grove*16: continue
   else: b=index_at(p)
   var loc=Vector3(q.x,tile_height(verts,q) if layout.terrain else altitude(p),q.y)
   var h=r.randf_range(4.,13.)*(1.+.45*grove)
   var a=r.randf()*TAU
-  if b<2:
-   if b==1: h*=1.44
+  if b==1: continue
+  if b==0:
    instance(batch,trunk,"39304b",0.,loc+Vector3.UP*(h*.5-.65),Vector3(.68,h+1.8,.68),a)
    var top=loc+Vector3.UP*h
-   var tint="65b0a7" if b==0 else ("d96051" if grove else "904594")
+   var tint="65b0a7"
    instance(batch,leaf,tint,.09,top,Vector3(h*.86,h*.38,h*.84),a)
-   instance(batch,leaf,"ffc88b" if b else "7cf5e5",.7,top-Vector3.UP*h*.055,Vector3(h*.89,h*.07,h*.87),a)
+   instance(batch,leaf,"7cf5e5",.7,top-Vector3.UP*h*.055,Vector3(h*.89,h*.07,h*.87),a)
    for j in 3:
     var side=Vector3.RIGHT.rotated(Vector3.UP,a+j*TAU/3.)
     instance(batch,leaf,tint,.09,top+side*h*.31-Vector3.UP*h*.16,Vector3(h*.4,h*.17,h*.38),a)
@@ -431,7 +480,9 @@ func scenery(id,at,data,body,verts):
   var loc=Vector3(q.x,tile_height(verts,q) if layout.terrain else altitude(p),q.y)
   var a=r.randf()*TAU
   var scale=r.randf_range(.35,1.55)
-  var tint=tint_for_brush(layout.terrain.cover(layout.terrain.blend(p,geo),r.randf()) if layout.terrain else region)
+  var kind=layout.terrain.cover(layout.terrain.blend(p,geo),r.randf()) if layout.terrain else region
+  if kind==1: continue
+  var tint=tint_for_brush(kind)
   for j in 3:
    var side=Vector3.RIGHT.rotated(Vector3.UP,a+j*TAU/3.)
    instance(batch,peak,tint,.1,loc+side*scale*.37+Vector3.UP*scale*.19,Vector3(.22,scale*(.88-j*.21),.22),a)

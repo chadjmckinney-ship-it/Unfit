@@ -269,6 +269,11 @@ func bake(t):
     elevation[i]=s.x
     west=s.x
     var tint=world.layout.terrain.chart_color(p,s,light,explored)
+    if explored and s.z<.5 and world.layout.terrain.blend(p,s).max_axis_index()==0:
+     var garden=world.wilds.cap.habitat.garden(p,s)
+     tint=tint.lerp(Color("56afab")*(.95+light),garden*.89)
+     var pool=world.wilds.pool_at(p,world.layout.terrain.blend(p,s).x,garden)
+     if pool>.0: tint=tint.lerp(Color("4589c5"),world.wilds.wetness(p,pool))
     if explored and world.layout.on_pass(p,6.,world.layout.station.length()+4.): tint=GOLD
     image.set_pixel(i,j,tint)
     continue
@@ -278,6 +283,7 @@ func bake(t):
     var altitude=world.height(p.x,p.y)
     c=Color(Wilds.COLORS[region][0]).lerp(c,clampf(.45+altitude*.015,.07,.94))
     if region==0: c=world.land.chart(p,c)
+    if region==1: c=c.lerp(Color("56afab"),world.wilds.cap.field(world.wilds,p).y)
     if fposmod(altitude,6.)<.85: c*=.82
     if world.layout.on_pass(p,6.,world.layout.station.length()+4.): c=GOLD
     if world.wilds.water_at(p)>.5: c=Color("40cbe1")
@@ -388,7 +394,9 @@ func atlas_map(h,r):
   var b=button_rect(i)
   h.draw_rect(b,Color("284857") if b.has_point(cursor) else Color("153041"))
   h.txt(b.position+Vector2(0,26),["Zoom +","Center","Zoom −"][i],16,h.PALE,h.bold,HORIZONTAL_ALIGNMENT_CENTER,100)
- h.label(909,240,"SURVEYED GROUND IN COLOR",h.ICE)
+ if r.w.wilds.index_at(location)==1:
+  h.label(909,240,"ROSE   Cinder     TEAL   Gardens",h.ICE)
+ else: h.label(909,240,"SURVEYED GROUND IN COLOR",h.ICE)
  for i in 5:
   pin(h,Vector2(918,260+i*23),MARKERS[i])
   h.txt(Vector2(938,265+i*23),["Waystation    /    Rest and travel","Survey wreck    /    Supplies","Array ruins    /    Reveal terrain","Settlement    /    Depot and travel","Cave    /    Flux crystals"][i],16,h.PALE)
