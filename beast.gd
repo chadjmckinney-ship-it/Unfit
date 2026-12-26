@@ -3,7 +3,11 @@ extends Node3D
 # The game keeps turning its plain hip, head and tail nodes; follow() copies those onto the
 # skeleton and adds what they can't do: knees, hocks, paws, jaw and breathing.
 
-const MODELS={"grimmaw":preload("res://models/grimmaw.res")}
+const MODELS={"grimmaw":preload("res://models/grimmaw.res"),"fleetling":preload("res://models/fleetling.res")}
+# How each one moves. Pairs are walk then run. toe runs from the last leg joint to the ball of the foot, front then hind.
+const WAYS={
+ "grimmaw":{"toe":[Vector3(0,-.15,-.17),Vector3(0,-.22,-.26)],"runs":[2.9,6.],"stride":[1.15,2.5],"trot":0.,"top":6.5,"duty":[.62,.3],"lift":[.17,.3,.24],"bounce":.05,"pitch":.09,"arch":.13,"gallop":[.5,0.,.62,.12]},
+ "fleetling":{"toe":[Vector3(0,-.355,-.095),Vector3(0,-.445,-.13)],"runs":[2.6,7.],"stride":[.95,3.3],"trot":.32,"top":9.,"duty":[.62,.25],"lift":[.13,.26,.2],"bounce":.1,"pitch":.1,"arch":.14,"gallop":[.46,0.,.56,.08]}}
 const SHADER=preload("res://beast.gdshader")
 static var plain
 static var flayed
@@ -11,7 +15,9 @@ var bones
 var body
 var index={}
 var rest=[]
+var way
 var jaw=0.
+var sag=0.
 var lying=0.
 # Gait: where it is in its stride, how fast, how much of a run, and which way it is travelling
 var phase=randf()
@@ -19,6 +25,10 @@ var speed=0.
 var going=0.
 var heading=Vector3.FORWARD
 var last=null
+# How the ground rises to the right and to the rear, so feet sit on hills
+var slope=Vector2.ZERO
+var rises=Vector2.ZERO
+var next_look=0.
 var limbs=[]
 # Belly down, forearms out in front, hind feet tucked beside it
 const LIE={"f":[-.6,2.1,-1.5],"h":[.9,-1.45,1.95]}
@@ -34,6 +44,7 @@ static func material(bare):
 
 func setup(kind):
  var mesh=MODELS[kind]
+ way=WAYS[kind]
  bones=Skeleton3D.new()
  add_child(bones)
  for b in mesh.get_meta("bones"):
@@ -61,7 +72,7 @@ func measure():
   var u=Vector2(b.y-a.y,b.z-a.z)
   var v=Vector2(c.y-b.y,c.z-b.z)
   var front=n[0]=="f"
-  limbs.append({"n":n,"front":front,"root":a,"ankle":c,"toe":Vector3(0,-.15,-.17) if front else Vector3(0,-.22,-.26),
+  limbs.append({"n":n,"front":front,"root":a,"ankle":c,"toe":way.toe[0 if front else 1],
    "la":u.length(),"lb":v.length(),"ua":u.angle(),"ub":v.angle(),"i":index[n+"1"],"j":index[n+"2"],"k":index[n+"3"]})
 
 func at(name): return rest[index[name]]
@@ -69,17 +80,17 @@ func bend(name,x,y=0.,z=0.): bones.set_bone_pose_rotation(index[name],Quaternion
 func skinned(): body.material_override=material(true)
 
 # legs: front left, hind left, front right, hind right
-# Walk: one foot at a time, three down. Run: hind pair, then front pair, then all four in the air.
+# Walk: one foot at a time, three down. Gallop: hind pair, then front pair, then all four in the air.
 const WALK=[.25,0.,.75,.5]
-const RUN=[.5,0.,.62,.12]
 func follow(c,dt,open):
  var tired=c.state in ["winded","stagger"]
  breath+=dt*(5.5 if tired else (1.3 if c.state=="sleep" else 2.2))
  var dead=c.state=="dead"
  jaw=lerpf(jaw,open,1.-exp(-dt*14.))
  # The lower jaw is two halves: they drop, then swing apart
- bend("jawl",-jaw*.75,jaw*.6)
- bend("jawr",-jaw*.75,-jaw*.6)
+ if index.has("jawl"):
+  bend("jawl",-jaw*.75,jaw*.6)
+  bend("jawr",-jaw*.75,-jaw*.6)
  var puff=0. if dead else sin(breath)*(.035 if tired else .014)
  bones.set_bone_pose_scale(index.chest,Vector3(1.+puff,1.+puff*.6,1.))
  # Undo the chest's swell further down so the head and paws hold still
@@ -93,49 +104,59 @@ func follow(c,dt,open):
   moved.y=0.
   if moved.length()>.002 and pace>.2: heading=heading.lerp(moved.normalized(),1.-exp(-dt*8.))
  last=c.global_position
- var run=smoothstep(2.9,6.,speed)*going
+ var run=smoothstep(way.runs[0],way.runs[1],speed)*going
  # Ground covered per stride, and the share of it each foot spends planted
- var long=lerpf(1.15,2.5,run)+maxf(0.,speed-6.5)*.12
- var duty=lerpf(.62,.3,run)
+ var long=lerpf(way.stride[0],way.stride[1],run)+maxf(0.,speed-way.top)*.12+maxf(0.,speed-1.1)*way.trot*(1.-run)
+ var duty=lerpf(way.duty[0],way.duty[1],run)
  phase=fposmod(phase+speed*dt/long,1.)
  var turn=phase*TAU
- var dip=going*(-.05-.02*run+lerpf(.014*cos(turn*2.),.05*sin(turn-2.2),run))
- var pitch=run*.09*cos(turn-.9)
- var arch=-run*.13*cos(turn)
+ var dip=going*(-.05-.02*run+lerpf(.014*cos(turn*2.),way.bounce*sin(turn-2.2),run))
+ var pitch=run*way.pitch*cos(turn-.9)
+ var arch=-run*way.arch*cos(turn)
+ var graze=grazing(c) if index.has("neck2") else 0.
+ pitch-=graze*.1
+ arch-=graze*.3
+ dip-=graze*.15
  bones.set_bone_pose_position(index.body,at("body")+Vector3(0,dip,0))
  bend("body",pitch,0.,going*(1.-run)*.03*sin(turn))
  bend("chest",arch,going*(1.-run)*.04*sin(turn))
  var steady=-(pitch+arch)
- bend("neck",c.head.rotation.x*.35+steady*.5+going*(1.-run)*.035*cos(turn*2.+1.))
- bend("head",c.head.rotation.x*.65+steady*.5,c.head.rotation.y,c.head.rotation.z)
+ if index.has("neck2"): crane(c,dt,graze,run,steady,turn)
+ else:
+  bend("neck",c.head.rotation.x*.35+steady*.5+going*(1.-run)*.035*cos(turn*2.+1.))
+  bend("head",c.head.rotation.x*.65+steady*.5,c.head.rotation.y,c.head.rotation.z)
  lying=lerpf(lying,1. if c.state=="sleep" else 0.,1.-exp(-dt*5.))
  if dead: limp(dt)
  else:
   var hips=Transform3D(Basis(Vector3.RIGHT,pitch),at("body")+Vector3(0,dip,0))
   var ribs=hips*Transform3D(Basis(Vector3.RIGHT,arch),at("chest")-at("body"))
   var ground=c.rig.transform.affine_inverse()
+  tilt(c,dt)
   for i in 4:
    var l=limbs[i]
-   var p=fposmod(phase-lerpf(WALK[i],RUN[i],run),1.)
+   var p=fposmod(phase-lerpf(WALK[i],way.gallop[i],run),1.)
    var sweep=duty*long
    var along=0.
    var up=0.
    var foot=0.
    if p<duty:
-    # Planted: the body passes over it, and the heel peels up at the end
+    # Planted: the body passes over it
     var u=p/duty
     along=(.5-u)*sweep
-    foot=-.75*smoothstep(.62,1.,u)
    else:
-    # Swinging: tuck, reach, set down toes up
+    # Swinging: tuck, reach, set down toes up. It leaves and meets the ground at the ground's own speed,
+    # so nothing jerks: the foot trails on a little, comes through, and is already drawing back as it lands.
     var u=(p-duty)/(1.-duty)
-    along=(smoothstep(0.,1.,u)-.5)*sweep
-    up=sin(PI*pow(u,.8))*lerpf(.17,.3 if l.front else .24,run)
-    foot=lerpf(-.75,-1.25,sin(minf(u*2.5,1.)*PI*.5)) if u<.4 else lerpf(-1.25,.22,smoothstep(.4,.85,u))
-    if u>.85: foot=lerpf(.22,0.,(u-.85)/.15)
-   foot*=going
+    var drag=(duty-1.)/duty
+    along=(smoothstep(0.,1.,u)-.5+drag*u*(u-1.)*(2.*u-1.))*sweep
+    var rise=sin(PI*(u+.12*u*(1.-u)))
+    up=rise*rise*lerpf(way.lift[0],way.lift[1 if l.front else 2],run)
+    foot=1.4*smoothstep(.38,.84,u)-.2*smoothstep(.84,1.,u)
+   # The heel peels up late in the step and folds on into the swing without a pause
+   foot=(foot-1.2*smoothstep(duty*lerpf(.62,.2,run),duty+.38*(1.-duty),p))*going
    var ball=l.ankle+l.toe+(heading*along+Vector3.UP*up)*going
    if not l.front: ball.z-=.06*run
+   ball.y+=ball.x*slope.x+ball.z*slope.y
    var parent=ribs if l.front else hips
    var goal=parent.affine_inverse()*(ground*(ball-Basis(Vector3.RIGHT,foot)*l.toe))
    reach(l,goal-(l.root-at("chest" if l.front else "body")),foot-c.rig.rotation.x-pitch-(arch if l.front else 0.))
@@ -147,17 +168,50 @@ func follow(c,dt,open):
  if c.has_meta("tail"):
   var wag=c.get_meta("tail").rotation.y
   var sway=going*(1.-run)*.09*sin(turn+.6)
-  bend("tail1",sin(breath*.6)*.05-pitch*1.4,wag*.6+sway)
+  bend("tail1",sin(breath*.6)*.05-pitch*1.4-(run*.45 if index.has("neck2") else 0.),wag*.6+sway)
   bend("tail2",run*.1*cos(turn-1.6),wag*.8+sway)
   bend("tail3",run*.12*cos(turn-2.3),wag+sway)
  # Eyes hang off the head node, so put it where the head bone really is
  var pose=bones.get_bone_global_pose(index.head)
  c.head.position=pose.origin
 
+func tilt(c,dt):
+ next_look-=dt
+ if next_look<=0.:
+  next_look=.08
+  var w=c.get_parent().g.world
+  var p=c.global_position
+  var x=c.global_basis.x*.3
+  var z=c.global_basis.z*.45
+  # On a floor or a rock it stands level
+  rises=Vector2.ZERO
+  if absf(p.y-w.height(p.x,p.z))<.12:
+   rises=Vector2((w.height(p.x+x.x,p.z+x.z)-w.height(p.x-x.x,p.z-x.z))/.6,(w.height(p.x+z.x,p.z+z.z)-w.height(p.x-z.x,p.z-z.z))/.9).clamp(Vector2(-.45,-.45),Vector2(.45,.45))
+ slope=slope.lerp(rises,1.-exp(-dt*12.))
+
+# A long neck: down to the ground to feed, up now and then to look about, stretched out flat in a run
+func grazing(c):
+ if c.state!="idle": return 0.
+ return smoothstep(.4,.85,-c.head.rotation.x)*(1.-smoothstep(.45,.7,sin(breath*.21)))
+func crane(c,dt,graze,run,steady,turn):
+ var alive=c.state!="dead"
+ sag=lerpf(sag,1. if c.state in ["winded","stagger"] else 0.,1.-exp(-dt*5.))
+ var nod=going*(1.-run)*.05*cos(turn*2.+1.)
+ var look=0.
+ if alive and c.state=="idle": look=sin(breath*.37)*.45*(1.-graze)*(1.-going)
+ bend("neck",steady*.5*(1.-graze)-graze*1.25-run*.5-sag*.55+nod,look*.3)
+ bend("neck2",steady*.25*(1.-graze)-graze*.5-run*.12-sag*.35,look*.3)
+ bend("head",steady*.25*(1.-graze)+graze*.9+run*.55+sag*.45-nod+(0. if alive else -.3),look*.6)
+ # Chewing while it feeds
+ bend("jaw",-jaw*.55-(graze*.12*(.5+.5*sin(breath*4.)) if alive else 0.))
+
 # Bend shoulder, elbow and wrist (hip, knee and hock) so the ankle lands on a point
 func reach(l,to,foot):
  var t=Vector2(Vector2(to.y,to.x-(l.ankle.x-l.root.x)).length()*signf(to.y),to.z)
- var d=clampf(t.length(),absf(l.la-l.lb)+.05,(l.la+l.lb)*.995)
+ var full=l.la+l.lb
+ var d=maxf(t.length(),absf(l.la-l.lb)+.05)
+ # Ease into a straight leg; a hard stop makes the knee snap
+ if d>full*.93: d=full*(.995-.065*exp(-(d/full-.93)/.065))
  var line=t.angle()
  var a=acos(clampf((l.la*l.la+d*d-l.lb*l.lb)/(2.*l.la*d),-1.,1.))
  var upper=line+(-a if l.front else a)

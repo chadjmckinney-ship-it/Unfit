@@ -188,39 +188,32 @@ func spawn(kind,p):
  all.append(c)
  return c
 
-func leg(c,at,length,thick,tone_a,tone_b):
- var hip=Node3D.new()
- c.rig.add_child(hip)
- hip.position=at
- g.world.rod(hip,Vector3.ZERO,Vector3(0,-length*.52,.06),thick,tone_a)
- g.world.rod(hip,Vector3(0,-length*.5,.06),Vector3(0,-length,-.02),thick*.72,tone_b)
- g.world.box(hip,Vector3(0,-length+.04,-.05),Vector3(thick*2.3,.08,thick*3.),tone_b)
- c.legs.append(hip)
-
 func draw_fleetling(c):
  var w=g.world
- w.orb(c.rig,Vector3(0,1.05,0),Vector3(.5,.52,1.02),"d9b48a")
- w.orb(c.rig,Vector3(0,1.2,.08),Vector3(.36,.4,.8),"b5655a")
- for x in [-.15,.15]:
-  leg(c,Vector3(x,.98,-.32),.98,.045,"c99a78","5b4350")
-  leg(c,Vector3(x,.98,.34),.98,.05,"c99a78","5b4350")
- w.rod(c.rig,Vector3(0,1.15,-.38),Vector3(0,1.68,-.66),.075,"d9b48a")
- c.head=w.group(c.rig,Vector3(0,1.72,-.72))
- w.orb(c.head,Vector3.ZERO,Vector3(.2,.22,.36),"d9b48a")
- w.orb(c.head,Vector3(0,-.02,-.17),Vector3(.12,.12,.16),"5b4350")
+ sculpted(c,"fleetling")
+ # Eyes out on the sides, with a flat pupil, riding the head bone
+ var skull=BoneAttachment3D.new()
+ skull.bone_name="head"
+ c.beast.bones.add_child(skull)
  for s in [-1,1]:
-  c.eyes.append(w.orb(c.head,Vector3(s*.1,.03,-.05),Vector3.ONE*.06,"70eaff",1.2))
-  w.taper(c.head,Vector3(s*.12,.22,.08),.0,.05,.4,"b5655a",0.,5).rotation.z=-s*.5
- for i in 4: w.taper(c.rig,Vector3(0,1.42,-.24+i*.17),.0,.05,.2,"ff9969",.4,4)
- w.rod(c.rig,Vector3(0,1.15,.46),Vector3(0,1.36,.72),.03,"b5655a")
+  var socket=w.group(skull,Vector3(s*.082,.046,-.07))
+  socket.rotation=Vector3(.08,-s*1.3,0)
+  socket.scale=Vector3(.95,.85,.8)
+  c.eyes.append(w.orb(socket,Vector3.ZERO,Vector3.ONE*.075,"2fb4d6",.45))
+  var slit=w.orb(c.eyes[-1],Vector3(0,0,-.3),Vector3(.82,.4,.46),"081219")
+  slit.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func sculpted(c,kind):
+ c.beast=Beast.new()
+ c.rig.add_child(c.beast)
+ c.beast.setup(kind)
+ for n in ["fl1","hl1","fr1","hr1"]: c.legs.append(g.world.group(c.rig,c.beast.at(n)))
+ c.head=g.world.group(c.rig,c.beast.at("head"))
+ c.set_meta("tail",g.world.group(c.rig,c.beast.at("tail1")))
 
 func draw_grimmaw(c):
  var w=g.world
- c.beast=Beast.new()
- c.rig.add_child(c.beast)
- c.beast.setup("grimmaw")
- for n in ["fl1","hl1","fr1","hr1"]: c.legs.append(w.group(c.rig,c.beast.at(n)))
- c.head=w.group(c.rig,c.beast.at("head"))
+ sculpted(c,"grimmaw")
  # Two pairs: big ones under the brow, small ones further down the snout
  for s in [-1,1]:
   for i in 2:
@@ -230,7 +223,6 @@ func draw_grimmaw(c):
    c.eyes.append(w.orb(socket,Vector3.ZERO,Vector3.ONE*.075,"ffa62b",1.5))
    var slit=w.orb(c.eyes[-1],Vector3(0,0,-.36),Vector3(.2,.86,.36),"120a08")
    slit.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
- c.set_meta("tail",w.group(c.rig,c.beast.at("tail1")))
 
 # A pale stripe marks the one you've been feeding
 func mark(c):
@@ -1062,7 +1054,7 @@ func interact(c):
 func fall(c,amount):
  var a=move_toward(c.rig.rotation.z,1.45,amount)
  var h=.9 if c.kind=="grimmaw" else 1.05
- var half=.43 if c.kind=="grimmaw" else .26
+ var half=.43 if c.kind=="grimmaw" else .17
  c.rig.rotation=Vector3(0,0,a)
  c.rig.position=Vector3(h*sin(a),(half-h*cos(1.45))*a/1.45,0)
  c.head.rotation.x=lerpf(c.head.rotation.x,-.5,.15)
