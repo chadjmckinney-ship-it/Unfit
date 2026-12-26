@@ -8,11 +8,12 @@ const DIM=Color("abc4cd")
 const RED=Color("ff947c")
 const DARK=Color("071c25")
 const LINE=Color("284854")
-const TONES={"capfruit":"ffac53","reed_heart":"c1ef80","emberroot":"ff7554","coffee":"f4ca98","roast":"ffb866","broth":"d7e589","mash":"ff8b52","stew":"ffc574","seared":"ed9176","ribs":"ff966b","haunch":"ee9a86"}
+const TONES={"capfruit":"ffac53","reed_heart":"c1ef80","emberroot":"ff7554","coffee":"f4ca98","juice":"ffad49","roast":"ffb866","broth":"d7e589","mash":"ff8b52","stew":"ffc574","seared":"ed9176","ribs":"ff966b","haunch":"ee9a86"}
 var game
 var hud
 var pantry
 var cooking=false
+var linked=false
 var rows=[]
 var selected=0
 var buttons=[]
@@ -51,6 +52,7 @@ func make_button(x,y,w,h,callback):
 
 func open(which):
  cooking=which=="cook"
+ linked=not game.inventory.network().is_empty()
  pantry=game.food
  rows=pantry.cooked() if cooking else pantry.FOODS.duplicate()
  if not cooking:
@@ -87,7 +89,7 @@ func blocked(d):
  if cooking: return "" if pantry.can_cook(d) else "Missing ingredients"
  if d.get("raw",false): return "Cook at a heater first"
  if pantry.pantry[d.id]<=0: return "None in pack"
- if d.id!="coffee" and pantry.active.size()>=pantry.SLOTS and not pantry.active.any(func(m): return m.id==d.id):
+ if not pantry.is_drink(d.id) and pantry.active.size()>=pantry.SLOTS and not pantry.active.any(func(m): return m.id==d.id):
   return "All three meal slots are full"
  return ""
 
@@ -208,7 +210,7 @@ func draw_details(d):
   else:
    tag(733,376,"MEAL STATUS")
    var description="Uses one of three meal slots."
-   if d.id=="coffee": description="Coffee uses no meal slot."
+   if pantry.is_drink(d.id): description="Drinks use no meal slot."
    elif pantry.active.any(func(m): return m.id==d.id): description="Eating again refreshes the timer."
    draw_multiline_string(hud.regular,Vector2(733,405),description,HORIZONTAL_ALIGNMENT_LEFT,369,18,2,WHITE)
  var reason=blocked(d)
@@ -217,14 +219,14 @@ func draw_details(d):
   draw_action(action,"Cook",true)
   draw_action(batch,"Cook All  ×%d"%pantry.servings(d))
  else:
-  draw_action(action,"Ingredient only" if raw else ("Drink" if d.id=="coffee" else "Eat"),true)
+  draw_action(action,"Ingredient only" if raw else ("Drink" if pantry.is_drink(d.id) else "Eat"),true)
 
 func draw_ingredients(d):
  tag(733,367,"INGREDIENTS")
  tag(1008,367,"HAVE / NEED",DIM)
  var y=398
  for id in d.need:
-  var qty=pantry.pantry[id]
+  var qty=pantry.available(id)
   var name=pantry.PARTS[id].capitalize() if pantry.PARTS.has(id) else pantry.def(id).name
   var ink=RED if qty<d.need[id] else WHITE
   icon(id,Vector2(747,y-6),.68)
@@ -233,12 +235,12 @@ func draw_ingredients(d):
   y+=31
 
 func draw_status():
- tag(146,552,"INGREDIENTS ON HAND" if cooking else "ACTIVE MEALS    /    %d OF %d"%[pantry.active.size(),pantry.SLOTS],DIM)
+ tag(146,552,("PACK + SETTLEMENT STORAGE" if linked else "INGREDIENTS ON HAND") if cooking else "ACTIVE MEALS    /    %d OF %d"%[pantry.active.size(),pantry.SLOTS],DIM)
  if cooking:
   var x=146
   for id in ["capfruit","reed_heart","emberroot","haunch"]:
    var name=pantry.PARTS[id].capitalize() if pantry.PARTS.has(id) else pantry.def(id).name
-   text_at(x,580,name+"  ×"+str(pantry.pantry[id]),16,WHITE,hud.bold)
+   text_at(x,580,name+"  ×"+str(pantry.available(id)),16,WHITE,hud.bold)
    x+=138
   return
  for i in pantry.SLOTS+1:
@@ -251,54 +253,60 @@ func draw_status():
    value=d.short+" "+hud.clock(m.left)
    ratio=m.left/d.secs
   elif i==pantry.SLOTS:
-   value="COFFEE "+(hud.clock(pantry.coffee_left) if pantry.coffee_left>0. else "—")
-   ratio=pantry.coffee_left/pantry.COFFEE_SECS
+   value="DRINKS  %d"%pantry.drinks.size()
   tag(x,577,value,WHITE if ratio>0 else DIM)
   box(x,586,119,3,LINE)
   box(x,586,119*clampf(ratio,0.,1.),3,ICE if i<pantry.SLOTS else hud.ORANGE)
 
 # All icons share a 40-unit canvas for the rows, detail panel and ingredient list.
-func icon(id,p,s):
- draw_set_transform(p,0,Vector2.ONE*s)
+func icon(id,p,s,canvas=self):
+ canvas.draw_set_transform(p,0,Vector2.ONE*s)
  var tint=Color(TONES.get(id,"88ffe2"))
  var edge=tint.darkened(.41)
  var lit=tint.lightened(.35)
- draw_circle(Vector2.ZERO,19,Color("061921"),true,-1,true)
+ canvas.draw_circle(Vector2.ZERO,19,Color("061921"),true,-1,true)
  match id:
   "capfruit":
    for v in [Vector2(-6,-3),Vector2(6,-3),Vector2(0,6)]:
-    draw_circle(v,6.5,edge,true,-1,true)
-    draw_circle(v+Vector2(-1,-1),5.4,tint,true,-1,true)
-    draw_circle(v+Vector2(-2,-3),1.6,lit,true,-1,true)
-   draw_colored_polygon(PackedVector2Array([Vector2(0,-8),Vector2(4,-15),Vector2(12,-14),Vector2(7,-9)]),Color("bced8b"))
+    canvas.draw_circle(v,6.5,edge,true,-1,true)
+    canvas.draw_circle(v+Vector2(-1,-1),5.4,tint,true,-1,true)
+    canvas.draw_circle(v+Vector2(-2,-3),1.6,lit,true,-1,true)
+   canvas.draw_colored_polygon(PackedVector2Array([Vector2(0,-8),Vector2(4,-15),Vector2(12,-14),Vector2(7,-9)]),Color("bced8b"))
   "reed_heart","emberroot":
    for i in range(-1,2):
     var top=Vector2(i*11,abs(i)*7-15)
     var foot=Vector2(i*3,13-abs(i)*3)
     var center=(top+foot)*.5
-    draw_colored_polygon(PackedVector2Array([foot,center+Vector2(-5,0),top,center+Vector2(5,0)]),tint if i==0 else edge)
-    draw_line(foot,top,lit,1.4,true)
+    canvas.draw_colored_polygon(PackedVector2Array([foot,center+Vector2(-5,0),top,center+Vector2(5,0)]),tint if i==0 else edge)
+    canvas.draw_line(foot,top,lit,1.4,true)
+  "juice":
+   canvas.draw_rect(Rect2(-5,-16,10,4),Color("65cdb4"))
+   canvas.draw_colored_polygon(PackedVector2Array([Vector2(-4,-12),Vector2(4,-12),Vector2(4,-8),Vector2(10,-3),Vector2(10,11),Vector2(7,14),Vector2(-7,14),Vector2(-10,11),Vector2(-10,-3),Vector2(-4,-8)]),Color("b5dde0"))
+   canvas.draw_rect(Rect2(-8,-2,16,14),edge)
+   canvas.draw_rect(Rect2(-8,-2,16,11),tint)
+   canvas.draw_line(Vector2(-5,-5),Vector2(-5,6),Color("fff3bc"),2,true)
+   canvas.draw_circle(Vector2(4,4),3,lit,true,-1,true)
   "coffee":
-   draw_arc(Vector2(8,3),5,-PI*.6,PI*.6,15,tint,2.6,true)
-   draw_colored_polygon(PackedVector2Array([Vector2(-11,-4),Vector2(8,-4),Vector2(6,11),Vector2(-8,11)]),tint)
-   box(-10,-1,17,4,edge)
-   for i in [-5,1]: draw_line(Vector2(i,-8),Vector2(i+2,-13),lit,1.6,true)
+   canvas.draw_arc(Vector2(8,3),5,-PI*.6,PI*.6,15,tint,2.6,true)
+   canvas.draw_colored_polygon(PackedVector2Array([Vector2(-11,-4),Vector2(8,-4),Vector2(6,11),Vector2(-8,11)]),tint)
+   canvas.draw_rect(Rect2(-10,-1,17,4),edge)
+   for i in [-5,1]: canvas.draw_line(Vector2(i,-8),Vector2(i+2,-13),lit,1.6,true)
   "haunch","seared","ribs":
    if id=="ribs":
     for i in [-7,0,7]:
-     draw_line(Vector2(i-3,11),Vector2(i+3,-11),WHITE,3.,true)
-     draw_line(Vector2(i-1,5),Vector2(i+2,-6),tint,6.,true)
+     canvas.draw_line(Vector2(i-3,11),Vector2(i+3,-11),WHITE,3.,true)
+     canvas.draw_line(Vector2(i-1,5),Vector2(i+2,-6),tint,6.,true)
    else:
-    draw_line(Vector2.ZERO,Vector2(9,9),WHITE,4.,true)
-    for v in [Vector2(10,7),Vector2(7,10)]: draw_circle(v,2.6,WHITE,true,-1,true)
-    draw_circle(Vector2(-4,-4),10,edge,true,-1,true)
-    draw_circle(Vector2(-5,-5),8,tint,true,-1,true)
+    canvas.draw_line(Vector2.ZERO,Vector2(9,9),WHITE,4.,true)
+    for v in [Vector2(10,7),Vector2(7,10)]: canvas.draw_circle(v,2.6,WHITE,true,-1,true)
+    canvas.draw_circle(Vector2(-4,-4),10,edge,true,-1,true)
+    canvas.draw_circle(Vector2(-5,-5),8,tint,true,-1,true)
     if id=="seared":
-     for i in [-3,2]: draw_line(Vector2(i-7,-1),Vector2(i-1,-9),edge,2.,true)
-    else: draw_circle(Vector2(-6,-6),3,lit,true,-1,true)
+     for i in [-3,2]: canvas.draw_line(Vector2(i-7,-1),Vector2(i-1,-9),edge,2.,true)
+    else: canvas.draw_circle(Vector2(-6,-6),3,lit,true,-1,true)
   _:
-   draw_colored_polygon(PackedVector2Array([Vector2(-14,-2),Vector2(14,-2),Vector2(8,9),Vector2(4,11),Vector2(-4,11),Vector2(-8,9)]),edge)
-   for i in [-7,0,7]: draw_circle(Vector2(i,-3),4.4,tint if i!=0 or id!="stew" else Color("caef9a"),true,-1,true)
-   draw_line(Vector2(-14,-2),Vector2(14,-2),lit,2.6,true)
-   for i in [-5,2]: draw_line(Vector2(i,-10),Vector2(i+2,-14),lit,1.4,true)
- draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+   canvas.draw_colored_polygon(PackedVector2Array([Vector2(-14,-2),Vector2(14,-2),Vector2(8,9),Vector2(4,11),Vector2(-4,11),Vector2(-8,9)]),edge)
+   for i in [-7,0,7]: canvas.draw_circle(Vector2(i,-3),4.4,tint if i!=0 or id!="stew" else Color("caef9a"),true,-1,true)
+   canvas.draw_line(Vector2(-14,-2),Vector2(14,-2),lit,2.6,true)
+   for i in [-5,2]: canvas.draw_line(Vector2(i,-10),Vector2(i+2,-14),lit,1.4,true)
+ canvas.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)

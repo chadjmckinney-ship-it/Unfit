@@ -1,5 +1,6 @@
 extends RefCounted
 const Layout=preload("res://world_layout.gd")
+const Inventory=preload("res://inventory.gd")
 const Clock=preload("res://planet_clock.gd")
 
 # Display names never become file paths. The original save stays in its own slot.
@@ -42,14 +43,18 @@ func readable(d):
  for piece in d.pieces:
   if not piece is Dictionary or not piece.get("id") is String or not is_number(piece.get("r")): return false
   if not numbers(piece.get("p")) or piece.p.size()!=3: return false
+  if piece.id in Inventory.STORAGE:
+   if not piece.get("title","") is String or not Inventory.valid_slots(piece.get("stock"),Inventory.STORAGE[piece.id],piece.id): return false
   if piece.id=="core":
    var tier=piece.get("tier",0)
    if not is_number(tier) or tier!=floor(tier) or tier<0 or tier>3: return false
    if not piece.get("title","") is String: return false
  for key in ["gear","combat","creatures","strider"]:
   if not d.get(key,{}) is Dictionary: return false
+ if not Inventory.valid_save(d): return false
  var f=d.get("food",{})
  if not f is Dictionary or not f.get("active",[]) is Array or not is_number(f.get("coffee_left",0)): return false
+ if not f.get("drinks",{}) is Dictionary or not numbers(f.get("drinks",{}).values()): return false
  for key in ["pantry","picked","seen"]:
   if not f.get(key,{}) is Dictionary: return false
  for key in ["pantry","picked"]:

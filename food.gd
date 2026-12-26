@@ -5,7 +5,7 @@ extends Node3D
 const BASE_STAMINA=75.
 const SLOTS=3
 const COLD_CAP=.6
-const COFFEE_SECS=120.
+const LAST_COFFEE="That was the last coffee on this planet. I've recorded the date for historical purposes."
 
 # "tag" picks MARA's first-taste line.
 const FOODS=[
@@ -16,7 +16,8 @@ const FOODS=[
  {"id":"broth","name":"Reed broth","short":"BROTH","need":{"reed_heart":2},"health":10,"stamina":20,"recovery":.25,"cold":0.,"secs":360.,"tag":""},
  {"id":"mash","name":"Emberroot mash","short":"MASH","need":{"emberroot":2},"stamina":0,"recovery":0.,"cold":.35,"secs":360.,"tag":"emberroot"},
  {"id":"stew","name":"Deathworld stew","short":"STEW","need":{"capfruit":1,"reed_heart":1,"emberroot":1},"health":25,"stamina":30,"recovery":.15,"cold":.2,"secs":480.,"tag":""},
- {"id":"coffee","name":"Coffee","short":"COFFEE","need":{},"stamina":0,"recovery":1.,"cold":0.,"secs":COFFEE_SECS,"tag":"coffee"},
+ {"id":"coffee","name":"Coffee","short":"COFFEE","drink":true,"need":{},"stamina":0,"recovery":1.,"cold":0.,"secs":120.,"tag":"coffee"},
+ {"id":"juice","name":"Capfruit juice","short":"JUICE","drink":true,"press":true,"need":{"capfruit":2},"stamina":0,"recovery":.25,"cold":0.,"secs":120.,"tag":""},
  {"id":"seared","name":"Seared haunch","short":"SEARED","need":{"haunch":1},"stamina":0,"health":40,"recovery":0.,"cold":0.,"secs":360.,"tag":""},
  {"id":"ribs","name":"Ember ribs","short":"RIBS","need":{"haunch":1,"emberroot":1},"stamina":0,"health":25,"recovery":0.,"cold":.15,"secs":360.,"tag":"emberroot"}]
 # Carried but never eaten as they are
@@ -31,10 +32,11 @@ const KINDS={3:{"food":"capfruit","label":"Capfruit","tint":"ffd489","days":1},
  5:{"food":"coffee","label":"Coffee tins","tint":"e3d4b1","days":0}}
 
 var world
+var inventory
 var plants=[]
 var pantry={}
 var active=[] # {id, left}
-var coffee_left=0.
+var drinks={} # Drink ID -> seconds remaining. A second serving refreshes the timer.
 var picked={} # plant index -> day it was gathered
 var seen={}
 var rng=RandomNumberGenerator.new()
@@ -62,7 +64,15 @@ func def(id) -> Dictionary:
   if d.id==id: return d
  return {}
 func cooked():
- return FOODS.filter(func(d): return not d.need.is_empty())
+ return FOODS.filter(func(d): return not d.need.is_empty() and not d.get("press",false))
+
+func is_drink(id):
+ return def(id).get("drink",false)
+
+func press_juice(slot):
+ var d=def("juice")
+ if not inventory or pantry.capfruit<d.need.capfruit: return false
+ return inventory.pay(d.need,d.id,1,true,slot)
 
 func free_spot(p):
  if Vector2(p.x,p.z).length()>35. or not world.clear_at(p,.4): return false
@@ -130,19 +140,26 @@ func gather(p,day_num):
  pantry[KINDS[p.type].food]+=p.amount
  refresh(day_num)
 
+func available(id):
+ return inventory.ingredient(id) if inventory else pantry[id]
+
 func servings(d):
  if d.need.is_empty(): return 0
  var count=-1
  for k in d.need:
-  var available=int(pantry[k]/d.need[k])
-  count=available if count<0 else mini(count,available)
+  var portion=int(available(k)/d.need[k])
+  count=portion if count<0 else mini(count,portion)
  return maxi(0,count)
 
 func can_cook(d):
  return servings(d)>0
 
 func cook(d,count=1):
- if count<1 or count>servings(d): return false
+ if d.get("press",false) or count<1 or count>servings(d): return false
+ if inventory:
+  var needs={}
+  for id in d.need: needs[id]=d.need[id]*count
+  return inventory.pay(needs,d.id,count)
  for k in d.need: pantry[k]-=d.need[k]*count
  pantry[d.id]+=count
  return true
@@ -151,7 +168,8 @@ func cook(d,count=1):
 func eat(id):
  if pantry.get(id,0)<1: return "none"
  var d=def(id)
- if id=="coffee": coffee_left=d.secs
+ if d.is_empty(): return "none"
+ if is_drink(id): drinks[id]=d.secs
  else:
   var slot=active.filter(func(m): return m.id==id)
   if not slot.is_empty(): slot[0].left=d.secs
@@ -160,22 +178,30 @@ func eat(id):
  pantry[id]-=1
  return "ok"
 func first_line(id):
+ if id=="coffee" and pantry.coffee==0 and not seen.has("last_coffee"):
+  var remaining=plants.any(func(p): return p.type==5 and not p.taken)
+  if not remaining and inventory and not inventory.stored_anywhere(id):
+   seen.last_coffee=true
+   return LAST_COFFEE
  var tag=def(id).tag
  if tag=="" or seen.has(tag): return ""
  seen[tag]=true
  return FIRST[tag]
 
 func tick(dt):
- coffee_left=max(0.,coffee_left-dt)
+ for id in drinks.keys():
+  drinks[id]-=dt
+  if drinks[id]<=0.: drinks.erase(id)
  for m in active: m.left-=dt
  active=active.filter(func(m): return m.left>0.)
 
 func total(stat):
  var t=0.
  for m in active: t+=def(m.id).get(stat,0)
+ for id in drinks: t+=def(id).get(stat,0)
  return t
 func max_stamina(): return BASE_STAMINA+total("stamina")
-func recovery(): return 1.+total("recovery")+(1. if coffee_left>0. else 0.)
+func recovery(): return 1.+total("recovery")
 func cold_resist(): return min(COLD_CAP,total("cold"))
 
 func effect_text(d):
@@ -193,12 +219,12 @@ func need_text(d):
 func serialize():
  var p={}
  for k in picked: p[str(k)]=picked[k]
- return {"pantry":pantry,"active":active,"coffee_left":coffee_left,"picked":p,"seen":seen}
+ return {"pantry":pantry,"active":active,"drinks":drinks,"picked":p,"seen":seen}
 func deserialize(data,day_num):
  active=[]
  picked={}
  seen={}
- coffee_left=0.
+ drinks={}
  for d in FOODS: pantry[d.id]=0
  for k in PARTS: pantry[k]=0
  if data is Dictionary:
@@ -208,5 +234,7 @@ func deserialize(data,day_num):
    if def(m.id): active.append({"id":str(m.id),"left":float(m.left)})
   for k in data.get("picked",{}): picked[int(k)]=int(data.picked[k])
   for k in data.get("seen",{}): seen[k]=true
-  coffee_left=float(data.get("coffee_left",0.))
+  if data.get("coffee_left",0.)>0.: drinks.coffee=float(data.coffee_left)
+  for id in data.get("drinks",{}):
+   if is_drink(id) and data.drinks[id]>0.: drinks[id]=float(data.drinks[id])
  refresh(day_num)

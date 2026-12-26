@@ -10,6 +10,8 @@ const INK=Color("071b24")
 var groups=["All"]
 var category="All"
 var selected=0
+var supply=[]
+var linked=false
 var filtered=[]
 var tabs=[]
 var action
@@ -50,6 +52,8 @@ func select(index):
  refresh()
 
 func refresh():
+ supply=game.inventory.stock()
+ linked=not game.inventory.network().is_empty()
  action.disabled=not game.can_craft(game.RECIPES[selected])
  action.mouse_default_cursor_shape=Control.CURSOR_ARROW if action.disabled else Control.CURSOR_POINTING_HAND
  sheet.queue_redraw()
@@ -113,12 +117,12 @@ func _draw():
   tag(105,619,game.channel)
   draw_multiline_string(hud.regular,Vector2(105,642),game.message,HORIZONTAL_ALIGNMENT_LEFT,1068,16,2,WHITE)
  else:
-  tag(105,622,"IN PACK")
+  tag(105,622,"PACK + SETTLEMENT STORAGE" if linked else "IN PACK")
   for k in game.bag.size():
    var x=105+k*180
    box(x,641,9,9,Color(game.TINT[k]))
    text_at(x+17,653,game.LABELS[k],16,DIM)
-   text_at(x+108,653,str(game.bag[k]),17,WHITE,hud.bold,47,HORIZONTAL_ALIGNMENT_RIGHT)
+   text_at(x+108,653,str(supply[k]),17,WHITE,hud.bold,47,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func draw_card(slot):
  var b=cards[slot]
@@ -127,7 +131,7 @@ func draw_card(slot):
  var x=b.position.x
  var y=b.position.y
  var active=index==selected
- var owned=game.has_gear(r.id)
+ var owned=game.inventory.has_item(r.id)
  var ready=game.can_craft(r)
  var bg=Color("173e49" if active else "102735")
  canvas.draw_rect(b.get_rect(),Color("215062") if b.is_hovered() else bg)
@@ -157,8 +161,8 @@ func details(r):
  text_at(890,222,r.name,24,WHITE,hud.bold,269)
  draw_multiline_string(hud.regular,Vector2(891,250),r.desc,HORIZONTAL_ALIGNMENT_LEFT,258,16,3,DIM)
  box(751,312,396,1,LINE)
- var owned=game.has_gear(r.id)
- tag(751,341,"MATERIALS USED" if owned else "MATERIALS")
+ var owned=game.inventory.has_item(r.id)
+ tag(751,341,"MATERIALS USED" if owned else ("PACK + STORAGE" if linked else "MATERIALS"))
  if owned:
   text_at(1035,341,"COST",14,DIM,hud.mono,112,HORIZONTAL_ALIGNMENT_RIGHT)
  else:
@@ -167,7 +171,7 @@ func details(r):
  var row=0
  for k in r.cost.size():
   if r.cost[k]==0: continue
-  var count=game.bag[k]
+  var count=supply[k]
   var want=r.cost[k]
   var shortfall=0 if owned else maxi(0,want-count)
   var y=377+row*38
@@ -197,7 +201,30 @@ func stroke(a,b,c,d,color,width=2.):
 func illustration(id,p,s):
  canvas.draw_set_transform(p,0,Vector2.ONE*s)
  match id:
+  "field_pack":
+   shape([-24,-22,-11,-33,11,-33,24,-22,28,26,18,33,-18,33,-28,26],"644539")
+   box(-22,-22,44,48,Color("b6673b"))
+   box(-25,-24,50,16,Color("df9951"))
+   for x in [-16,10]:
+    box(x,-24,6,50,Color("413e40"))
+    box(x,-11,6,6,Color("a6b7bf"))
+   box(-9,6,18,11,Color("354851"))
+   box(-5,10,10,3,ICE)
+  "grader":
+   stroke(0,-34,0,22,"7b949b",9.)
+   stroke(-15,-32,15,-32,"79d5c9",6.)
+   shape([-30,3,30,3,34,26,0,35,-34,26],"54778a")
+   stroke(-29,23,0,30,"97f0dd",4.)
+   stroke(0,30,29,23,"97f0dd",4.)
   "cutter_mk2":
+   shape([-29,-15,9,-23,30,-15,30,13,-8,24,-29,14],"425e6b")
+   shape([-29,-15,9,-23,30,-15,-9,-6],"ffd598")
+   shape([-29,-15,-9,-6,-9,24,-29,14],"a85c34")
+   shape([-9,-6,30,-15,30,13,-9,24],"d88849")
+   for x in [-2,7,16]: stroke(x,0,x,12,"573d36",4.)
+   stroke(-23,-3,-16,1,"74ffed",4.)
+   stroke(-23,5,-16,9,"74ffed",4.)
+  "cutter":
    shape([-26,2,-5,8,-14,35,-28,31],"51697a")
    shape([-23,7,-11,11,-17,30,-26,28],"283c4c")
    shape([-35,-16,0,-22,16,-14,8,6,-19,13,-35,4],"859fab")

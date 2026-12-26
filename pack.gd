@@ -1,0 +1,634 @@
+extends Control
+const ICE=Color("85ffe1")
+const TEXT=Color("ecf7f7")
+const DIM=Color("a2bfc8")
+const GOLD=Color("ffc786")
+const RED=Color("ff957e")
+const INK=Color("071a25")
+const TILE=Color("102c3b")
+const EDGE=Color("234553")
+const FILTERS=["All","Materials","Food","Drinks","Gear","Special"]
+const TABS=["Inventory","Character","Crafting","Field journal"]
+var g
+var inv
+var hud
+var box
+var search=LineEdit.new()
+var title=LineEdit.new()
+var scroll=VScrollBar.new()
+var tab=0
+var filter=0
+var query=""
+var regions=[]
+var selected=[]
+var pressed=[]
+var press_point=Vector2.ZERO
+var pointer=Vector2.ZERO
+var double_press=false
+var dragging=false
+var options=[]
+var anchor=Vector2.ZERO
+var notice=""
+var left=0.
+var focus_recipe=0
+var recipe_page=0
+
+func setup(game):
+ g=game
+ hud=g.hud
+ hide()
+ size=Vector2(1280,720)
+ mouse_filter=MOUSE_FILTER_IGNORE
+ get_viewport().size_changed.connect(layout)
+ layout()
+ for field in [search,title]:
+  add_child(field)
+  field.max_length=26
+  field.add_theme_font_override("font",hud.regular)
+  field.add_theme_font_size_override("font_size",17)
+  field.add_theme_color_override("font_color",TEXT)
+  field.add_theme_color_override("font_placeholder_color",DIM)
+  field.add_theme_color_override("caret_color",ICE)
+  for state in ["normal","focus"]:
+   var style=StyleBoxFlat.new()
+   style.bg_color=Color("102d3b")
+   style.content_margin_left=12
+   style.border_width_bottom=2
+   style.border_color=ICE if state=="focus" else EDGE
+   field.add_theme_stylebox_override(state,style)
+ search.position=Vector2(52,103)
+ search.size=Vector2(247,37)
+ search.placeholder_text="Search pack"
+ search.clear_button_enabled=true
+ search.text_changed.connect(search_items)
+ search.text_submitted.connect(func(_s): search.release_focus())
+ title.position=Vector2(748,110)
+ title.size=Vector2(360,40)
+ title.text_submitted.connect(func(_s): title.release_focus())
+ title.focus_exited.connect(rename_box)
+ add_child(scroll)
+ scroll.position=Vector2(696,202)
+ scroll.size=Vector2(14,367)
+ scroll.focus_mode=FOCUS_NONE
+ scroll.step=1
+ scroll.page=5
+ scroll.value_changed.connect(func(_n): queue_redraw())
+ for state in ["scroll","grabber","grabber_highlight","grabber_pressed"]:
+  var style=StyleBoxFlat.new()
+  style.bg_color=Color("193949" if state=="scroll" else "59c4b0")
+  style.set_corner_radius_all(4)
+  style.set_content_margin_all(4)
+  scroll.add_theme_stylebox_override(state,style)
+
+func layout():
+ var area=get_viewport_rect().size
+ scale=Vector2.ONE*minf(area.x/1280.,area.y/720.)
+ position=(area-size*scale)*.5
+
+func open(storage=null):
+ inv=g.inventory
+ inv.sync()
+ box=storage
+ tab=0
+ filter=0
+ selected=[]
+ pressed=[]
+ options=[]
+ dragging=false
+ notice=""
+ left=0.
+ pointer=Vector2(-1,-1)
+ title.visible=box!=null and box.id!="drop"
+ if box: title.text=box.title
+ search.text=""
+ search_items("")
+ show()
+ Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+ queue_redraw()
+
+func rename_box():
+ if not box or box.id=="drop": return
+ var value=title.text.strip_edges()
+ if value!="" and value!=box.title:
+  box.title=value
+  save("Container renamed")
+ title.text=box.title
+
+func search_items(value):
+ query=value.strip_edges().to_lower()
+ scroll.value=0
+ options=[]
+ selected=[]
+ queue_redraw()
+
+func save(msg=""):
+ inv.publish()
+ if box: inv.refresh_model(box)
+ if msg!="": notify(msg)
+ if not g.save_game(): notify("Could not save. Check disk space.")
+ queue_redraw()
+
+func notify(msg):
+ notice=msg
+ left=3.
+
+func close():
+ title.release_focus()
+ search.release_focus()
+ box=null
+ inv.tidy()
+ hide()
+ g.resume_play()
+
+func _process(dt):
+ if not visible: return
+ left=maxf(0.,left-dt)
+ queue_redraw()
+
+func at(p):
+ for i in range(regions.size()-1,-1,-1):
+  if regions[i][0].has_point(p): return regions[i][1]
+ return []
+
+func stack(ref) -> Variant:
+ if ref.is_empty(): return null
+ var key=ref[1]
+ match ref[0]:
+  "pack": return inv.slots[key] if key<inv.slots.size() else null
+  "box": return box.stock[key] if box else null
+  "gear","quest": return [key,1]
+  "hot":
+   var id=inv.hotbar[key]
+   if id!="": return [id,g.food.pantry.get(id,1 if inv.has_item(id) else 0)]
+ return null
+
+func handle(e):
+ if e is InputEventKey and e.pressed:
+  if e.keycode==KEY_ESCAPE:
+   if not options.is_empty(): options=[]
+   elif search.has_focus() or title.has_focus():
+    search.release_focus()
+    title.release_focus()
+   else: close()
+   return true
+  if e.keycode==KEY_TAB:
+   close()
+   return true
+  if search.has_focus() or title.has_focus(): return false
+  if e.echo: return true
+  if box and e.keycode==KEY_E: close()
+  elif e.keycode in inv.BAR_KEYS:
+   var key=inv.BAR_KEYS.find(e.keycode)
+   var ref=at(pointer)
+   if stack(ref) and ref[0] in ["gear","pack","hot"]: bind_key(ref,key)
+   else: activate(["hot",key])
+  elif e.keycode==KEY_F and e.ctrl_pressed: search.grab_focus()
+  return true
+ if e is InputEventMouseMotion:
+  pointer=(e.position-position)/scale
+  if not pressed.is_empty() and pointer.distance_to(press_point)>5 and stack(pressed): dragging=true
+  return dragging
+ if not e is InputEventMouseButton: return false
+ pointer=(e.position-position)/scale
+ if e.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
+  if tab==2 and pointer.x>=728 and g.RECIPES.size()>8:
+   if e.pressed: change_page(1 if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1)
+   return true
+  if e.pressed and scroll.visible: scroll.value+=1 if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1
+  return true
+ var ref=at(pointer)
+ if e.pressed and not options.is_empty():
+  if ref and ref[0]=="option": command(ref[1])
+  options=[]
+  return true
+ if not e.pressed and not dragging and pressed.is_empty(): return false
+ if not dragging and ((title.visible and title.get_rect().has_point(pointer)) or search.get_rect().has_point(pointer) or (scroll.visible and scroll.get_rect().has_point(pointer))):
+  if not e.pressed: pressed=[]
+  return false
+ if e.pressed:
+  title.release_focus()
+  search.release_focus()
+  if e.button_index==MOUSE_BUTTON_RIGHT:
+   if stack(ref): context(ref)
+  elif e.button_index==MOUSE_BUTTON_LEFT:
+   if e.shift_pressed and box and ref and ref[0] in ["pack","box"] and stack(ref):
+    transfer(ref)
+   else:
+    double_press=e.double_click
+    pressed=ref
+    press_point=pointer
+ elif e.button_index==MOUSE_BUTTON_LEFT:
+  if dragging: finish_drag(pressed,ref)
+  elif pressed and pressed==ref: click(ref,double_press)
+  pressed=[]
+  dragging=false
+ return true
+
+func bind_key(ref,key):
+ var item=stack(ref)
+ if not item or ref[0] not in ["pack","gear","hot"]: return
+ if inv.assign_key(key,item[0]): save("Assigned to key "+inv.key_label(key))
+ else: notify("Choose food, a drink, a tool or wearable.")
+
+func finish_drag(src,dst):
+ if not dst or not stack(src) or src==dst: return
+ if dst[0]=="hot":
+  bind_key(src,dst[1])
+  return
+ if dst[0]=="equip" or dst[0]=="gear":
+  if src[0]=="pack" and stack(src)[0] in inv.EQUIP: activate(src)
+  return
+ if dst[0] not in ["pack","box"]: return
+ if src[0]=="gear" and dst[0]=="pack":
+  if inv.unwear(src[1]):
+   if dst[1]<inv.slots.size():
+    var i=inv.slots.find([src[1],1])
+    if i>=0: inv.move(inv.slots,i,inv.slots,dst[1])
+   save()
+  else: notify("Make room in your pack first.")
+  return
+ if src[0] not in ["pack","box"]: return
+ if dst[0]!=src[0]:
+  transfer(src,dst[1])
+  return
+ var list=inv.slots if src[0]=="pack" else box.stock
+ if inv.move(list,src[1],list,dst[1]):
+  selected=dst
+  save()
+
+func transfer(ref,j=-1):
+ if inv.transfer(box,ref[0]=="box",ref[1],j):
+  selected=[]
+  save()
+ else: notify("No room or incompatible storage.")
+
+func click(ref,double_click):
+ var key=ref[1]
+ match ref[0]:
+  "close": close()
+  "tab":
+   tab=key
+   selected=[]
+   if tab==2 and g.builder.nearest_piece(g.pos,"workbench",3.2):
+    close()
+    g.open_bench()
+  "filter":
+   filter=key
+   search_items(search.text)
+  "sort":
+   inv.sort_slots(box.stock if key=="box" else inv.slots)
+   selected=[]
+   save("Stacks sorted and merged")
+  "bulk":
+   var changed=inv.bulk(box,key=="take")
+   selected=[]
+   save("Transferred what fits" if changed else "No matching stacks or room")
+  "recipe": focus_recipe=key
+  "page": change_page(key)
+  "rename": title.grab_focus(); title.select_all()
+  "action": command(key)
+  "hot": activate(ref)
+  "gear","pack","box","quest":
+   selected=ref if stack(ref) else []
+   if double_click and selected: activate(ref)
+
+func activate(ref):
+ var item=stack(ref)
+ if not item: return
+ var id=item[0]
+ if ref[0]=="box":
+  transfer(ref)
+  return
+ if inv.defs[id].group in ["Materials","Special"] or id=="haunch": return
+ if inv.use(id,ref[1] if ref[0]=="pack" else -1):
+  selected=[]
+  if g.message==g.food.LAST_COFFEE and id=="coffee":
+   notify(g.message)
+   left=7.
+  elif id in g.food.pantry: notify(("Drank " if g.food.is_drink(id) else "Ate ")+inv.defs[id].name)
+  else: save(inv.defs[id].name+" equipped")
+ else: notify(g.message)
+
+func actions(ref):
+ var s=stack(ref)
+ var list=[]
+ if not s: return list
+ var id=s[0]
+ if ref[0]=="hot": return ["Use","Unbind"]
+ if ref[0]=="quest": return []
+ if ref[0]=="gear":
+  list.append("Use")
+  if id!="cutter": list.append("Unequip")
+  return list
+ if ref[0]=="pack":
+  if id in inv.EQUIP: list.append("Equip")
+  if id in g.food.pantry and id!="haunch": list.append("Drink" if g.food.is_drink(id) else "Eat")
+  if id=="capfruit": list.append("Press juice")
+ if box: list.append("Take" if ref[0]=="box" else "Store")
+ if s[1]>1: list.append("Split")
+ if ref[0]=="pack": list.append("Drop")
+ return list
+
+func context(ref):
+ selected=ref
+ options=actions(ref)
+ anchor=pointer.clamp(Vector2(44,40),Vector2(1040,659-options.size()*37))
+
+func command(action):
+ var s=stack(selected)
+ if not s: return
+ var id=s[0]
+ var i=selected[1]
+ match action:
+  "Eat","Drink","Equip","Use": activate(selected)
+  "Press juice":
+   if g.food.pantry.capfruit<g.food.def("juice").need.capfruit: notify("You need 2 capfruits in your pack.")
+   elif g.food.press_juice(i): save("Pressed 2 capfruits into 1 juice. Find it under Drinks.")
+   else: notify("Make room in your pack for juice.")
+  "Unbind":
+   inv.hotbar[i]=""
+   save()
+  "Unequip":
+   if inv.unwear(id): save("Moved to pack")
+   else: notify("Make room in your pack first.")
+  "Take","Store": transfer(selected)
+  "Split":
+   var list=box.stock if selected[0]=="box" else inv.slots
+   var free=list.find(null)
+   if free<0: notify("An empty slot is needed to split a stack.")
+   elif inv.move(list,i,list,free,int(s[1]/2)): save("Stack split")
+  "Drop":
+   inv.leave(id,s[1])
+   inv.slots[i]=null
+   save("Dropped nearby. Use E to recover it.")
+ selected=[]
+
+func panel(r,color,border=Color.TRANSPARENT,radius=5):
+ var style=StyleBoxFlat.new()
+ style.bg_color=color
+ style.set_corner_radius_all(radius)
+ if border.a>0:
+  style.set_border_width_all(1)
+  style.border_color=border
+ draw_style_box(style,r)
+
+func txt(x,y,value,px=16,ink=TEXT,font=null,width=-1,align=HORIZONTAL_ALIGNMENT_LEFT):
+ draw_string(font if font else hud.regular,Vector2(x,y),str(value),align,width,px,ink)
+
+func tag(x,y,value,ink=DIM,width=-1):
+ txt(x,y,value,14,ink,hud.mono,width)
+
+func button(r,text,ref,on=false):
+ regions.append([r,ref])
+ var hover=r.has_point(pointer) and options.is_empty()
+ panel(r,Color("245062") if hover else (Color("164442") if on else TILE),ICE if on else EDGE)
+ txt(r.position.x,r.position.y+r.size.y*.5+6,text,16,ICE if on else TEXT,hud.bold,r.size.x,HORIZONTAL_ALIGNMENT_CENTER)
+
+func icon(id,p,s=1.):
+ if id in g.food.pantry or id in inv.EQUIP or id=="cutter":
+  hud.draw_item(self,id,p,s)
+ else:
+  draw_set_transform(p,0.,Vector2.ONE*s)
+  match id:
+   "timber":
+    for j in 3:
+     var a=Vector2(-12,9-j*9)
+     draw_line(a,a+Vector2(24,-6),Color("854731"),10,true)
+     draw_line(a,a+Vector2(24,-6),Color("d68746"),6,true)
+     draw_circle(a,5,Color("f9c47b"),true,-1,true)
+     draw_circle(a,2.7,Color("a7643f"),false,1.,true)
+   "stone":
+    poly([-21,9,-16,-7,1,-16,13,-11,21,6,11,15,-10,17],"577384")
+    poly([-20,8,-16,-7,1,-16,13,-11,1,0,-11,3],"acbfcd")
+    poly([-11,3,1,0,13,-11,17,2,5,12,-7,12],"839daa")
+   "silk_reed":
+    for i in range(-2,3):
+     draw_line(Vector2(i*3,19),Vector2(i*7,-15),Color("aec878"),3,true)
+     draw_line(Vector2(i*7,-10),Vector2(i*7,-17),Color("e5ee87"),4,true)
+    draw_line(Vector2(-9,5),Vector2(10,1),Color("ce8354"),6,true)
+   "hull_alloy":
+    for j in 3:
+     var y=9-9*j
+     poly([-20,y,-6,y-5,20,y-3,18,y+5,7,y+8,-20,y+5],"bd6d46")
+     poly([-20,y,-6,y-5,20,y-3,8,y+2],"ffcf85")
+     poly([8,y+2,20,y-3,18,y+5,7,y+8],"865244")
+   "flux_crystal":
+    for j in [-1,1,0]:
+     var x=j*11
+     var y=abs(j)*8
+     poly([x-8,y-3,x,y-22,x+8,y-3,x,y+13],"58c5ec")
+     poly([x-8,y-3,x,y-22,x,y+13],"a0fffa")
+     poly([x,y-22,x+8,y-3,x,y+13],"3391c9")
+   "hide":
+    poly([-18,-18,-6,-12,6,-12,18,-18,13,-2,19,14,5,11,0,19,-8,12,-19,15,-12,0],"b35d41")
+    poly([-13,-12,0,-7,13,-12,8,1,12,9,0,6,-13,10,-7,-1],"d8925e")
+   "relay":
+    draw_circle(Vector2.ZERO,16,Color("df8351"),false,4,true)
+    draw_circle(Vector2.ZERO,8,GOLD,true,-1,true)
+    draw_line(Vector2(0,-21),Vector2(0,21),ICE,3)
+  draw_set_transform(Vector2.ZERO,0.,Vector2.ONE)
+
+func poly(points,tone):
+ var pts=PackedVector2Array()
+ for i in range(0,points.size(),2): pts.append(Vector2(points[i],points[i+1]))
+ draw_colored_polygon(pts,Color(tone))
+
+func tile(rect,ref,key="",caption=""):
+ regions.append([rect,ref])
+ var s=stack(ref)
+ var hover=rect.has_point(pointer) and options.is_empty()
+ var chosen=ref==selected
+ panel(rect,Color("1c4353") if hover or chosen else (TILE if s else Color("0c2532")),ICE if chosen or hover else EDGE)
+ if s:
+  var id=s[0]
+  var tone={"Materials":GOLD,"Food":Color("c8df86"),"Drinks":Color("68cfff"),"Gear":ICE,"Special":GOLD}[inv.defs[id].group]
+  var p=rect.get_center()
+  icon(id,p-Vector2(0,4 if caption!="" else 2),minf(1.1,rect.size.y/65.))
+  if inv.defs[id].limit>1:
+   txt(rect.end.x-43,rect.end.y-6,str(s[1]),15,TEXT,hud.bold,36,HORIZONTAL_ALIGNMENT_RIGHT)
+  if key=="": draw_rect(Rect2(rect.position+Vector2(6,6),Vector2(3,11)),tone)
+  if s[1]==0: panel(rect,Color("061722a3"))
+ if key!="": tag(rect.position.x+10,rect.position.y+17,key,ICE)
+ if caption!="": txt(rect.position.x,rect.end.y-5,caption,12,DIM,hud.bold,rect.size.x,HORIZONTAL_ALIGNMENT_CENTER)
+
+func matches(id):
+ return query.is_empty() or inv.defs[id].name.to_lower().contains(query)
+
+func visible_items():
+ var refs=[]
+ for i in inv.slots.size():
+  var s=inv.slots[i]
+  if s and (filter==0 or inv.defs[s[0]].group==FILTERS[filter]) and matches(s[0]): refs.append(["pack",i])
+ if filter==0 or FILTERS[filter]=="Gear":
+  for id in inv.equipped():
+   if (FILTERS[filter]=="Gear" or query!="") and matches(id): refs.append(["gear",id])
+ if g.strider.relay and (FILTERS[filter]=="Special" or (filter==0 and query!="")) and matches("relay"): refs.append(["quest","relay"])
+ if filter==0 and query=="":
+  refs.clear()
+  for i in inv.slots.size(): refs.append(["pack",i])
+ return refs
+
+func _draw():
+ if not visible: return
+ regions.clear()
+ var area=get_viewport_rect().size/scale
+ draw_rect(Rect2((size-area)*.5,area),Color("020e1bd4"))
+ panel(Rect2(26,18,1228,684),Color("071924fc"),EDGE,10)
+ draw_rect(Rect2(54,18,135,3),ICE)
+ tag(53,50,"AUTUMN STAR   /   FIELD KIT",ICE)
+ txt(51,85,"Your pack",31,TEXT,hud.bold)
+ if box:
+  tag(751,74,"CARGO TRANSFER   /   "+("NEARBY" if box.id=="drop" else "SETTLEMENT" if box in inv.network() else "LOCAL"),ICE)
+ else:
+  var x=365
+  for i in TABS.size():
+   button(Rect2(x+i*163,42,154,42),TABS[i],["tab",i],tab==i)
+ button(Rect2(1126,42,100,42),"Close  ×",["close",0])
+ button(Rect2(312,103,89,37),"Sort",["sort","pack"])
+ var kg=inv.max_kg()
+ var col=RED if inv.weight>kg else ICE
+ txt(403,120,"%d / %d slots     %.1f / %d kg"%[inv.used(inv.slots),inv.slots.size(),inv.weight,kg],15,col,hud.mono,284,HORIZONTAL_ALIGNMENT_RIGHT)
+ draw_rect(Rect2(433,131,253,5),EDGE)
+ draw_rect(Rect2(433,131,253*minf(1.,inv.weight/kg),5),col)
+ for i in FILTERS.size(): button(Rect2(52+i*106,152,100,36),FILTERS[i],["filter",i],filter==i)
+ var refs=visible_items()
+ scroll.max_value=maxi(5,ceili(refs.size()/8.))
+ scroll.visible=refs.size()>40
+ var start=int(scroll.value)*8
+ for i in 40:
+  var r=Rect2(52+(i%8)*80,202+(i/8)*75,73,68)
+  if start+i<refs.size(): tile(r,refs[start+i])
+  elif not refs.is_empty(): panel(r,Color("0a202c"))
+ if refs.is_empty():
+  txt(52,362,"No matching items",22,DIM,hud.bold,630,HORIZONTAL_ALIGNMENT_CENTER)
+  if FILTERS[filter]=="Special" and not g.strider.relay: txt(52,394,"Quest items have their own space here.",16,DIM,hud.regular,630,HORIZONTAL_ALIGNMENT_CENTER)
+ var hint="Drag to move or bind     •     Right-click for actions"
+ if box: hint="Shift-click to transfer    •    Right-click to split or drop"
+ if inv.weight>kg: hint="Heavy pack    /    Walking speed reduced. Store or drop cargo."
+ tag(52,596,hint,RED if inv.weight>kg else DIM,647)
+ for i in inv.hotbar.size(): tile(Rect2(52+i*64,610,58,66),["hot",i],inv.key_label(i))
+ panel(Rect2(728,98,499,580),Color("0c2330"),EDGE,7)
+ if box: draw_box()
+ elif tab==2: recipes()
+ elif tab==3: journal()
+ else: equipment()
+ var ref=at(pointer)
+ if options:
+  panel(Rect2(anchor-Vector2(5,5),Vector2(190,10+options.size()*37)),INK,ICE)
+  for i in options.size(): button(Rect2(anchor+Vector2(0,i*37),Vector2(180,35)),options[i],["option",options[i]])
+ elif dragging and stack(pressed):
+  icon(stack(pressed)[0],pointer,1.1)
+ elif stack(ref): tooltip(stack(ref))
+ if left>0.:
+  if notice==g.food.LAST_COFFEE:
+   panel(Rect2(52,513,638,91),INK,ICE)
+   tag(68,537,"MARA   /   SHIP AI",ICE)
+   draw_multiline_string(hud.regular,Vector2(68,562),notice,HORIZONTAL_ALIGNMENT_LEFT,602,16,2,TEXT)
+  else:
+   panel(Rect2(52,571,638,34),INK,EDGE)
+   txt(61,594,notice,15,GOLD,hud.bold,615)
+
+func draw_box():
+ if box.id=="drop": txt(750,143,box.title,24,TEXT,hud.bold)
+ else: button(Rect2(1117,110,92,40),"Rename",["rename",0])
+ var info="%d / %d slots"%[inv.used(box.stock),box.stock.size()]
+ if box.id in ["log_rack","stone_pile"]:
+  var id="timber" if box.id=="log_rack" else "stone"
+  info="%d / 100 %s"%[inv.total(box.stock,id),id]
+ elif box.id=="cupboard": info+="     /     Food and drinks"
+ tag(750,181,info,ICE)
+ button(Rect2(1120,156,89,33),"Sort",["sort","box"])
+ var columns=8 if box.stock.size()>16 else 4
+ var step=57 if columns==8 else 114
+ for i in box.stock.size():
+  tile(Rect2(751+(i%columns)*step,202+(i/columns)*72,step-6,66),["box",i])
+ button(Rect2(750,581,166,43),"Take All",["bulk","take"])
+ button(Rect2(928,581,279,43),"Deposit Matching",["bulk","store"])
+ tag(750,653,"E / TAB   CLOSE     •     SHIFT-CLICK   TRANSFER")
+
+func equipment():
+ tag(751,129,"EQUIPMENT",ICE)
+ var labels=["Cutter","Cutter mod","Visor","Body","Cape","Backpack","Spear","Sling","Grader"]
+ for i in labels.size():
+  var id="cutter" if i==0 else inv.EQUIP.find_key(labels[i])
+  var ref=["gear",id] if g.has_gear(id) or id=="cutter" else ["equip",id]
+  var r=Rect2(750+i%5*92,144+i/5*86,84,80)
+  tile(r,ref,"",labels[i])
+ var q=["quest","relay"] if g.strider.relay else ["empty",0]
+ tile(Rect2(1118,230,84,80),q,"","Relay")
+ var s=stack(selected)
+ if tab==1 or not s:
+  tag(751,348,"SUIT READOUT",ICE)
+  var rows=[["Health","%d / %d"%[g.combat.health,g.combat.max_health()]],["Stamina","%d / %d"%[g.stamina,g.food.max_stamina()]],["Cold resistance","%d%%"%roundi(100*(1.-(1.-g.food.cold_resist())*g.cold_mult()))],["Damage reduction","20%" if g.has_gear("hide_vest") else "0%"],["Scan range","%d m"%g.scan_range()]]
+  for i in rows.size():
+   txt(752,381+i*29,rows[i][0],17,TEXT)
+   txt(966,381+i*29,rows[i][1],17,ICE,hud.mono,232,HORIZONTAL_ALIGNMENT_RIGHT)
+  tag(751,537,"ACTIVE MEALS     %d / 3"%g.food.active.size(),ICE)
+  for i in g.food.active.size():
+   var meal=g.food.active[i]
+   txt(752,565+i*25,inv.defs[meal.id].name+"    "+hud.clock(meal.left),16)
+  if g.food.active.is_empty(): txt(752,567,"No active meals",16,DIM)
+  tag(1000,537,"DRINKS",GOLD)
+  var row=0
+  for id in g.food.drinks:
+   txt(1000,565+row*25,inv.defs[id].name+"   "+hud.clock(g.food.drinks[id]),16,GOLD)
+   row+=1
+  if row==0: txt(1000,567,"No active drinks",16,DIM)
+  tag(751,656,"Drag to the toolbar or hover and press 1–9 or 0")
+ else:
+  var d=inv.defs[s[0]]
+  icon(s[0],Vector2(792,378),1.6)
+  tag(850,360,d.group.to_upper(),ICE)
+  txt(849,392,d.name,23,TEXT,hud.bold,346)
+  draw_multiline_string(hud.regular,Vector2(751,449),d.desc,HORIZONTAL_ALIGNMENT_LEFT,445,18,4,DIM)
+  tag(751,552,"%.2f kg each     /     %d per stack"%[d.kg,d.limit])
+  var choices=actions(selected)
+  var step=112 if choices.size()>3 else 151
+  for i in choices.size(): button(Rect2(751+i*step,592,step-8,48),choices[i],["action",choices[i]],i==0 and choices[i]!="Drop")
+
+func change_page(direction):
+ recipe_page=clampi(recipe_page+direction,0,(g.RECIPES.size()-1)/8)
+ focus_recipe=recipe_page*8
+
+func recipes():
+ tag(750,128,"WORKBENCH   /   RECIPES",ICE)
+ if g.RECIPES.size()>8:
+  button(Rect2(1050,108,70,32),"Prev",["page",-1])
+  button(Rect2(1128,108,70,32),"Next",["page",1])
+ for i in mini(8,g.RECIPES.size()-recipe_page*8):
+  var index=recipe_page*8+i
+  var r=g.RECIPES[index]
+  button(Rect2(751+(i%2)*228,147+(i/2)*45,220,39),r.name,["recipe",index],index==focus_recipe)
+ var item=g.RECIPES[focus_recipe]
+ txt(751,373,item.name,24,TEXT,hud.bold)
+ draw_multiline_string(hud.regular,Vector2(752,402),item.desc,HORIZONTAL_ALIGNMENT_LEFT,435,16,3,DIM)
+ var stock=inv.stock()
+ var y=481
+ for i in item.cost.size():
+  if item.cost[i]==0: continue
+  txt(752,y,"%s    %d / %d"%[g.LABELS[i],stock[i],item.cost[i]],17,ICE if stock[i]>=item.cost[i] else RED)
+  y+=26
+ txt(752,633,"Press E at a workbench to craft.",17,DIM)
+
+func journal():
+ tag(751,130,"LANDFALL   /   FIELD JOURNAL",ICE)
+ var objective=g.rescue.objective()
+ txt(751,181,objective[0],24,TEXT,hud.bold,445)
+ draw_multiline_string(hud.regular,Vector2(752,217),objective[1],HORIZONTAL_ALIGNMENT_LEFT,429,18,3,DIM)
+ var steps=[["Find Issa",g.rescue.known()],["Bring her to warmth",g.world.rescued],["Recover the long-range relay",g.strider.relay],["Link a waystation",not g.trip.visited.is_empty()]]
+ for i in steps.size():
+  var y=310+i*54
+  draw_circle(Vector2(766,y-5),6,ICE if steps[i][1] else EDGE)
+  txt(790,y,steps[i][0],18,TEXT if steps[i][1] else DIM,hud.bold)
+ tag(751,596,"QUEST ITEMS   /   PROTECTED")
+ txt(751,634,"Long-range relay online" if g.strider.relay else "No relay installed",17,ICE if g.strider.relay else DIM)
+
+func tooltip(s):
+ var d=inv.defs[s[0]]
+ var p=pointer+Vector2(18,18)
+ if p.x>882: p.x=pointer.x-376
+ if p.y>505: p.y=pointer.y-177
+ panel(Rect2(p,Vector2(358,165)),Color("061a25fc"),Color("4e898d"))
+ txt(p.x+16,p.y+30,d.name,19,ICE,hud.bold,324)
+ tag(p.x+16,p.y+54,"%s   /   %.2f kg   /   ×%d"%[d.group,d.kg*s[1],s[1]])
+ draw_multiline_string(hud.regular,p+Vector2(16,82),d.desc,HORIZONTAL_ALIGNMENT_LEFT,324,16,4,TEXT)

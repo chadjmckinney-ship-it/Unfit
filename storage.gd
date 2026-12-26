@@ -1,0 +1,93 @@
+extends RefCounted
+const Inventory=preload("res://inventory.gd")
+const SIZES={"chest":Vector3(1.16,.78,.78),"large_chest":Vector3(1.65,.98,.88),
+ "cupboard":Vector3(1.12,1.85,.64),"log_rack":Vector3(1.85,1.08,.95),"stone_pile":Vector3(1.56,.76,1.25)}
+const STEEL="374a52"
+const EDGE="81979c"
+const WOOD="8c5540"
+
+static func model(w,node,id,preview):
+ var size=SIZES[id]
+ var x=size.x*.5
+ var z=size.z*.5
+ var h=size.y
+ var rack=id in ["log_rack","stone_pile"]
+ var cupboard=id=="cupboard"
+ for side in [-1,1]:
+  w.box(node,Vector3(0,.08,side*(z-.11)),Vector3(size.x,.15,.15),STEEL)
+ for i in 6:
+  w.box(node,Vector3(0,.17,(i-2.5)*size.z/6.),Vector3(size.x,.08,size.z/6.-.008),WOOD)
+ for side in [-1,1]:
+  for end in [-1,1]:
+   var p=Vector3(side*(x-.066),h*.5,end*(z-.062))
+   w.box(node,p,Vector3(.117,h,.113),STEEL)
+   w.box(node,p+Vector3.UP*(h*.5-.081),Vector3(.123,.12,.124),EDGE)
+   w.orb(node,p+Vector3(0,h*.5-.079,end*.067),Vector3.ONE*.038,"d6ccab")
+ if rack:
+  for end in [-1,1]:
+   w.box(node,Vector3(0,.28,end*z),Vector3(size.x,.145,.07),WOOD)
+   w.box(node,Vector3(0,.28,end*(z+.04)),Vector3(.28,.06,.012),"54ddc6",.45)
+  if preview: contents(w,node,id,68)
+  return
+ w.box(node,Vector3(0,h*.5+.04,0),Vector3(size.x-.05,h-.13,size.z-.05),"372c2a")
+ for i in 8:
+  var px=(i-3.5)*(size.x-.15)/8.
+  for end in [-1,1]:
+   w.box(node,Vector3(px,h*.5+.05,z*end),Vector3((size.x-.15)/8.-.008,h-.22,.052),["9c6848","804932","a36e50"][i%3])
+ for side in [-1,1]:
+  for n in 3:
+   w.box(node,Vector3(x*side,.19+(n+.5)*(h-.27)/3.,0),Vector3(.04,(h-.27)/3.-.012,size.z-.15),WOOD)
+  var center=Vector3(side*x,h*.59,0)
+  w.box(node,center,Vector3(.11,.12,.32),STEEL)
+  w.box(node,center+Vector3(side*.062,0,0),Vector3(.035,.057,.22),EDGE)
+ w.box(node,Vector3(0,h-.045,0),Vector3(size.x+.03,.09,size.z+.04),WOOD)
+ for end in [-1,1]:
+  for side in [-1,1]:
+   var p=Vector3(side*x*.6,h*.5+.04,end*(z+.035))
+   w.box(node,p,Vector3(.068,h-.1,.034),STEEL)
+   w.box(node,Vector3(side*x*.6,h,0),Vector3(.069,.021,size.z+.10),EDGE)
+  w.box(node,Vector3(0,h*.72,end*(z+.05)),Vector3(size.x,.057,.033),STEEL)
+  w.box(node,Vector3(0,h*.72,end*(z+.07)),Vector3(.23,.19,.044),STEEL)
+  w.box(node,Vector3(0,h*.72,end*(z+.099)),Vector3(.135,.036,.016),"73ffe4",.65)
+  if cupboard:
+   w.box(node,Vector3(0,.92,end*(z+.03)),Vector3(.04,1.51,.028),STEEL)
+   for side in [-1,1]: w.box(node,Vector3(.09*side,.88,end*(z+.08)),Vector3(.044,.29,.06),EDGE)
+
+static func contents(w,parent,id,qty):
+ for i in ceili(qty/5.):
+  var row=i/4
+  var col=i%4
+  if id=="log_rack":
+   var p=Vector3(0,.29+row*.166,(col-1.5)*.185)
+   var log_mesh=w.taper(parent,p,.087,.084,1.63-(i%3)*.047,WOOD,0.,12)
+   log_mesh.rotation.z=PI*.5
+   log_mesh.material_override=w.forest.bark
+   for side in [-1,1]:
+    w.taper(parent,p+Vector3.RIGHT*side*(.817-(i%3)*.0235),.068,.068,.011,"dfaa6f",0.,12).rotation.z=PI*.5
+  else:
+   var p=Vector3((col-1.5)*.314,.285+(row/3)*.19,(row%3-1)*.31)
+   var rock=w.part(parent,w.flora.stone(i%7),p,Vector3(.19,.14,.18),"647180")
+   rock.material_override=w.flora.rock_mat
+   rock.rotation.y=i*1.7
+
+static func update_fill(w,rec):
+ if rec.id not in ["log_rack","stone_pile"]: return
+ var old=rec.node.get_node_or_null("Contents")
+ if old: old.free()
+ var parent=w.group(rec.node,Vector3.ZERO)
+ parent.name="Contents"
+ var amount=0
+ for s in rec.stock:
+  if s: amount+=s[1]
+ contents(w,parent,rec.id,amount)
+
+static func aimed(g):
+ var origin=g.cam.global_position
+ var query=PhysicsRayQueryParameters3D.create(origin,origin-g.cam.global_basis.z*4.3,3)
+ var hit=g.get_world_3d().direct_space_state.intersect_ray(query)
+ if not hit.is_empty() and hit.collider.has_meta("piece"):
+  var rec=hit.collider.get_meta("piece")
+  if rec.has("stock"): return rec
+ for box in g.inventory.drops:
+  if box.pos.distance_to(g.pos)<2.6 and Inventory.used(box.stock)>0: return box
+ return null

@@ -69,9 +69,7 @@ static func refresh(b):
 static func upgrade(g,c):
  if c not in g.builder.cores or not c.active or c.tier>=COSTS.size(): return false
  var cost=COSTS[c.tier]
- for i in cost.size():
-  if g.bag[i]<cost[i]: return false
- for i in cost.size(): g.bag[i]-=cost[i]
+ if not g.inventory.spend(cost): return false
  c.tier+=1
  g.builder.claims_dirty=true
  refresh(g.builder)

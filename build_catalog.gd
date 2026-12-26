@@ -21,76 +21,135 @@ const DETAILS={
  "beacon":"Pick up the survivors’ distress call. Leave Build Mode and press E to listen."
 }
 
+const COLUMNS=5
+const ROWS=3
+const CARD=Vector2(134,117)
+const GAP=Vector2(8,8)
+const GRID_SIZE=Vector2(COLUMNS,ROWS)*(CARD+GAP)-GAP
+var filters=HBoxContainer.new()
+var filter_strip=ScrollContainer.new()
+var remembered={}
+var subcategory="All"
 var tabs=HBoxContainer.new()
 var scroll=ScrollContainer.new()
 var previews={}
 var category=0
 var items=[]
 var inspecting=-1
+var supply=[]
+var linked=false
 var close_button
 
 func setup(g):
- setup_grid(g,Rect2(94,201,702,370))
- scroll.position=Vector2(94,134)
- scroll.size=Vector2(1092,61)
- scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO
- scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
- scroll.follow_focus=true
- add_child(scroll)
- scroll.add_child(tabs)
- tabs.add_theme_constant_override("separation",8)
+ setup_grid(g,Rect2(Vector2(94,224),GRID_SIZE))
+ setup_strip(scroll,tabs,Vector2(94,116),56)
+ setup_strip(filter_strip,filters,Vector2(94,171),49)
  for i in game.builder.CATS.size():
-  var b=Button.new()
   var title=game.builder.CAT_NAMES[i].capitalize()
   if title=="Structure": title="Structures"
-  b.text=title+"   ·   "+str(game.builder.cat_indices(i).size())
-  b.custom_minimum_size=Vector2(174,44)
-  b.add_theme_font_override("font",hud.bold)
-  b.add_theme_font_size_override("font_size",18)
-  b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
-  b.focus_mode=Control.FOCUS_NONE
-  b.pressed.connect(browse.bind(i))
-  tabs.add_child(b)
- close_button=hit(1060,65,126,45,game.close_catalog.bind(false))
+  var button=add_tab(tabs,title+"   ·   "+str(game.builder.cat_indices(i).size()),true)
+  button.pressed.connect(browse.bind(i))
+ close_button=hit(1060,58,126,42,game.close_catalog.bind(false))
+
+func setup_strip(strip,row,at,height):
+ strip.position=at
+ strip.size=Vector2(1092,height)
+ strip.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO
+ strip.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+ strip.follow_focus=true
+ add_child(strip)
+ strip.add_child(row)
+ row.add_theme_constant_override("separation",8)
+
+func add_tab(row,title,primary):
+ var button=Button.new()
+ button.text=title
+ button.custom_minimum_size=Vector2(174,42) if primary else Vector2(60,34)
+ button.add_theme_font_override("font",hud.bold)
+ button.add_theme_font_size_override("font_size",18 if primary else 16)
+ button.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+ button.focus_mode=Control.FOCUS_NONE
+ row.add_child(button)
+ return button
+
+func style_tab(button,active,primary):
+ for state in ["normal","hover","pressed"]:
+  var style=StyleBoxFlat.new()
+  style.bg_color=Color("183e49" if primary else "174640") if active else Color("102936")
+  if state!="normal": style.bg_color=Color("245361")
+  if primary: style.border_width_bottom=3 if active else 1
+  else:
+   style.set_corner_radius_all(5)
+   style.set_border_width_all(1)
+  style.border_color=ICE if active else LINE
+  style.content_margin_left=16 if primary else 12
+  style.content_margin_right=style.content_margin_left
+  button.add_theme_stylebox_override(state,style)
+ button.add_theme_color_override("font_color",ICE if active else DIM)
+ button.add_theme_color_override("font_hover_color",WHITE)
 
 func open():
- var builder=game.builder
  show()
- browse(builder.active_cat)
+ browse(game.builder.active_cat)
  scroll.ensure_control_visible(tabs.get_child(category))
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 
 func browse(which):
  category=which
+ supply=game.inventory.stock()
+ linked=not game.inventory.network().is_empty()
+ for i in tabs.get_child_count(): style_tab(tabs.get_child(i),i==category,true)
+ for button in filters.get_children():
+  filters.remove_child(button)
+  button.queue_free()
+ var groups=["All"]
+ for idx in game.builder.cat_indices(category):
+  var group=game.builder.PIECES[idx].get("subcategory","Other")
+  if group not in groups: groups.append(group)
+ for group in groups:
+  var button=add_tab(filters,group,false)
+  button.pressed.connect(filter_by.bind(group))
+ var previous=remembered.get(category,"All")
+ filter_by(previous if previous in groups else "All")
+
+func filter_by(group):
+ subcategory=group
+ remembered[category]=group
+ for button in filters.get_children():
+  var active=button.text==group
+  style_tab(button,active,false)
+ reveal_filter.call_deferred()
  var builder=game.builder
- items=builder.cat_indices(category)
- var wide=items.size()<=3
- if wide: populate(which,items.size(),3,Vector2(230,370),Vector2(6,10),choose)
- else: populate(which,items.size(),4,Vector2(168,180),Vector2(10,10),choose)
- var first=ceili(bar.value/row_height)*4
+ items=[]
+ for idx in builder.cat_indices(category):
+  if group=="All" or builder.PIECES[idx].get("subcategory","Other")==group:
+   items.append(idx)
  inspecting=-1
- if not items.is_empty():
-  var slot=items.find(builder.selected)
-  if slot<0 or not grid.get_global_rect().intersects(cards[slot].get_global_rect()):
-   slot=mini(first,items.size()-1)
-  inspecting=items[slot]
- for i in tabs.get_child_count():
-  var tab=tabs.get_child(i)
-  var active=i==category
-  for state in ["normal","hover","pressed"]:
-   var style=StyleBoxFlat.new()
-   style.bg_color=Color("183e49" if active else "102936")
-   if state!="normal": style.bg_color=Color("245361")
-   style.border_width_bottom=3 if active else 1
-   style.border_color=ICE if active else LINE
-   style.content_margin_left=16
-   style.content_margin_right=16
-   tab.add_theme_stylebox_override(state,style)
-  tab.add_theme_color_override("font_color",ICE if active else DIM)
-  tab.add_theme_color_override("font_hover_color",WHITE)
- for idx in items:
-  var id=builder.PIECES[idx].id
+ populate([category,group],items.size(),COLUMNS,CARD,GAP,choose)
+ var slot=items.find(builder.selected)
+ if slot>=0 and grid.get_global_rect().intersects(cards[slot].get_global_rect()):
+  inspecting=builder.selected
+ queue_redraw()
+
+# A tab change can replace the buttons before the container finishes layout.
+func reveal_filter():
+ for button in filters.get_children():
+  if button.text==subcategory:
+   filter_strip.ensure_control_visible(button)
+   break
+
+func scroll_to(offset):
+ super.scroll_to(offset)
+ if items.is_empty(): return
+ var first=floori(bar.value/row_height)*COLUMNS
+ var last=mini(items.size(),ceili((bar.value+bar.page)/row_height)*COLUMNS)
+ var slot=items.find(inspecting)
+ if slot<first or slot>=last:
+  inspecting=items[mini(ceili(bar.value/row_height)*COLUMNS,items.size()-1)]
+ for i in range(first,last):
+  var id=game.builder.PIECES[items[i]].id
   if not previews.has(id): make_preview(id)
+ sheet.queue_redraw()
  queue_redraw()
 
 func hover_card(slot):
@@ -165,62 +224,57 @@ func _draw():
  box(62,36,1156,648,Color("071925fb"))
  box(62,36,1156,2,LINE)
  box(62,36,152,3,ICE)
- tag(95,73,"BUILD MODE    /    KHEPRI IX")
- text_at(92,113,"Build catalog",35,WHITE,hud.bold)
+ tag(95,63,"BUILD MODE    /    KHEPRI IX")
+ text_at(92,99,"Build catalog",32,WHITE,hud.bold)
  draw_button(close_button,"Close   ×")
  if inspecting>=0: draw_details(game.builder.PIECES[inspecting])
  else: text_at(94,252,"No pieces in this category yet.",20,DIM)
- box(94,592,714,1,LINE)
- text_at(94,621,"Click a piece to preview it in the world. Left-click again to place it.",18,WHITE,hud.bold)
- tag(94,653,("WHEEL   SCROLL      " if bar.visible else "")+"TAB / ESC   BACK TO PLACEMENT      B   EXIT BUILD MODE",DIM)
+ box(94,605,714,1,LINE)
+ text_at(94,633,"Click a piece to preview it in the world. Left-click again to place it.",18,WHITE,hud.bold)
+ tag(94,660,("WHEEL   SCROLL      " if bar.visible else "")+"TAB / ESC   BACK TO PLACEMENT      B   EXIT BUILD MODE",DIM)
 
 func draw_card(slot):
+ var b=cards[slot]
+ if b.position.y+b.size.y<=bar.value or b.position.y>=bar.value+bar.page: return
  var idx=items[slot]
  var d=game.builder.PIECES[idx]
- var b=cards[slot]
  var x=b.position.x
  var y=b.position.y
  var on=inspecting==idx
  var equipped=game.builder.selected==idx
  var enough=d.id!="core" or game.world.rescued
  for k in d.cost.size():
-  if game.bag[k]<d.cost[k]: enough=false
+  if supply[k]<d.cost[k]: enough=false
  canvas.draw_rect(b.get_rect(),Color("183e4b" if on else "102937"))
  if on: canvas.draw_rect(b.get_rect().grow(-1),ICE,false,2.)
- if equipped: tag(x+11,y+21,"ACTIVE")
- var num=slot+1
- if num<10: tag(x+b.size.x-24,y+21,str(num),DIM)
- if b.size.x>200:
-  picture(d.id,x+9,y+38,212)
-  text_at(x+16,y+209,d.name,21,WHITE,hud.bold,201)
-  box(x+16,y+228,198,1,LINE)
-  tag(x+16,y+256,"MATERIALS READY" if enough else "MISSING MATERIALS",ICE if enough else RED)
-  var line=0
-  for k in d.cost.size():
-   if d.cost[k]<=0: continue
-   var color=DIM if game.bag[k]>=d.cost[k] else RED
-   text_at(x+16,y+286+line*24,"%d  %s"%[d.cost[k],game.LABELS[k]],17,color)
-   line+=1
- else:
-  picture(d.id,x+9,y+17,150)
-  text_at(x+2,y+138,d.name,16,WHITE,hud.bold,164,HORIZONTAL_ALIGNMENT_CENTER)
-  text_at(x+2,y+162,"Rescue Issa" if d.id=="core" and not game.world.rescued else game.builder.cost_text(d.cost),14,ICE if enough else RED,hud.mono,164,HORIZONTAL_ALIGNMENT_CENTER)
+ if equipped: box(x+1,y+1,4,22,ICE)
+ if slot<9: tag(x+9,y+18,str(slot+1),ICE if equipped else DIM)
+ if not enough: canvas.draw_circle(Vector2(x+119,y+13),4,RED,true,-1,true)
+ picture(d.id,x+9,y+7,116)
+ var font_size=16
+ var label=d.name
+ var available=b.size.x-12
+ while font_size>13 and hud.bold.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x>available:
+  font_size-=1
+ if hud.bold.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x>available:
+  label=d.short.capitalize()
+ text_at(x+6,y+105,label,font_size,WHITE if enough else RED,hud.bold,available,HORIZONTAL_ALIGNMENT_CENTER)
 
 func draw_details(d):
- box(830,201,356,453,Color("0d2532"))
- box(830,201,356,2,LINE)
- picture(d.id,891,212,234)
+ box(830,224,356,430,Color("0d2532"))
+ box(830,224,356,2,LINE)
+ picture(d.id,903,231,210)
  text_at(853,395,d.name,26,WHITE,hud.bold,310)
  var desc=d.get("description",DETAILS.get(d.id,"Select to start placing this piece."))
  draw_multiline_string(hud.regular,Vector2(853,427),desc,HORIZONTAL_ALIGNMENT_LEFT,308,17,3,DIM)
  box(853,496,309,1,LINE)
- tag(853,521,"MATERIALS")
+ tag(853,521,"PACK + STORAGE" if linked else "MATERIALS")
  tag(1066,521,"HAVE / NEED",DIM)
  var row=0
  for k in d.cost.size():
   var need=d.cost[k]
   if need<=0: continue
-  var count=game.bag[k]
+  var count=supply[k]
   var missing=count<need
   var y=550+row*28
   box(854,y-12,9,9,RED if missing else Color(game.TINT[k]))
@@ -231,7 +285,7 @@ func draw_details(d):
   var count=-1
   for k in d.cost.size():
    if d.cost[k]<=0: continue
-   var available=int(game.bag[k]/d.cost[k])
+   var available=int(supply[k]/d.cost[k])
    count=available if count<0 else mini(count,available)
   box(853,604,309,1,LINE)
   if d.id=="core" and not game.world.rescued: tag(853,632,"LOCKED    /    RESCUE ISSA",RED)

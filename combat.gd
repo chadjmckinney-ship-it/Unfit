@@ -265,7 +265,7 @@ func down():
  if g.end_run("Combat"): return
  g.recoveries+=1
  g.food.active=[]
- g.food.coffee_left=0.
+ g.food.drinks.clear()
  g.elapsed=(floor(g.elapsed/g.Clock.DAY)+1.)*g.Clock.DAY
  g.warmth=80.
  health=30.

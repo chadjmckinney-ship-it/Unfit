@@ -1,0 +1,422 @@
+extends RefCounted
+
+# The pack and each physical container use the same slots: null or [item ID, count].
+# The six material counters and food pantry remain compatible with older saves,
+# combat, wildlife and salvage rewards. Reconcile those deltas before transactions.
+const LIMITS=[50,50,40,20,20,20]
+const MATERIALS=["timber","stone","silk_reed","hull_alloy","flux_crystal","hide"]
+const BAR_KEYS=[KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9,KEY_0]
+const DEFAULT_BAR=["cutter","spear","sling","grader","","","","","",""]
+const STORAGE={"chest":16,"large_chest":32,"cupboard":24,"log_rack":2,"stone_pile":2}
+const EQUIP={"cutter_mk2":"Cutter mod","scanner_mk2":"Visor","hide_vest":"Body","hide_cloak":"Cape","field_pack":"Backpack","spear":"Spear","sling":"Sling","grader":"Grader"}
+const GEAR_KG={"cutter_mk2":.8,"scanner_mk2":.3,"hide_vest":3.,"hide_cloak":2.,"field_pack":1.,"spear":1.5,"sling":.4,"grader":3.}
+var g
+var defs={}
+var slots=[]
+var hotbar=[]
+var drops=[]
+var weight=0.
+var message=""
+var snapshot=[]
+
+func setup(game):
+ g=game
+ slots=empty(40)
+ hotbar=DEFAULT_BAR.duplicate()
+ var info=[
+  [1.,"Cut fallen logs and stumps. Used for structures, stations and storage."],
+  [1.5,"Mine boulders. Used for foundations, terrain grading and sling ammunition."],
+  [.2,"Gather silk reeds. Used for tools, field beds and storage."],
+  [1.,"Salvage the wreck. Used for equipment upgrades and powered stations."],
+  [.25,"Gather luminous crystals to power heaters, beacons and suit upgrades."],
+  [.6,"Skin hunted animals. Used to craft clothing and a larger pack."]]
+ for i in MATERIALS.size():
+  define(MATERIALS[i],g.LABELS[i],"Materials",info[i][0],LIMITS[i],info[i][1])
+ for f in g.food.FOODS:
+  var desc=g.food.effect_text(f)
+  if f.get("drink",false): desc+=". Uses no meal slot."
+  elif f.need.is_empty(): desc+=". Eat raw or cook at a heater."
+  if f.id=="capfruit": desc+=" Juice requires 2 capfruits."
+  define(f.id,f.name,"Drinks" if f.get("drink",false) else "Food",.25 if f.need.is_empty() else .5,20 if f.need.is_empty() else 10,desc)
+ define("haunch","Raw haunch","Food",1.,20,"Cook at a heater or offer to a winded Grimmaw.")
+ for r in g.RECIPES:
+  define(r.id,r.name,"Gear",GEAR_KG.get(r.id,1.),1,r.desc)
+ define("cutter","Suit cutter","Gear",0.,1,"Built into your suit. Hold the left mouse button to cut or mine.")
+ define("relay","Long-range relay","Special",0.,1,"Recovered from the Strider. Powers waystations and your suit drive.")
+
+func define(id,title,group,kg,limit,desc):
+ defs[id]={"id":id,"name":title,"group":group,"kg":kg,"limit":limit,"desc":desc,"icon":id}
+
+static func empty(count):
+ var result=[]
+ result.resize(count)
+ return result
+
+func capacity():
+ return 56 if g.has_gear("field_pack") else 40
+
+func max_kg():
+ return 400. if g.has_gear("field_pack") else 300.
+
+func equipped():
+ var ids=["cutter"]
+ for id in EQUIP:
+  if g.has_gear(id): ids.append(id)
+ return ids
+
+func accepts(kind,id):
+ if not defs.has(id) or id in ["relay","cutter"]: return false
+ match kind:
+  "cupboard": return defs[id].group in ["Food","Drinks"]
+  "log_rack": return id=="timber"
+  "stone_pile": return id=="stone"
+ return true
+
+static func total(list,id):
+ var n=0
+ for s in list:
+  if s and s[0]==id: n+=s[1]
+ return n
+
+static func used(list):
+ return list.size()-list.count(null)
+
+func insert(list,id,qty):
+ if qty<=0: return 0
+ var left=qty
+ for i in list.size():
+  var s=list[i]
+  if s and s[0]==id:
+   var n=mini(left,defs[id].limit-s[1])
+   s[1]+=n
+   left-=n
+   if left==0: return 0
+ for i in list.size():
+  if list[i]!=null: continue
+  var n=mini(left,defs[id].limit)
+  list[i]=[id,n]
+  left-=n
+  if left==0: break
+ return left
+
+func subtract(list,id,qty):
+ for i in range(list.size()-1,-1,-1):
+  var s=list[i]
+  if not s or s[0]!=id: continue
+  var n=mini(qty,s[1])
+  s[1]-=n
+  qty-=n
+  if s[1]==0: list[i]=null
+  if qty==0: break
+ return qty
+
+func counts(list):
+ var out={}
+ for s in list:
+  if s: out[s[0]]=out.get(s[0],0)+s[1]
+ return out
+
+func sync():
+ var now=[g.bag,g.food.pantry,g.gear]
+ if now==snapshot: return
+ if slots.size()<capacity(): slots.resize(capacity())
+ var delta={}
+ for i in MATERIALS.size(): delta[MATERIALS[i]]=int(g.bag[i])
+ for id in g.food.pantry: delta[id]=int(g.food.pantry[id])
+ for s in slots:
+  if s and delta.has(s[0]): delta[s[0]]-=s[1]
+ for id in delta:
+  if delta[id]<0: subtract(slots,id,-delta[id])
+ for id in delta:
+  if delta[id]<=0: continue
+  var extra=insert(slots,id,delta[id])
+  if extra>0:
+   leave(id,extra)
+   message="Pack full. Extra supplies are in a cargo bag at your feet."
+   g.say(message,5.,"SUIT   /   PACK")
+ publish()
+
+func publish():
+ var amounts=counts(slots)
+ for i in MATERIALS.size(): g.bag[i]=amounts.get(MATERIALS[i],0)
+ for id in g.food.pantry: g.food.pantry[id]=amounts.get(id,0)
+ weight=0.
+ for id in amounts: weight+=defs[id].kg*amounts[id]
+ for id in equipped(): weight+=defs[id].kg
+ snapshot=[g.bag.duplicate(),g.food.pantry.duplicate(),g.gear.duplicate()]
+
+func has_item(id):
+ return id=="cutter" or g.has_gear(id) or total(slots,id)>0
+
+func wear(id,slot=-1):
+ if id not in EQUIP or g.has_gear(id) or total(slots,id)==0: return false
+ if slot>=0 and slots[slot] and slots[slot][0]==id: slots[slot]=null
+ else: subtract(slots,id,1)
+ g.gear[id]=true
+ slots.resize(capacity())
+ g.combat.equip(id)
+ publish()
+ return true
+
+func unwear(id):
+ if id not in EQUIP or not g.has_gear(id): return false
+ var next=slots.duplicate(true)
+ if id=="field_pack":
+  var tail=next.slice(40)
+  next.resize(40)
+  for s in tail:
+   if s and insert(next,s[0],s[1])>0: return false
+ if insert(next,id,1)>0: return false
+ slots.assign(next)
+ g.gear.erase(id)
+ if g.combat.WEAPONS[g.combat.held].id==id: g.combat.held=0
+ publish()
+ return true
+
+func use(id,slot=-1):
+ sync()
+ if id=="": return false
+ if id in EQUIP and not g.has_gear(id): wear(id,slot)
+ if id=="cutter" or g.has_gear(id):
+  g.combat.equip(id)
+  if id=="cutter_mk2": g.combat.held=0
+  if id=="scanner_mk2": g.scanner=8.
+  return true
+ if id in g.food.pantry and id!="haunch" and g.food.pantry[id]>0:
+  return g.eat_food(g.food.def(id),slot)
+ g.say("No "+defs[id].name.to_lower()+" in your pack.",2.5,"SUIT   /   PACK")
+ return false
+
+func key_label(index):
+ return str((index+1)%10)
+
+func assign_key(key,id):
+ if key<0 or key>=hotbar.size(): return false
+ if id!="" and (not defs.has(id) or defs[id].group not in ["Food","Drinks","Gear"] or id=="haunch"): return false
+ var previous=hotbar.find(id)
+ if id!="" and previous>=0: hotbar[previous]=hotbar[key]
+ hotbar[key]=id
+ return true
+
+func move(a,i,b,j,qty=0):
+ if is_same(a,b) and i==j: return false
+ var s=a[i]
+ if not s or qty<0 or qty>s[1]: return false
+ var n=qty if qty>0 else s[1]
+ if j<0:
+  if is_same(a,b): return false
+  n-=insert(b,s[0],n)
+ elif b[j]==null:
+  b[j]=[s[0],n]
+ elif b[j][0]==s[0]:
+  n=mini(n,defs[s[0]].limit-b[j][1])
+  b[j][1]+=n
+ elif n==s[1] and is_same(a,b):
+  a[i]=b[j]
+  b[j]=s
+  return true
+ else: return false
+ s[1]-=n
+ if s[1]==0: a[i]=null
+ return n>0
+
+func transfer(box,from_box,i,j=-1,qty=0):
+ var src=box.stock if from_box else slots
+ var dest=slots if from_box else box.stock
+ if not src[i] or not accepts("pack" if from_box else box.id,src[i][0]): return false
+ if not move(src,i,dest,j,qty): return false
+ publish()
+ refresh_model(box)
+ return true
+
+func bulk(box,take):
+ var src=box.stock if take else slots
+ var match_ids=counts(box.stock)
+ var changed=false
+ for i in src.size():
+  if not src[i] or (not take and not match_ids.has(src[i][0])): continue
+  if transfer(box,take,i): changed=true
+ return changed
+
+func sort_slots(list):
+ var amounts=counts(list)
+ var keys=amounts.keys()
+ keys.sort_custom(func(a,b): return defs[a].group+defs[a].name<defs[b].group+defs[b].name)
+ list.fill(null)
+ for id in keys: insert(list,id,amounts[id])
+
+func leave(id,qty):
+ var p=g.pos+g.aim*.85
+ p.y=maxf(g.pos.y,g.world.height(p.x,p.z))
+ for box in drops:
+  if box.pos.distance_to(p)<1.5:
+   qty=insert(box.stock,id,qty)
+   if qty==0: return
+ while qty>0:
+  var box=spawn_drop(p)
+  qty=insert(box.stock,id,qty)
+
+func spawn_drop(p):
+ var node=g.world.group(g.world,p)
+ g.world.box(node,Vector3(0,.24,0),Vector3(.55,.4,.43),"776052")
+ for sign_x in [-1,1]:
+  g.world.box(node,Vector3(sign_x*.17,.24,0),Vector3(.053,.43,.46),"243a47")
+ g.world.box(node,Vector3(0,.45,0),Vector3(.24,.026,.24),"76ffdf",1.6)
+ g.world.rod(node,Vector3.UP*.45,Vector3.UP*1.14,.015,"75ffd6",1.3)
+ var box={"id":"drop","title":"Dropped cargo","pos":p,"node":node,"stock":empty(40)}
+ drops.append(box)
+ return box
+
+func tidy():
+ for box in drops.duplicate():
+  if used(box.stock)==0 and not (g.mode=="pack" and is_same(g.pack.box,box)):
+   box.node.queue_free()
+   drops.erase(box)
+
+func refresh_model(box):
+ if box.id!="drop": g.builder.Storage.update_fill(g.world,box)
+
+# Service follows active Core links. Wildlife protection is a separate difficulty rule.
+func network():
+ var b=g.builder
+ if b.cores.is_empty() or b.containers.is_empty(): return []
+ g.Settlement.refresh(b)
+ var active=[]
+ var point=g.Settlement.flat(g.pos)
+ for c in b.cores:
+  if c.active and point.distance_to(g.Settlement.flat(c.pos))<=g.Settlement.RADII[c.tier]: active.append(c)
+ if active.is_empty(): return []
+ var k=0
+ while k<active.size():
+  var c=active[k]
+  k+=1
+  for other in b.cores:
+   if not other.active or other in active: continue
+   if g.Settlement.flat(c.pos).distance_to(g.Settlement.flat(other.pos))<=g.Settlement.RADII[maxi(c.tier,other.tier)]: active.append(other)
+ var boxes=[]
+ for box in b.containers:
+  for c in active:
+   if g.Settlement.flat(box.pos).distance_to(g.Settlement.flat(c.pos))<=g.Settlement.RADII[c.tier]:
+    boxes.append(box)
+    break
+ return boxes
+
+func stock():
+ var result=g.bag.duplicate()
+ for box in network():
+  for s in box.stock:
+   if not s: continue
+   var i=MATERIALS.find(s[0])
+   if i>=0: result[i]+=s[1]
+ return result
+
+func ingredient(id):
+ var amount=g.food.pantry.get(id,0)
+ for box in network(): amount+=total(box.stock,id)
+ return amount
+
+func spend(cost):
+ var need={}
+ for i in cost.size():
+  if cost[i]>0: need[MATERIALS[i]]=cost[i]
+ return pay(need)
+
+# Check every physical stash, including offline settlements and dropped bags.
+func stored_anywhere(id):
+ for box in g.builder.containers:
+  if total(box.stock,id)>0: return true
+ for box in drops:
+  if total(box.stock,id)>0: return true
+ return false
+
+func pay(need,output="",quantity=0,pack_only=false,preferred=-1):
+ sync()
+ var boxes=[] if pack_only else network()
+ var next=slots.duplicate(true)
+ var rest={}
+ for id in need:
+  var left=need[id]
+  if preferred>=0 and preferred<next.size() and next[preferred] and next[preferred][0]==id:
+   var n=mini(left,next[preferred][1])
+   next[preferred][1]-=n
+   left-=n
+   if next[preferred][1]==0: next[preferred]=null
+  if left>0: left=subtract(next,id,left)
+  if left>0:
+   var available=0
+   for box in boxes: available+=total(box.stock,id)
+   if left>available: return false
+   rest[id]=left
+ if quantity>0 and insert(next,output,quantity)>0: return false
+ for id in rest:
+  var left=rest[id]
+  for box in boxes:
+   var n=subtract(box.stock,id,left)
+   if n!=left: refresh_model(box)
+   left=n
+   if left==0: break
+ slots.assign(next)
+ publish()
+ return true
+
+func serialize():
+ sync()
+ tidy()
+ var loose=[]
+ for box in drops:
+  if used(box.stock)>0: loose.append({"p":[box.pos.x,box.pos.y,box.pos.z],"stock":box.stock})
+ return {"slots":slots,"hotbar":hotbar,"drops":loose}
+
+func restore(data):
+ hotbar=DEFAULT_BAR.duplicate()
+ slots=empty(capacity())
+ snapshot=[]
+ if data:
+  for i in data.hotbar.size(): hotbar[i]=data.hotbar[i]
+  slots.assign(decode(data.slots))
+  for box in data.drops:
+   var p=box.p
+   spawn_drop(Vector3(p[0],p[1],p[2])).stock=decode(box.stock)
+  publish()
+ else: sync()
+
+static func decode(list):
+ var result=[]
+ for s in list: result.append([s[0],int(s[1])] if s else null)
+ return result
+
+const Food=preload("res://food.gd")
+static func valid_slots(list,n,kind):
+ if not list is Array or list.size()!=n: return false
+ for s in list:
+  if s==null: continue
+  if not s is Array or s.size()!=2 or not s[0] is String: return false
+  var id=s[0]
+  if not (s[1] is int or s[1] is float) or not is_finite(s[1]) or s[1]<1 or s[1]!=floor(s[1]): return false
+  if kind=="log_rack" and id!="timber": return false
+  if kind=="stone_pile" and id!="stone": return false
+  if id in MATERIALS:
+   if kind=="cupboard" or s[1]>LIMITS[MATERIALS.find(id)]: return false
+  elif id in EQUIP:
+   if kind=="cupboard" or s[1]!=1: return false
+  elif id=="haunch":
+   if s[1]>20: return false
+  else:
+   var row=Food.FOODS.find_custom(func(d): return d.id==id)
+   if row<0 or s[1]>(20 if Food.FOODS[row].need.is_empty() else 10): return false
+ return true
+
+static func valid_save(d):
+ if not d.has("inventory"): return true
+ var v=d.inventory
+ if not v is Dictionary or not v.get("hotbar") is Array or v.hotbar.size() not in [8,BAR_KEYS.size()]: return false
+ for id in v.hotbar:
+  if not id is String: return false
+  if id not in ["","cutter"] and id not in EQUIP and not Food.FOODS.any(func(f): return f.id==id): return false
+ if not valid_slots(v.get("slots"),56 if d.get("gear",{}).get("field_pack",false) else 40,"pack"): return false
+ if not v.get("drops") is Array: return false
+ for box in v.drops:
+  if not box is Dictionary or not box.get("p") is Array or box.p.size()!=3 or not valid_slots(box.get("stock"),40,"drop"): return false
+  for x in box.p:
+   if not (x is int or x is float) or not is_finite(x): return false
+ return true

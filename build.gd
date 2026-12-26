@@ -3,28 +3,36 @@ extends Node3D
 const GRID = 2.0
 const WALL_H = 2.5
 
-# Piece definitions: id, name, short, cat ("structure"|"station"), cost [timber, stone, reed, alloy, crystal, hide], snap_kinds, rot_step
+# Piece definitions: id, name, short, cat ("structure"|"station"|"storage"), cost [timber, stone, reed, alloy, crystal, hide], snap_kinds, rot_step
 const Settlement = preload("res://settlement.gd")
+const Storage = preload("res://storage.gd")
+const Inventory = preload("res://inventory.gd")
+var containers = []
 var cores = []
 var beds = []
 var claims_dirty = false
 const PIECES = [
-	{"id": "foundation", "name": "Stone Foundation", "short": "FOUND", "cat": "structure", "cost": [0, 1, 0, 0, 0, 0], "snaps": ["deck_center"], "snap_rot": PI * 0.5},
-	{"id": "floor",      "name": "Timber Floor",     "short": "FLOOR", "cat": "structure", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["deck_center"], "snap_rot": PI * 0.5},
-	{"id": "wall",       "name": "Timber Wall",      "short": "WALL",  "cat": "structure", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
-	{"id": "doorway",    "name": "Timber Doorway",   "short": "DOOR",  "cat": "structure", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
-	{"id": "window",     "name": "Window Wall",      "short": "WIN",   "cat": "structure", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
-	{"id": "pillar",     "name": "Timber Pillar",    "short": "POST",  "cat": "structure", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["corner"], "snap_rot": PI * 0.5},
-	{"id": "roof",       "name": "Reed Roof",        "short": "ROOF",  "cat": "structure", "cost": [0, 0, 1, 0, 0, 0], "snaps": ["roof_center", "deck_center", "surface_center"], "snap_rot": PI * 0.5},
-	{"id": "stairs",     "name": "Timber Stairs",    "short": "STAIR", "cat": "structure", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["deck_center", "surface_center"], "snap_rot": PI * 0.5},
-	{"id": "workbench",  "name": "Workbench",        "short": "BENCH", "cat": "station",   "cost": [2, 1, 0, 0, 0, 0], "snaps": [], "snap_rot": PI / 12.0},
-	{"id": "heater",     "name": "Heater",           "short": "HEAT",  "cat": "station",   "cost": [0, 0, 0, 1, 1, 0], "snaps": [], "snap_rot": PI / 12.0},
-	{"id": "beacon",     "name": "Distress Beacon",  "short": "BEACON","cat": "station",   "cost": [0, 0, 0, 1, 1, 0], "snaps": [], "snap_rot": PI / 12.0},
-	{"id": "core", "name": "Settlement Core", "short": "CORE", "cat": "station", "cost": [0, 0, 0, 2, 1, 0], "snaps": [], "snap_rot": PI / 12.0},
-	{"id": "bed", "name": "Field Bed", "short": "BED", "cat": "station", "cost": [2, 0, 2, 0, 0, 0], "snaps": [], "snap_rot": PI / 12.0},
+	{"id": "foundation", "name": "Stone Foundation", "short": "FOUND", "cat": "structure", "subcategory": "Foundations", "cost": [0, 1, 0, 0, 0, 0], "snaps": ["deck_center"], "snap_rot": PI * 0.5},
+	{"id": "floor",      "name": "Timber Floor",     "short": "FLOOR", "cat": "structure", "subcategory": "Floors", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["deck_center"], "snap_rot": PI * 0.5},
+	{"id": "wall",       "name": "Timber Wall",      "short": "WALL",  "cat": "structure", "subcategory": "Walls", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
+	{"id": "doorway",    "name": "Timber Doorway",   "short": "DOOR",  "cat": "structure", "subcategory": "Doors", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
+	{"id": "window",     "name": "Window Wall",      "short": "WIN",   "cat": "structure", "subcategory": "Windows", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
+	{"id": "pillar",     "name": "Timber Pillar",    "short": "POST",  "cat": "structure", "subcategory": "Supports", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["corner"], "snap_rot": PI * 0.5},
+	{"id": "roof",       "name": "Reed Roof",        "short": "ROOF",  "cat": "structure", "subcategory": "Roofs", "cost": [0, 0, 1, 0, 0, 0], "snaps": ["roof_center", "deck_center", "surface_center"], "snap_rot": PI * 0.5},
+	{"id": "stairs",     "name": "Timber Stairs",    "short": "STAIR", "cat": "structure", "subcategory": "Stairs", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["deck_center", "surface_center"], "snap_rot": PI * 0.5},
+	{"id": "workbench",  "name": "Workbench",        "short": "BENCH", "cat": "station",   "subcategory": "Crafting", "cost": [2, 1, 0, 0, 0, 0], "snaps": [], "snap_rot": PI / 12.0},
+	{"id": "heater",     "name": "Heater",           "short": "HEAT",  "cat": "station",   "subcategory": "Heating", "cost": [0, 0, 0, 1, 1, 0], "snaps": [], "snap_rot": PI / 12.0},
+	{"id": "beacon",     "name": "Distress Beacon",  "short": "BEACON","cat": "station",   "subcategory": "Signals", "cost": [0, 0, 0, 1, 1, 0], "snaps": [], "snap_rot": PI / 12.0},
+	{"id": "core", "name": "Settlement Core", "short": "CORE", "cat": "station", "subcategory": "Settlement", "cost": [0, 0, 0, 2, 1, 0], "snaps": [], "snap_rot": PI / 12.0},
+	{"id": "bed", "name": "Field Bed", "short": "BED", "cat": "station", "subcategory": "Settlement", "cost": [2, 0, 2, 0, 0, 0], "snaps": [], "snap_rot": PI / 12.0},
+	{"id":"chest","name":"Timber Chest","short":"CHEST","cat":"storage","subcategory": "Chests", "cost":[6,0,0,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"16 slots for supplies and spare equipment."},
+	{"id":"large_chest","name":"Large Timber Chest","short":"LARGE CHEST","cat":"storage","deferred":true,"subcategory": "Chests", "cost":[12,0,0,2,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"32 slots with reinforced alloy fittings."},
+	{"id":"cupboard","name":"Food Cupboard","short":"CUPBOARD","cat":"storage","subcategory": "Food", "cost":[8,0,2,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"24 slots for meals, drinks and raw ingredients."},
+	{"id":"log_rack","name":"Log Rack","short":"LOG RACK","cat":"storage","subcategory": "Bulk", "cost":[4,0,0,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"Holds 100 timber. The stack grows as you fill it."},
+	{"id":"stone_pile","name":"Stone Pile","short":"STONE PILE","cat":"storage","subcategory": "Bulk", "cost":[4,0,0,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"A timber frame for storing up to 100 stone."},
 ]
-const CATS = ["structure", "station"]
-const CAT_NAMES = ["STRUCTURE", "STATIONS"]
+const CATS = ["structure", "station", "storage"]
+const CAT_NAMES = ["STRUCTURE", "STATIONS", "STORAGE"]
 
 var world
 var pieces = [] # Array of dicts: {id, node, body, pos, rot_y, sockets}
@@ -71,7 +79,7 @@ func cat_indices(cat_idx = -1):
 	var cname = CATS[posmod(ci, CATS.size())]
 	var out = []
 	for i in PIECES.size():
-		if PIECES[i].cat == cname:
+		if PIECES[i].cat == cname and not PIECES[i].get("deferred", false):
 			out.append(i)
 	return out
 
@@ -87,7 +95,9 @@ func select_in_category(slot):
 		select_piece(idxs[slot])
 
 func select_piece(idx):
-	selected = posmod(idx, PIECES.size())
+	var next = posmod(idx, PIECES.size())
+	if PIECES[next].get("deferred", false): return
+	selected = next
 	var cname = PIECES[selected].cat
 	var ci = CATS.find(cname)
 	if ci != -1:
@@ -133,6 +143,9 @@ func _add_box_col(body, pos, sz, rot = Vector3.ZERO):
 	body.add_child(cs)
 
 func build_visuals(parent, id, is_ghost = false):
+	if id in Storage.SIZES:
+		Storage.model(world, parent, id, is_ghost)
+		return
 	match id:
 		"core", "bed":
 			Settlement.model(world, parent, id)
@@ -226,6 +239,10 @@ func build_visuals(parent, id, is_ghost = false):
 				world.lamp(parent, Vector3(0, 4.5, -0.1), "64ffff", 2.4, 6.0)
 
 func build_colliders(body, id):
+	if id in Storage.SIZES:
+		var bounds = Storage.SIZES[id]
+		_add_box_col(body, Vector3.UP * bounds.y * 0.5, bounds)
+		return
 	match id:
 		"core":
 			_add_box_col(body, Vector3(0, 0.74, 0), Vector3(0.88, 1.48, 0.88))
@@ -378,6 +395,7 @@ func _same_slot_group(a, b):
 
 func validate_placement(d, p, rot_y, player_pos, bag):
 	preview_reason = ""
+	if d.get("deferred", false): return false
 	if d.id == "core" and not world.rescued:
 		preview_reason = "Rescue Issa to unlock the Core"
 		return false
@@ -402,6 +420,20 @@ func validate_placement(d, p, rot_y, player_pos, bag):
 	else:
 		if not world.clear_for_build(p, 0.65):
 			preview_reason = "Obstructed"
+			return false
+	if d.id in Storage.SIZES:
+		var bounds = Storage.SIZES[d.id]
+		var local_player = (player_pos - p).rotated(Vector3.UP, -rot_y)
+		if abs(local_player.x) < bounds.x * 0.5 + 0.32 and abs(local_player.z) < bounds.z * 0.5 + 0.32 and abs(local_player.y) < bounds.y:
+			preview_reason = "Too close to you"
+			return false
+		var query = PhysicsShapeQueryParameters3D.new()
+		query.shape = BoxShape3D.new()
+		query.shape.size = bounds - Vector3.ONE * 0.04
+		query.transform = Transform3D(Basis(Vector3.UP, rot_y), to_global(p + Vector3.UP * bounds.y * 0.5))
+		query.collision_mask = 2
+		if not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty():
+			preview_reason = "Leave space for storage"
 			return false
 	# Prevent duplicate overlap in the same slot
 	for existing in pieces:
@@ -449,7 +481,10 @@ func place_piece(id, p, rot_y):
 	}
 	body.set_meta("piece", rec)
 	pieces.append(rec)
-	if id == "core":
+	if id in Inventory.STORAGE:
+		rec.merge({"title":piece_def(id).name, "stock":Inventory.empty(Inventory.STORAGE[id])})
+		containers.append(rec)
+	elif id == "core":
 		rec.merge({"title": "Settlement %02d" % (cores.size()+1), "tier": 0, "active": false, "region": world.wilds.index_at(Vector2(p.x,p.z))})
 		cores.append(rec)
 	elif id == "bed":
@@ -462,6 +497,9 @@ func place_piece(id, p, rot_y):
 func remove_piece(rec):
 	if not rec or not (rec in pieces):
 		return null
+	if rec.has("stock"):
+		if Inventory.used(rec.stock) > 0: return null
+		containers.erase(rec)
 	var d = piece_def(rec.id)
 	pieces.erase(rec)
 	if rec.id == "core":
@@ -482,6 +520,7 @@ func clear_all():
 	pieces.clear()
 	cores.clear()
 	beds.clear()
+	containers.clear()
 	claims_dirty = true
 	sync_grass_decks()
 
@@ -543,7 +582,9 @@ func serialize():
 			"p": [snappedf(rec.pos.x, 0.001), snappedf(rec.pos.y, 0.001), snappedf(rec.pos.z, 0.001)],
 			"r": snappedf(rec.rot_y, 0.0001)
 		})
-		if rec.id == "core":
+		if rec.has("stock"):
+			arr[-1].merge({"title":rec.title, "stock":rec.stock.duplicate(true)})
+		elif rec.id == "core":
 			arr[-1].merge({"title": rec.title, "tier": rec.tier})
 	return arr
 
@@ -555,7 +596,11 @@ func deserialize(arr):
 		if row is Dictionary and row.has("id") and row.has("p") and row.has("r"):
 			var p = row.p
 			var rec = place_piece(str(row.id), Vector3(float(p[0]), float(p[1]), float(p[2])), float(row.r))
-			if rec.id == "core":
+			if rec.has("stock"):
+				rec.title = row.get("title", rec.title)
+				rec.stock = Inventory.decode(row.get("stock", rec.stock))
+				Storage.update_fill(world, rec)
+			elif rec.id == "core":
 				rec.title = row.get("title",rec.title)
 				rec.tier = int(row.get("tier",0))
 

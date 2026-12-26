@@ -358,11 +358,12 @@ func manage_core(c):
   var cost=Settlement.COSTS[tier]
   words("Next   /   %s    ·    %d m"%[Settlement.TIERS[tier+1],Settlement.RADII[tier+1]],292,459,690,20,WHITE,game.hud.bold)
   var x=292
+  var supply=game.inventory.stock()
   for i in cost.size():
    if cost[i]==0: continue
-   var enough=game.bag[i]>=cost[i]
+   var enough=supply[i]>=cost[i]
    if not enough: can_upgrade=false
-   words("%s  %d / %d"%[game.LABELS[i],game.bag[i],cost[i]],x,493,166,16,ICE if enough else ORANGE)
+   words("%s  %d / %d"%[game.LABELS[i],supply[i],cost[i]],x,493,166,16,ICE if enough else ORANGE)
    x+=169
  else:
   words("Maximum radius reached",292,464,690,20,ICE,game.hud.bold)
@@ -555,8 +556,8 @@ func toggle_y():
 func controls():
  start_page("controls")
  heading("SYSTEM   /   KEYBOARD & MOUSE","Controls")
- var keys=["WASD  /  Mouse","Shift  /  Space  /  V","Left mouse","E  /  R","Tab  /  1–0","1–4  /  Right mouse  + Space","Q  /  F  /  M","B  /  Tab  /  1–8","R or scroll  /  Alt","Left  /  Right mouse","F5  /  F11","Esc"]
- var desc=["Move and look","Sprint  /  Jump  /  Suit drive","Hold to cut or mine  /  Attack","Gather, use or cook  /  Rest","Open pack  /  Eat or cook","Choose tool  /  Hold to block  + Dodge","Scan  /  Lamp  /  Map and travel","Build mode  /  Catalog  /  Piece","Rotate  /  Free placement","Place  /  Dismantle while building","Save game  /  Toggle fullscreen","Close current screen or pause"]
+ var keys=["WASD  /  Mouse","Shift  /  Space  /  V","Left mouse","E  /  R","Tab  /  Shift-click","1–9, 0  /  Right mouse  + Space","Q  /  F  /  M","B  /  Tab  /  1–8","R or scroll  /  Alt","Left  /  Right mouse","F5  /  F11","Esc"]
+ var desc=["Move and look","Sprint  /  Jump  /  Suit drive","Hold to cut or mine  /  Attack","Gather, use or cook  /  Rest","Open pack  /  Transfer stack","Use toolbar  /  Hold to block  + Dodge","Scan  /  Lamp  /  Map and travel","Build mode  /  Catalog  /  Piece","Rotate  /  Free placement","Place  /  Dismantle while building","Save game  /  Toggle fullscreen","Close current screen or pause"]
  for i in keys.size():
   words(keys[i],292,197+i*29,251,17,ICE,game.hud.mono)
   words(desc[i],572,194+i*29,417,18)

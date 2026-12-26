@@ -155,15 +155,13 @@ func _draw():
  if g.world.rescued: prog=4
  for i in 4:
   rect(929+i*78,127,72,4,ICE if i<prog else Color("405764"))
- # 6 Resource counters
- var short_res=["TIMBER","STONE","REED","ALLOY","CRYS","HIDE"]
- for i in 6:
-  var x=26+i*104
-  var ry=585 if g.building else 647
-  panel(x,ry,98,44,Color(g.TINT[i]))
-  txt(Vector2(x+8,ry+27),short_res[i],12,PALE,mono)
-  txt(Vector2(x+66,ry+29),str(g.bag[i]),19,Color(g.TINT[i]),bold)
  if g.building:
+  var supply=g.inventory.stock()
+  for i in supply.size():
+   var x=26+i*104
+   panel(x,585,98,44,Color(g.TINT[i]))
+   txt(Vector2(x+8,612),RESOURCES[i],12,PALE,mono)
+   txt(Vector2(x+51,614),str(supply[i]),18,Color(g.TINT[i]),bold,HORIZONTAL_ALIGNMENT_RIGHT,41)
   if g.builder.ghost_type=="core" and g.world.rescued:
    core_preview(g)
    var center_point=g.Settlement.flat(g.builder.preview_pos)
@@ -194,7 +192,7 @@ func _draw():
    var sel=(pi==g.builder.selected)
    var can_pay=true
    for k in 6:
-    if g.bag[k]<pd.cost[k]: can_pay=false
+    if supply[k]<pd.cost[k]: can_pay=false
    rect(sx,by,bw,56,Color("0d2738f0") if sel else PANEL)
    rect(sx,by,bw,3,ICE if sel else (Color("486372") if can_pay else Color("8a3b32")))
    label(sx+8,by+21,(str(slot+1)+"  " if slot<9 else "")+pd.short,ICE if sel else (PALE if can_pay else DIM))
@@ -206,9 +204,7 @@ func _draw():
    rect(640-dw*.5,488,dw,32,PANEL)
    txt(Vector2(0,509),dtxt,15,ORANGE,mono,HORIZONTAL_ALIGNMENT_CENTER,1280)
  else:
-  weapon_chips(g)
-  rect(660,652,595,39,PANEL)
-  txt(Vector2(669,676),"LMB Harvest  E Use  TAB Food  Q Scan  B Build  F Light  ESC Menu",14,PALE,mono)
+  toolbar(g)
  if g.scanner>0.:
   var srange=g.scan_range()
   var nearby=[]
@@ -246,7 +242,7 @@ func _draw():
    rect(x-55,72,110,28,PANEL)
    label(x-47,91,("< " if heading<-.62 else "")+"BASE %dm"%ceili(diff.length())+(" >" if heading>.62 else ""))
  draw_circle(Vector2(640,360),4,Color("082331"))
- draw_circle(Vector2(640,360),2.45,ICE if (g.target or g.harvest_target or (g.building and g.valid_site)) else PALE)
+ draw_circle(Vector2(640,360),2.45,ICE if (g.container_target or g.target or g.harvest_target or (g.building and g.valid_site)) else PALE)
  if g.harvest_progress>0.01 and g.harvest_target:
   var bw2=200.
   rect(640-bw2*.5,388,bw2,10,Color("07151fdd"))
@@ -283,20 +279,62 @@ func meal_slots(x,y):
    rect(sx+8,y+26,87,4,Color("294151"))
    rect(sx+8,y+26,87.*clampf(m.left/d.secs,0.,1.),4,ICE)
   else: txt(Vector2(sx+8,y+24),"NO MEAL",12,Color("6f8592"),mono)
- if f.coffee_left>0.:
-  rect(x,y+42,103,24,PANEL)
-  txt(Vector2(x+8,y+59),"COFFEE "+clock(f.coffee_left),12,ORANGE,mono)
+ var i=0
+ for id in f.drinks:
+  var sx=x+i%3*106
+  var sy=y+42+i/3*29
+  rect(sx,sy,103,26,PANEL)
+  txt(Vector2(sx+7,sy+17),f.def(id).short,12,PALE,mono)
+  txt(Vector2(sx+60,sy+17),clock(ceili(f.drinks[id])),12,ORANGE,mono)
+  rect(sx,sy+24,103*clampf(f.drinks[id]/f.def(id).secs,0.,1.),2,ORANGE)
+  i+=1
 
-func weapon_chips(g):
- var count=g.combat.WEAPONS.size()
- var start_x=1255-count*104+3
- for i in count:
-  var has=g.combat.has(g.combat.WEAPONS[i].id)
-  var on=g.combat.held==i
-  var x=start_x+i*104
-  rect(x,610,101,34,Color("0d2738f0") if on else PANEL)
-  rect(x,610,101,3,ICE if on else Color("405764"))
-  txt(Vector2(x+9,632),"%d %s"%[i+1,g.combat.WEAPONS[i].name.to_upper()],13,(ICE if on else PALE) if has else Color("5c707c"),mono)
+const RESOURCES=["TIMBER","STONE","REED","ALLOY","CRYS","HIDE"]
+func toolbar(g):
+ var inv=g.inventory
+ var held=g.combat.WEAPONS[g.combat.held].id
+ var start=640.-(inv.hotbar.size()*68-5)*.5
+ # Compact resource counters and key reminders flank the centered toolbar.
+ rect(26,636,263,63,PANEL)
+ for i in g.bag.size():
+  var x=32+i%3*86
+  var y=659+i/3*27
+  txt(Vector2(x,y),RESOURCES[i],11,DIM,mono)
+  txt(Vector2(x+40,y),str(g.bag[i]),14,Color(g.TINT[i]),bold,HORIZONTAL_ALIGNMENT_RIGHT,39)
+ rect(991,636,263,63,PANEL)
+ txt(Vector2(1003,659),"LMB Harvest   E Use   TAB Pack",14,PALE,mono)
+ txt(Vector2(1003,685),"Q Scan   B Build   F Light",14,PALE,mono)
+ if inv.weight>inv.max_kg():
+  rect(991,603,263,28,PANEL)
+  label(1003,623,"HEAVY PACK   /   WALK ONLY",ORANGE)
+ for i in inv.hotbar.size():
+  var id=inv.hotbar[i]
+  var on=id==held or (id=="cutter_mk2" and held=="cutter" and g.has_gear(id))
+  var x=start+i*68
+  var r=Rect2(x,636,63,63)
+  draw_rect(r,Color("123e44fa") if on else Color("071923ed"))
+  draw_rect(r,ICE if on else Color("345260"),false,2. if on else 1.)
+  if id!="":
+   var p=Vector2(x+32,667)
+   draw_item(self,id,offset_hud+p*factor,.93*factor)
+   draw_set_transform(offset_hud,0,Vector2.ONE*factor)
+   if not inv.has_item(id): rect(x+1,637,61,61,Color("051622aa"))
+   if id in g.food.pantry:
+    var quantity=g.food.pantry[id]
+    txt(Vector2(x+4,694),str(quantity),14,PALE if quantity>0 else DIM,bold,HORIZONTAL_ALIGNMENT_RIGHT,54)
+   if on: rect(x+14,696,35,3,ICE)
+  txt(Vector2(x+6,652),inv.key_label(i),14,ICE if on else PALE,mono)
+
+# Reuse the same item art at both the HUD and pack scales.
+func draw_item(target,id,p,s):
+ if id in game.food.pantry:
+  game.provisions.icon(id,p,s*1.17,target)
+ else:
+  var old=game.workbench.canvas
+  game.workbench.canvas=target
+  game.workbench.illustration(id,p,s*.58)
+  game.workbench.canvas=old
+
 func boss_bar(g):
  var b=g.strider
  if not b.engaged() or b.dist()>150.: return

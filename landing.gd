@@ -25,7 +25,8 @@ const RECIPES=[
  {"id":"sling","group":"Weapons","name":"Sling","desc":"10 damage at range, 1 stone a shot","cost":[1,0,2,0,0,0],"line":"You intend to throw rocks at it. Statistically, for humans, this works."},
  {"id":"hide_vest","group":"Armor","name":"Hide Vest","desc":"20% less damage and 25% slower heat loss","cost":[0,0,2,0,0,3]},
  {"id":"hide_cloak","group":"Armor","name":"Hide Cloak","desc":"Heavy insulation: 40% slower heat loss at night","cost":[0,0,2,0,0,4]},
- {"id":"scanner_mk2","group":"Tools","name":"Visor Scanner Mk II","desc":"Extends Q scan range from 32m to 55m","cost":[0,0,0,1,1,0]}]
+ {"id":"scanner_mk2","group":"Tools","name":"Visor Scanner Mk II","desc":"Extends Q scan range from 32m to 55m","cost":[0,0,0,1,1,0]},
+ {"id":"field_pack","group":"Armor","name":"Expedition Pack","desc":"16 extra pack slots and 100 kg more carrying capacity","cost":[0,0,4,1,0,4]}]
 const INTRO=[
  ["MARA   /   EMERGENCY LINK","Autumn Star broke apart on entry. One human life sign. I’m on your wrist now. Try to keep that arm."],
  ["SURVEY   /   KHEPRI  IX","Atmosphere breathable. Gravity 1.14 g. Category 9 deathworld. Permanent habitation deemed impossible."],
@@ -53,6 +54,9 @@ var yaw=0.
 var pitch=0.
 var bag=[0,0,0,0,0,0]
 var gear={}
+var inventory=preload("res://inventory.gd").new()
+var pack=preload("res://pack.gd").new()
+var container_target=null
 var workbench=preload("res://workbench.gd").new()
 var elapsed=0.
 var last_day_num=0
@@ -111,6 +115,8 @@ func _ready():
  hud.game=self
  add_child(provisions)
  provisions.setup(self)
+ add_child(pack)
+ pack.setup(self)
  add_child(catalog)
  catalog.setup(self)
  add_child(workbench)
@@ -190,22 +196,24 @@ func cold_mult():
  return max(0.25,m)
 
 func can_craft(r):
- if has_gear(r.id): return false
+ if inventory.has_item(r.id): return false
+ var available=inventory.stock()
  for i in 6:
-  if bag[i]<r.cost[i]: return false
+  if available[i]<r.cost[i]: return false
  return true
 
 func craft_recipe(idx):
  if idx<0 or idx>=RECIPES.size(): return false
  var r=RECIPES[idx]
- if has_gear(r.id):
+ if inventory.has_item(r.id):
   say(r.name+" is already crafted.",2.5,"WORKBENCH")
   return false
  if not can_craft(r):
   say("Need "+builder.cost_text(r.cost)+" for "+r.name+".",3.0,"WORKBENCH")
   return false
- for i in 6: bag[i]-=r.cost[i]
+ if not inventory.spend(r.cost): return false
  gear[r.id]=true
+ inventory.sync()
  if r.has("line"):
   combat.equip(r.id)
   say(r.line,7.)
@@ -229,6 +237,10 @@ func setup_world(key,revision=BASIN.Layout.VERSION):
  builder.setup(world)
  add_child(food)
  food.setup(world)
+ inventory=preload("res://inventory.gd").new()
+ inventory.setup(self)
+ food.inventory=inventory
+ container_target=null
  add_child(rescue)
  rescue.setup(self)
  trip.setup(self)
@@ -315,6 +327,7 @@ func resume_play():
   rescue.chart.preview=null
   building=true
   builder.set_ghost_visible(true)
+ pack.hide()
  provisions.hide()
  workbench.hide()
  mode="play"
@@ -365,6 +378,9 @@ func _input(event):
  if mode in ["menu","pause","fallen","core"]: return
  if mode=="map":
   rescue.chart.handle(self,event)
+  return
+ if mode=="pack":
+  if pack.handle(event): get_viewport().set_input_as_handled()
   return
  if mode in ["catalog","bench"]:
   var panel=catalog if mode=="catalog" else workbench
@@ -440,7 +456,7 @@ func _input(event):
     say("I’ve marked Issa’s pod on your map. Press M to check the route.",7.)
     save_game()
   return
- if mode in ["pack","cook"]:
+ if mode=="cook":
   if key in [KEY_TAB,KEY_ESCAPE] or (mode=="cook" and key==KEY_E):
    resume_play()
   elif key==KEY_0 or (key>=KEY_1 and key<=KEY_9):
@@ -474,10 +490,10 @@ func _input(event):
   KEY_V:
    if not building: trip.toggle_drive()
   KEY_TAB: open_screen("pack")
-  KEY_1: combat.select(0)
-  KEY_2: combat.select(1)
-  KEY_3: combat.select(2)
-  KEY_4: combat.select(3)
+  KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9,KEY_0:
+   if building: return
+   var item=inventory.hotbar[inventory.BAR_KEYS.find(key)]
+   if inventory.use(item) and item not in food.pantry: save_game()
   KEY_Q: scanner=8.
   KEY_SPACE:
    if combat.ready_to_dodge():
@@ -518,11 +534,12 @@ func move_player(delta,move,sprint):
  elif combat.blocking: pass
  elif trip.driving and not building:
   speed=trip.DRIVE_SPEED
- elif sprint and stamina>1 and move.length()>.1:
+ elif sprint and inventory.weight<=inventory.max_kg() and stamina>1 and move.length()>.1:
   speed=7.6
   stamina=max(0.,stamina-delta*(7. if strider.relay else 12.))
  else: stamina+=delta*15*food.recovery()
  stamina=min(stamina,food.max_stamina())
+ if inventory.weight>inventory.max_kg() and combat.dodging<=0. and not trip.driving: speed*=.65
  var horiz=move.normalized()*speed if move.length()>.01 else Vector3.ZERO
  var prev_pos=player.position
  var was_on_floor=player.is_on_floor()
@@ -582,10 +599,11 @@ func find_target():
  carcass=null
  harvest_target=null
  cutter_only=false
+ container_target=null
  prompt=""
  if building:
   var free_place=Input.is_key_pressed(KEY_ALT)
-  valid_site=builder.update_preview(cam,pos,bag,free_place)
+  valid_site=builder.update_preview(cam,pos,inventory.stock(),free_place)
   var d=builder.piece_def(builder.selected)
   if valid_site:
    var tag="SNAP" if builder.preview_snapped else "FREE"
@@ -594,6 +612,10 @@ func find_target():
   else:
    prompt=d.name+"    /    "+(builder.preview_reason if builder.preview_reason!="" else "Cannot place here")
   if d.id=="core" and world.rescued: prompt+="    /    M  Preview area"
+  return
+ container_target=builder.Storage.aimed(self)
+ if container_target:
+  prompt="E    Open "+container_target.title
   return
  prompt=trip.prompt()
  if prompt!="": return
@@ -639,7 +661,7 @@ func find_target():
   return
  find_harvest()
  if harvest_target:
-  prompt="HOLD LMB    "+cut_label() if combat.held==0 else "1    Switch to the cutter"
+  prompt="HOLD LMB    "+cut_label() if combat.held==0 else "Switch to the cutter in your pack" if "cutter" not in inventory.hotbar else "%s    Switch to the cutter"%inventory.key_label(inventory.hotbar.find("cutter"))
 
 func harvest_amount(rec):
  return rec.amount+(rec.get("bonus",2) if has_gear("cutter_mk2") else 0)
@@ -689,30 +711,38 @@ func rest():
  say("Morning. Your shelter held through the cold. Reeds and capfruit have regrown in the basin.",5.)
  save_game()
 
-func open_screen(which):
+func open_screen(which,box=null):
  building=false
  builder.set_ghost_visible(false)
  beam.visible=false
  harvest_progress=0.
  mode=which
- if which in ["pack","cook"]: provisions.open(which)
+ if which=="pack": pack.open(box)
+ if which=="cook": provisions.open(which)
 
-func eat_food(d):
+func eat_food(d,slot=-1):
  var result=food.eat(d.id)
- if result=="none": return
+ if result=="none": return false
  if result=="full":
   say("Three meals is your limit. Wait for one to wear off, or top up one you’ve already eaten.",4.)
-  return
+  return false
+ if slot>=0 and slot<inventory.slots.size():
+  var stack=inventory.slots[slot]
+  if stack and stack[0]==d.id:
+   stack[1]-=1
+   if stack[1]==0: inventory.slots[slot]=null
  var line=food.first_line(d.id)
  if line!="": say(line,7.)
- else: say(("Drank" if d.id=="coffee" else "Ate")+"  /  "+d.name,2.,"SUIT   /   PACK")
+ else: say(("Drank" if food.is_drink(d.id) else "Ate")+"  /  "+d.name,2.,"SUIT   /   PACK")
  save_game()
+ return true
 
 func cook_food(d,count=1):
  if food.cook(d,count):
   var quantity="  ×%d"%count if count>1 else ""
   say("Cooked  /  "+d.name+quantity,2.,"SUIT   /   KITCHEN")
   save_game()
+ elif food.can_cook(d): say("Make room in your pack for the cooked food.",3.,"SUIT   /   KITCHEN")
  else: say("You need "+food.need_text(d)+".",3.,"SUIT   /   KITCHEN")
 
 func find_harvest():
@@ -796,6 +826,9 @@ func dismantle_aimed():
   return
  var rec=builder.aim_dismantle
  var d=builder.piece_def(rec.id)
+ if rec.has("stock") and inventory.used(rec.stock)>0:
+  say("Empty "+rec.title+" before dismantling it.",3.)
+  return
  var refund=builder.remove_piece(rec)
  if refund:
   for i in 6: bag[i]+=refund[i]
@@ -810,9 +843,11 @@ func interact():
    say(builder.preview_reason if builder.preview_reason!="" else "Find clear ground or snap to an existing piece.",3.)
    return
   var d=builder.piece_def(builder.selected)
-  for i in 6: bag[i]-=d.cost[i]
+  if not inventory.spend(d.cost): return
   builder.place_piece(d.id,builder.preview_pos,builder.preview_rot)
-  if d.id=="core":
+  if d.id in inventory.STORAGE:
+   say("Leave build mode and press E to open storage. Shift-click to transfer a stack.",5.)
+  elif d.id=="core":
    say("Settlement Core placed. Leave Build Mode and press E at the Core to check its status.",6.)
   elif d.id=="workbench":
    say("Workbench ready. Exit build mode (B) and press E at the bench to craft tools, weapons, and armor.",6.)
@@ -826,6 +861,9 @@ func interact():
    say("Built "+d.name,1.5,"SUIT   /   BUILD")
   find_target()
   save_game()
+  return
+ if container_target:
+  open_screen("pack",container_target)
   return
  if trip.interact() or rescue.interact():
   find_target()
@@ -941,7 +979,7 @@ func _process(delta):
    touchdown=true
    update_camera()
   return
- if mode in ["pack","cook","bench"]: message_time-=delta
+ if mode in ["pack","cook","bench"] and message!=food.LAST_COFFEE: message_time-=delta
  if diagnostic or mode!="play": return
  var dt=min(delta,.06)
  elapsed+=dt
@@ -958,6 +996,7 @@ func _process(delta):
  grader.tick(dt)
  creatures.tick(dt)
  strider.tick(dt)
+ inventory.sync()
  if fallen!="": return
  scanner=max(0.,scanner-dt)
  message_time-=dt
@@ -983,6 +1022,7 @@ func save_game():
  return persist()
 
 func persist():
+ var cargo=inventory.serialize()
  var taken=[]
  for i in world.nodes.size():
   if world.nodes[i].taken: taken.append(i)
@@ -992,6 +1032,7 @@ func persist():
  for tree in world.timber.grove:
   if tree.taken: harvested.append(tree.id)
  var data={"version":5,"pos":[pos.x,pos.y,pos.z],"yaw":yaw,"pitch":pitch,"bag":bag,"gear":gear,"elapsed":elapsed,"warmth":warmth,"taken":taken,"harvested":harvested,"pieces":builder.serialize(),"heard":heard,"recoveries":recoveries,"food":food.serialize(),"combat":combat.serialize(),"creatures":creatures.serialize()}
+ data["inventory"]=cargo
  data["woodcutting"]=world.timber.serialize()
  data["difficulty"]=difficulty
  if fallen!="": data["fallen"]=fallen
@@ -1060,6 +1101,7 @@ func load_game():
  trip.restore(data.get("journey"))
  recoveries=int(data.recoveries)
  update_camera()
+ inventory.restore(data.get("inventory"))
  combat.deserialize(data.get("combat"))
  creatures.deserialize(data.get("creatures"))
  day=Clock.sunlight(elapsed)
@@ -1164,6 +1206,7 @@ func verify():
  workbench.browse("Tools")
  workbench.browse("All")
  assert(workbench.bar.value==saved_scroll)
+ workbench.pick(workbench.filtered.size()-1)
  workbench.shortcut(KEY_S)
  assert(workbench.selected==0 and workbench.bar.value==0)
  workbench.browse("Armor")
@@ -1187,7 +1230,9 @@ func verify():
  var catalog_bag=bag.duplicate()
  open_catalog()
  assert(catalog.items==builder.cat_indices())
- if catalog.items.size()>8:
+ assert(catalog.cards[0].size==catalog.CARD)
+ if catalog.items.size()>=15: assert(catalog.cards[14].get_rect().end==catalog.grid.size)
+ if catalog.items.size()>15:
   assert(catalog.scroll_input(down) and catalog.bar.value>0)
   saved_scroll=catalog.bar.value
   close_catalog(false)
@@ -1195,6 +1240,18 @@ func verify():
   assert(catalog.bar.value==saved_scroll and builder.selected==0)
   catalog.reveal(0)
   assert(catalog.bar.value==0)
+ catalog.filter_by("Roofs")
+ assert(catalog.items.has(builder.PIECES.find(builder.piece_def("roof"))))
+ for idx in catalog.items: assert(builder.PIECES[idx].subcategory=="Roofs")
+ catalog.browse(builder.CATS.find("storage"))
+ assert(catalog.items==builder.cat_indices(catalog.category))
+ assert(catalog.bar.visible==(catalog.items.size()>catalog.COLUMNS*catalog.ROWS))
+ for i in mini(catalog.items.size(),catalog.COLUMNS):
+  assert(catalog.cards[i].position.y==0 and catalog.cards[i].size==catalog.CARD)
+ catalog.browse(0)
+ assert(catalog.subcategory=="Roofs")
+ catalog.filter_by("All")
+ assert(catalog.items==builder.cat_indices() and builder.selected==0)
  print("PASS scrolling menus, tab and reopen positions, keyboard reveal and selection")
  catalog.browse(builder.CATS.find("station"))
  assert(mode=="catalog" and not builder.ghost_root.visible and builder.selected==0)
@@ -1294,6 +1351,7 @@ func verify():
  assert(bag[0]==before+6)
  print("PASS red and sail trees, logs, both cutters, stump removal and partial reload")
  assert(save_game())
+ preload("res://test_inventory.gd").verify(self)
  preload("res://test_settlement.gd").verify(self)
  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
  print("PASS harvest trees/rocks, pickups, timber/stone build, workbench, gear, build tabs, snapping, dismantle, physics, shelter, heater, beacon, food, creatures, combat, save and reload")
@@ -1510,14 +1568,11 @@ func verify_food(home):
  open_screen("pack")
  for id in ["mash","stew","roast"]:
   var before=food.pantry[id]
-  provisions.select(food.FOODS.find(food.def(id)))
-  assert(food.pantry[id]==before and not provisions.action.disabled)
-  provisions.use_selected(false)
+  assert(inventory.use(id))
   assert(food.pantry[id]==before-1)
  assert(food.max_stamina()==140. and is_equal_approx(food.cold_resist(),.55))
  assert(food.eat("broth")=="full" and food.pantry.broth==1)
  assert(food.eat("coffee")=="ok" and is_equal_approx(food.recovery(),2.15))
- provisions.refresh()
  await shot("Pack")
  resume_play()
  # Resting waits for sunset, then moves to morning
@@ -1545,7 +1600,7 @@ func verify_food(home):
  # Meals run out and stamina settles back to unfed
  food.eat("broth")
  food.tick(361.)
- assert(food.active.is_empty() and food.max_stamina()==food.BASE_STAMINA and food.coffee_left==0.)
+ assert(food.active.is_empty() and food.max_stamina()==food.BASE_STAMINA and food.drinks.is_empty())
  # Leave something in every field for the reload check
  food.pantry.mash=1
  eat_food(food.def("mash"))
