@@ -456,20 +456,20 @@ func draw():
  ring.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  ring.visible=false
  add_child(ring)
+# Bare bones, lying the way it fell but settled flat onto whatever ground is there
 func skeleton():
- bones=w.group(self,p)
- bones.rotation.y=rotation_y()
- w.rod(bones,Vector3(0,.35,-2.2),Vector3(0,.3,2.3),.13,"ece3cb")
- for i in 8:
-  var z=-1.7+i*.45
-  var big=1.-absf(i-3)*.09
-  for side in [-1,1]:
-   w.rod(bones,Vector3(0,.35,z),Vector3(side*1.05*big,1.1*big,z),.06,"ece3cb")
-   w.rod(bones,Vector3(side*1.05*big,1.1*big,z),Vector3(side*.55*big,1.9*big,z+.1),.05,"d8cdb2")
- w.rod(bones,Vector3(0,.35,-2.2),Vector3(.7,.25,-4.),.1,"ece3cb")
- w.orb(bones,Vector3(.8,.35,-4.4),Vector3(.7,.6,1.1),"ece3cb")
- for side in [-1,1]: w.rod(bones,Vector3(side*1.,.1,1.4),Vector3(side*2.6,.12,2.3),.1,"d8cdb2")
-
+ bones=w.group(self,Vector3.ZERO)
+ var bare=Body.new()
+ bones.add_child(bare)
+ bare.position.y=-HIP
+ bare.setup("strider_bones")
+ bare.lie(body)
+ var ahead=w.ground(p.x+face.x*3.,p.z+face.z*3.)-w.ground(p.x-face.x*2.5,p.z-face.z*2.5)
+ var side=face.cross(Vector3.UP)
+ var across=w.ground(p.x+side.x*3.5,p.z+side.z*3.5)-w.ground(p.x-side.x,p.z-side.z)
+ var up=across.cross(ahead).normalized()
+ var lie=Basis(across.normalized(),up,-ahead.slide(across.normalized()).normalized()).orthonormalized()
+ bones.transform=Transform3D(lie*Basis(Vector3.BACK,1.45),Vector3(p.x,w.height(p.x,p.z),p.z)+up*.8)
 func footsteps(d):
  var foot=body.beat()
  if foot==last_foot: return

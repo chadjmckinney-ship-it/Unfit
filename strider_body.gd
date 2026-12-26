@@ -156,6 +156,25 @@ func carry(b,dt,run,turn,tired,steady):
  bend("tail2",-tail*.5+b.pose_down*-.5,sway*1.3)
  bend("tail3",-tail*.5+b.pose_down*-.45+going*.06*cos(turn*2.-1.5),sway*1.5)
 
+# Bones with nothing holding them up: start from how the body fell, then let every limb drop to the ground
+func lie(from):
+ for i in bones.get_bone_count():
+  bones.set_bone_pose_position(i,from.bones.get_bone_pose_position(i))
+  bones.set_bone_pose_rotation(i,from.bones.get_bone_pose_rotation(i))
+ for l in limbs:
+  var upper=l.n[1]=="r"
+  bend(l.n+"1",(.25 if upper else .05) if l.front else (-.35 if upper else -.05),0.,(-.41 if l.front else -.31) if upper else .2)
+ # Lying on its side, a turn to the left is a drop to the ground
+ bend("body",0.)
+ bend("chest",0.)
+ bend("neck",-.45,.42)
+ bend("neck2",-.2,-.36)
+ bend("head",.35,-.1)
+ bend("tail1",-.2,-.5)
+ bend("tail2",.1,.38)
+ bend("tail3",.25,.1)
+ bend("jaw",-.2)
+
 # Where the skull is right now, in map coordinates
 func crown(): return get_parent().transform*transform*(bones.get_bone_global_pose(index.head)*Vector3(0,.05,-.4))
 
