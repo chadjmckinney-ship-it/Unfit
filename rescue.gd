@@ -40,41 +40,17 @@ func setup(g):
   torus.outer_radius=torus.inner_radius+.06
   w.part(pulse,torus,Vector3.UP*(.75+i*.53),Vector3.ONE,"ff9b61",3.)
  w.lamp(hull,Vector3(0,2.9,2.65),"ffac75",.72,5.)
- issa=w.group(self,pod.global_position)
- # Veln engineer in a split insulated mantle, four eyes and two swept ear fins.
- w.taper(issa,Vector3(0,1.15,0),.31,.22,.72,"285967",0.,9)
- w.taper(issa,Vector3(0,.69,0),.23,.37,.34,"24394e")
- w.taper(issa,Vector3(0,1.51,0),.27,.36,.17,"e09c58")
- w.rod(issa,Vector3(0,1.48,0),Vector3(0,1.82,0),.115,"669997")
- w.box(issa,Vector3(0,1.2,.263),Vector3(.21,.29,.05),"192839")
- w.box(issa,Vector3(0,1.22,.298),Vector3(.14,.08,.02),"75ffda",1.6)
- w.orb(issa,Vector3(0,1.954,0),Vector3(.59,.67,.55),"62b5aa")
- w.orb(issa,Vector3(0,1.77,.068),Vector3(.37,.3,.33),"83cabe")
- for side in [-1,1]:
-  w.rod(issa,Vector3(side*.13,.68,0),Vector3(side*.18,.09,0),.097,"233346")
-  w.orb(issa,Vector3(.18*side,.08,.06),Vector3(.23,.18,.36),"354057")
-  w.rod(issa,Vector3(side*.18,2.,0),Vector3(side*.46,2.32,-.22),.077,"61a7a9")
-  w.rod(issa,Vector3(side*.22,1.92,0),Vector3(side*.49,2.15,-.11),.046,"478995")
-  w.rod(issa,Vector3(side*.45,2.31,-.21),Vector3(side*.48,2.37,-.3),.052,"ffcd90",.65)
-  for i in 2:
-   var eye=Vector3(side*(.105+.079*i),1.958+.097*i,.24-.069*i)
-   w.orb(issa,eye,Vector3(.12,.145,.075)*(1.-i*.37),"10223a")
-   w.orb(issa,eye+Vector3(0,.008,.041),Vector3(.056,.085,.027)*(1.-i*.37),"ffc876",1.8)
-  w.orb(issa,Vector3(side*.31,1.42,0),Vector3(.26,.28,.31),"d2ae83")
-  var elbow=Vector3(side*.4,1.06,.08)
-  var hand=Vector3(side*.18,.91,.33)
-  w.rod(issa,Vector3(side*.31,1.41,0),elbow,.097,"315066")
-  w.rod(issa,elbow,hand,.083,"476d76")
-  w.orb(issa,hand,Vector3(.16,.21,.14),"83cabe")
- w.rod(issa,Vector3(-.064,1.775,.227),Vector3(.064,1.775,.227),.012,"315066")
+ issa=preload("res://issa.gd").new()
+ add_child(issa)
  reset_state()
 
 func reset_state():
  w.rescued=stage==SAFE
- issa.visible=stage!=CARRYING
  pulse.visible=stage==STRANDED
  issa.position=home if stage==SAFE else pod.position
  issa.rotation.y=pod.rotation.y
+ issa.cold=0. if stage==SAFE else 1.
+ issa.pose(game,0.,stage==STRANDED,stage==CARRYING)
 
 func serialize():
  return {"stage":stage,"spotted":spotted,"home":[home.x,home.y,home.z]}
@@ -100,14 +76,12 @@ func remaining():
 func known():
  return game.heard or spotted
 
-func tick():
+func tick(dt=0.):
  var p=here()
  if stage==STRANDED and not known() and (p.distance_to(w.ISSA_SITE)<34. or (game.scanner>0 and p.distance_to(w.ISSA_SITE)<game.scan_range())):
   spotted=true
   game.say("Veln life sign at the escape pod. Get close and press E to carry her.",6.)
- if issa.visible and issa.position.distance_to(game.pos)<14.:
-  var v=game.pos-issa.position
-  issa.rotation.y=atan2(v.x,v.z)
+ issa.pose(game,dt,stage==STRANDED,stage==CARRYING)
  if not w.rescued and remaining()<18. and not warned:
   warned=true
   game.say("You’re near the edge of the crash transmitter’s range. Beyond it, your suit loses power.",6.)
@@ -162,6 +136,7 @@ func interact():
    if absf(candidate.y-game.pos.y)>.6: continue
    home=candidate
    break
+  issa.cold=1.
   issa.position=home
   tick()
  game.save_game()

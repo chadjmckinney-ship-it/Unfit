@@ -256,6 +256,7 @@ func _draw():
    panel(26,211,440,135)
    label(44,238,g.channel)
    draw_multiline_string(regular,Vector2(44,264),g.message,HORIZONTAL_ALIGNMENT_LEFT,403,17,4,PALE)
+  elif g.rescue.stage==g.rescue.CARRYING: comms(Vector2(579,510),g.channel,g.message,675)
   else: comms(Vector2(26,510),g.channel,g.message,675)
  elif not cold and g.weather.rain>.06 and not g.weather.dry and g.warmth<97.:
   rect(26,520 if g.building else 581,420,45,PANEL)
