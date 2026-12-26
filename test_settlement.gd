@@ -7,6 +7,7 @@ static func verify(g):
  var b=g.builder
  var w=g.world
  var p=w.ground(7.,7.)
+ verify_planks(g,p)
  var c=b.place_piece("core",p,0.)
  c.title="Haven"
  Core.refresh(b)
@@ -15,7 +16,7 @@ static func verify(g):
  b.place_piece("bed",bed,0.)
  b.place_piece("roof",bed+Vector3.UP*2.5,0.)
  b.place_piece("wall",bed+Vector3.FORWARD,0.)
- b.place_piece("wall",bed+Vector3.LEFT,PI*.5)
+ b.place_piece("plank_wall",bed+Vector3.LEFT,PI*.5)
  b.place_piece("heater",bed+Vector3.RIGHT*2.,0.)
  b.place_piece("workbench",bed+Vector3.RIGHT*4.,0.)
  Core.refresh(b)
@@ -63,3 +64,37 @@ static func verify(g):
   g.fallen=""
   assert(not g.load_game())
  print("PASS settlement, linked coverage, field limits, upgrades, refunds, difficulty and both Hardcore deaths")
+
+static func verify_planks(g,p):
+ var b=g.builder
+ var cost=[2,0,0,0,0,0]
+ var start=g.bag[0]
+ for pair in [["plank_wall","wall",2.5],["plank_half_wall","half_wall",1.25]]:
+  var d=b.piece_def(pair[0])
+  assert(d.id==pair[0] and d.cost==cost and b.piece_def(pair[1]).cost[0]==1)
+  assert(d.subcategory=="Walls" and b.cat_indices(0).has(b.PIECES.find(d)))
+  assert(d.snaps==["wall_edge"] and b.local_sockets(d.id)==b.local_sockets(pair[1]))
+  assert(b._same_slot_group(d.id,"gable") and b._same_slot_group(d.id,"wall"))
+  g.bag[0]=1
+  assert(not g.inventory.spend(d.cost) and g.bag[0]==1)
+  g.bag[0]=2
+  assert(g.inventory.spend(d.cost) and g.bag[0]==0)
+  var log_wall=b.place_piece(pair[1],p+Vector3.LEFT*b.GRID,0.)
+  var wall=b.place_piece(d.id,p,PI)
+  assert(not log_wall.node.get_node("EndR").visible)
+  assert(wall.body.get_child(0).shape.size==Vector3(2.,pair[2],.18))
+  assert(wall.node.get_node("Boards").get_child_count()==7)
+  assert(b.remove_piece(wall)==cost and log_wall.node.get_node("EndR").visible)
+  b.remove_piece(log_wall)
+ g.bag[0]=start
+ g.inventory.sync()
+ var upper=b.place_piece("plank_half_wall",p+Vector3.UP*2.5,PI)
+ var lower=b.place_piece("plank_wall",p,0.)
+ var cap=b.place_piece("slope_wall",p+Vector3.UP*3.75,0.)
+ assert(is_equal_approx(lower.node.get_node("Boards").position.x,-.06))
+ assert(is_equal_approx(upper.node.get_node("Boards").position.x,.06))
+ b.remove_piece(cap)
+ assert(is_zero_approx(lower.node.get_node("Boards").position.x))
+ b.remove_piece(upper)
+ b.remove_piece(lower)
+ print("PASS plank wall catalog, costs, refunds, colliders, sockets, mixed joints and stacked gable alignment")

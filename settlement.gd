@@ -24,9 +24,9 @@ static func covered(b,p):
  var roof=false
  var walls=0
  for rec in b.pieces:
-  if rec.id not in ["roof","wall","window","doorway"]: continue
+  if rec.id not in ["roof","roof_ridge","roof_inner","roof_outer","wall","plank_wall","window","doorway"]: continue
   var local=(p-rec.pos).rotated(Vector3.UP,-rec.rot_y)
-  if rec.id=="roof":
+  if rec.id.begins_with("roof"):
    if local.y< -1. and local.y>= -5. and absf(local.x)<=1.05 and absf(local.z)<=1.05: roof=true
   elif local.y> -1. and local.y<1.6 and absf(local.x)<=1.1 and absf(local.z)<=6.5:
    var normal=Vector3.BACK.rotated(Vector3.UP,rec.rot_y)*signf(local.z)

@@ -7,6 +7,13 @@ const WALL_H = 2.5
 const Settlement = preload("res://settlement.gd")
 const Storage = preload("res://storage.gd")
 const Inventory = preload("res://inventory.gd")
+const WOOD_SHADER = preload("res://build_wood.gdshader")
+const WALL_LOG_TONES = ["wall_log_a", "wall_log_b", "wall_log_c"]
+const LOG_WALLS = ["wall", "doorway", "window", "half_wall"]
+const PLANK_WALLS = ["plank_wall", "plank_half_wall"]
+const STRAIGHT_WALLS = LOG_WALLS + PLANK_WALLS
+const GABLES = ["gable", "slope_wall", "slope_wall_r"]
+const WALL_SLOTS = STRAIGHT_WALLS + GABLES
 var containers = []
 var cores = []
 var beds = []
@@ -24,6 +31,8 @@ const PIECES = [
 	{"id": "roof_outer", "name": "Roof Outer Corner","short": "HIP",   "cat": "structure", "subcategory": "Roofs", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["roof_center", "deck_center", "surface_center"], "snap_rot": PI * 0.5},
 	{"id": "roof_inner", "name": "Roof Inner Corner","short": "VALLEY","cat": "structure", "subcategory": "Roofs", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["roof_center", "deck_center", "surface_center"], "snap_rot": PI * 0.5},
 	{"id": "roof_eave",  "name": "Porch Overhang",   "short": "EAVE",  "cat": "structure", "subcategory": "Roofs", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
+	{"id": "plank_wall", "name": "Timber Plank Wall", "short": "PLANK WALL", "cat": "structure", "subcategory": "Walls", "cost": [2, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI, "description": "Full-height vertical boards to match the gables. Fits a 2 m wide, 2.5 m tall opening."},
+	{"id": "plank_half_wall", "name": "Timber Plank Half Wall", "short": "HALF PLANK", "cat": "structure", "subcategory": "Walls", "cost": [2, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI, "description": "Vertical boards for the space below a gable. Stack two 1.25 m panels for a full wall."},
 	{"id": "gable",      "name": "Gable Wall",       "short": "GABLE", "cat": "structure", "subcategory": "Walls", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
 	{"id": "slope_wall", "name": "Sloped Wall L",    "short": "SLOPE L","cat": "structure", "subcategory": "Walls", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
 	{"id": "slope_wall_r","name": "Sloped Wall R",   "short": "SLOPE R","cat": "structure", "subcategory": "Walls", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
@@ -79,24 +88,90 @@ func _make_noise_tex(freq, stretch_y = 1.0, seed_val = 11):
 	tex.noise = n
 	return tex
 
+func _build_pbr_pair(sz, h_buf, c_buf, bump = 1.6):
+	var alb = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	var nrm = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	for y in sz:
+		var ym = (y - 1 + sz) % sz
+		var yp = (y + 1) % sz
+		for x in sz:
+			var xm = (x - 1 + sz) % sz
+			var xp = (x + 1) % sz
+			var idx = y * sz + x
+			alb.set_pixel(x, y, c_buf[idx])
+			var dx = (h_buf[y * sz + xp] - h_buf[y * sz + xm]) * bump
+			var dy = (h_buf[yp * sz + x] - h_buf[ym * sz + x]) * bump
+			var v = Vector3(-dx, -dy, 1.0).normalized()
+			nrm.set_pixel(x, y, Color(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5, v.z * 0.5 + 0.5, 1.0))
+	return [ImageTexture.create_from_image(alb), ImageTexture.create_from_image(nrm)]
+
+func _make_stone_pbr():
+	var sz = 128
+	var n1 = FastNoiseLite.new()
+	n1.seed = 73
+	n1.frequency = 0.08
+	n1.fractal_octaves = 3
+	var h_buf = PackedFloat32Array()
+	h_buf.resize(sz * sz)
+	var c_buf = PackedColorArray()
+	c_buf.resize(sz * sz)
+	var rows = 4
+	var cols = 4
+	for y in sz:
+		var fy = float(y) / float(sz) * float(rows)
+		var row = int(fy) % rows
+		var ly = fy - floorf(fy)
+		var shift = 0.45 if row % 2 == 1 else 0.0
+		for x in sz:
+			var fx = fposmod(float(x) / float(sz) * float(cols) + shift, float(cols))
+			var col_i = int(fx) % cols
+			var lx = fx - floorf(fx)
+			var rough = n1.get_noise_2d(float(x) * 1.4, float(y) * 1.4) * 0.5 + 0.5
+			var mortar = smoothstep(0.03, 0.11, lx) * smoothstep(0.03, 0.11, 1.0 - lx) * smoothstep(0.03, 0.11, ly) * smoothstep(0.03, 0.11, 1.0 - ly)
+			var st_hash = fposmod(sin(float(row * 23 + col_i * 41) * 9.137) * 29183.1, 1.0)
+			var h = clampf((0.45 + rough * 0.48) * mortar, 0.0, 1.0)
+			h_buf[y * sz + x] = h
+			var lum = lerpf(0.38, 0.72 + st_hash * 0.24 + (rough - 0.5) * 0.16, mortar)
+			c_buf[y * sz + x] = Color(lum, lum, lum * 1.03, 1.0)
+	return _build_pbr_pair(sz, h_buf, c_buf, 2.4)
+
+func _make_wood_mat(base_hex, dark_hex, light_hex, axis_mode = 0, bump = 0.30):
+	var m = ShaderMaterial.new()
+	m.shader = WOOD_SHADER
+	m.set_shader_parameter("base_col", Color(base_hex))
+	m.set_shader_parameter("dark_col", Color(dark_hex))
+	m.set_shader_parameter("light_col", Color(light_hex))
+	m.set_shader_parameter("axis_mode", axis_mode)
+	m.set_shader_parameter("bump_strength", bump)
+	return m
+
 func _init_pbr():
 	if pbr_ready:
 		return
 	pbr_ready = true
-	var wood_tex = _make_noise_tex(0.06, 1.0, 41)
-	var stone_tex = _make_noise_tex(0.09, 1.0, 73)
+	var stone_pair = _make_stone_pbr()
 	var reed_tex = _make_noise_tex(0.16, 1.0, 97)
+	# GPU procedural matte wood materials (zero texture blur, zero plastic gloss)
+	# Keep the lighter wall courses independent of roof rafters and posts.
+	pbr_mats["wall_log_a"]  = _make_wood_mat("9c7b70", "5f4843", "ba9788", 0, 0.32)
+	pbr_mats["wall_log_b"]  = _make_wood_mat("a78576", "674f47", "c5a290", 0, 0.32)
+	pbr_mats["wall_log_c"]  = _make_wood_mat("8e7069", "55413f", "ab8a7e", 0, 0.34)
+	pbr_mats["log_c"]       = _make_wood_mat("7d5d55", "4a3432", "9e7b6e", 0, 0.34)
+	pbr_mats["log_dark"]    = _make_wood_mat("664b46", "3c2a29", "85665e", 0, 0.34)
+	pbr_mats["log_trim"]    = _make_wood_mat("a6836e", "6b5042", "c7a38b", 0, 0.28)
+	pbr_mats["wood_dark"]   = _make_wood_mat("684c47", "3d2b2a", "886860", 2, 0.32)
+	pbr_mats["wood_beam"]   = _make_wood_mat("7e5e56", "4b3532", "a07d70", 2, 0.32)
+	pbr_mats["wood_plank1"] = _make_wood_mat("8d6b5e", "563d37", "b08c7a", 2, 0.30)
+	pbr_mats["wood_plank2"] = _make_wood_mat("9a7666", "5f443b", "bd9884", 2, 0.30)
+	pbr_mats["wood_trim"]   = _make_wood_mat("ad8a74", "705445", "cea990", 2, 0.26)
+	pbr_mats["wood_cut"]    = _make_wood_mat("c9ae92", "7d624c", "e4ccb0", 3, 0.36)
+	pbr_mats["reed_a"]      = _make_wood_mat("846355", "4e3730", "a68270", 2, 0.38)
+	pbr_mats["reed_b"]      = _make_wood_mat("926e5c", "573f36", "b58f7a", 2, 0.38)
 	var specs = {
-		"stone_dark":  {"col": "445362", "rough": 0.90, "metal": 0.0, "tex": stone_tex, "uv": Vector3(0.6, 0.6, 0.6)},
-		"stone_mid":   {"col": "5c6e7e", "rough": 0.88, "metal": 0.0, "tex": stone_tex, "uv": Vector3(0.5, 0.5, 0.5)},
-		"stone_light": {"col": "728494", "rough": 0.86, "metal": 0.0, "tex": stone_tex, "uv": Vector3(0.5, 0.5, 0.5)},
-		"wood_dark":   {"col": "3e2b33", "rough": 0.78, "metal": 0.0, "tex": wood_tex,  "uv": Vector3(0.3, 1.4, 0.3)},
-		"wood_beam":   {"col": "52393d", "rough": 0.76, "metal": 0.0, "tex": wood_tex,  "uv": Vector3(0.3, 1.4, 0.3)},
-		"wood_plank1": {"col": "745247", "rough": 0.78, "metal": 0.0, "tex": wood_tex,  "uv": Vector3(1.5, 0.35, 0.4)},
-		"wood_plank2": {"col": "876152", "rough": 0.76, "metal": 0.0, "tex": wood_tex,  "uv": Vector3(1.5, 0.35, 0.4)},
-		"wood_trim":   {"col": "a78268", "rough": 0.72, "metal": 0.0, "tex": wood_tex,  "uv": Vector3(1.2, 0.4, 0.4)},
-		"reed_a":      {"col": "c58446", "rough": 0.92, "metal": 0.0, "tex": reed_tex,  "uv": Vector3(2.2, 0.6, 0.6)},
-		"reed_b":      {"col": "d9a157", "rough": 0.90, "metal": 0.0, "tex": reed_tex,  "uv": Vector3(2.2, 0.6, 0.6)},
+		"stone_dark":  {"col": "4b5966", "rough": 0.92, "metal": 0.0, "tex": stone_pair[0], "nrm": stone_pair[1], "nscale": 1.35, "uv": Vector3(0.55, 0.55, 0.55)},
+		"stone_mid":   {"col": "637482", "rough": 0.90, "metal": 0.0, "tex": stone_pair[0], "nrm": stone_pair[1], "nscale": 1.30, "uv": Vector3(0.50, 0.50, 0.50)},
+		"stone_light": {"col": "7b8c9a", "rough": 0.88, "metal": 0.0, "tex": stone_pair[0], "nrm": stone_pair[1], "nscale": 1.25, "uv": Vector3(0.50, 0.50, 0.50)},
+		"chink":       {"col": "a89e92", "rough": 0.96, "metal": 0.0, "tex": reed_tex,      "uv": Vector3(1.2, 1.2, 1.2)},
 		"alloy_dark":  {"col": "283544", "rough": 0.42, "metal": 0.72, "tex": null, "uv": Vector3.ONE},
 		"alloy_mid":   {"col": "4b5d6e", "rough": 0.34, "metal": 0.82, "tex": null, "uv": Vector3.ONE},
 		"alloy_bright":{"col": "9fb3c2", "rough": 0.28, "metal": 0.88, "tex": null, "uv": Vector3.ONE},
@@ -124,9 +199,13 @@ func _init_pbr():
 		m.metallic = s.metal
 		if s.tex != null:
 			m.albedo_texture = s.tex
-			m.uv1_triplanar = true
+			m.uv1_triplanar = s.get("tri", true)
 			m.uv1_world_triplanar = false
 			m.uv1_scale = s.uv
+		if s.has("nrm") and s.nrm != null:
+			m.normal_enabled = true
+			m.normal_texture = s.nrm
+			m.normal_scale = s.get("nscale", 1.2)
 		if s.has("glow"):
 			m.emission_enabled = true
 			m.emission = c
@@ -182,6 +261,107 @@ func _add_prism(tris, a, b, c, thick_vec):
 	for edge in [[a, b, b2, a2], [b, c, c2, b2], [c, a, a2, c2]]:
 		tris.append([edge[0], edge[1], edge[2]])
 		tris.append([edge[0], edge[2], edge[3]])
+
+func _add_log_ends(parent, count, y0, step, r_base):
+	# Smart saddle-notched corner stubs toggled by refresh_wall_ends() so straight walls stay seamless
+	for pair in [["EndL", -1.0], ["EndR", 1.0]]:
+		var eg = Node3D.new()
+		eg.name = pair[0]
+		parent.add_child(eg)
+		var ev = Node3D.new()
+		ev.name = "Even"
+		eg.add_child(ev)
+		var od = Node3D.new()
+		od.name = "Odd"
+		eg.add_child(od)
+		var side = pair[1]
+		for i in count:
+			var cy = y0 + i * step
+			var r = r_base + 0.004 * sin(float(i) * 1.9)
+			var dst = ev if i % 2 == 0 else od
+			_pcyl(dst, Vector3(side * 1.11, cy, 0), r, r * 0.98, 0.24, WALL_LOG_TONES[i % WALL_LOG_TONES.size()], 12, Vector3(0, 0, PI * 0.5))
+			_pcyl(dst, Vector3(side * 1.233, cy, 0), r * 0.90, r * 0.90, 0.010, "wood_cut", 10, Vector3(0, 0, PI * 0.5))
+		od.visible = false
+
+# Only a change in this column can affect the boards below its gable.
+# Walk down from the cap so stacks and reversed panels stay aligned.
+func _align_planks(changed):
+	var column = []
+	for other in pieces:
+		if other.id not in PLANK_WALLS and other.id not in GABLES:
+			continue
+		var delta = other.pos - changed.pos
+		if delta.x * delta.x + delta.z * delta.z < 0.0025 and absf(cos(other.rot_y - changed.rot_y)) > 0.999:
+			column.append(other)
+	column.sort_custom(func(a, b): return a.pos.y > b.pos.y)
+	var offset = Vector3.ZERO
+	var above_y = INF
+	for rec in column:
+		if rec.id in GABLES:
+			# The slope boards start at +/-0.84 m, the centered boards at +/-0.78 m.
+			var side = -1.0 if rec.id == "slope_wall" else (1.0 if rec.id == "slope_wall_r" else 0.0)
+			offset = Basis(Vector3.UP, rec.rot_y).x * (0.06 * side)
+		else:
+			if absf(rec.pos.y + _plank_height(rec.id) - above_y) > 0.05:
+				offset = Vector3.ZERO
+			rec.node.get_node("Boards").position.x = offset.dot(Basis(Vector3.UP, rec.rot_y).x)
+		above_y = rec.pos.y
+
+func refresh_wall_ends():
+	for rec in pieces:
+		if not is_instance_valid(rec.node):
+			continue
+		if rec.id in LOG_WALLS:
+			var basis = Basis(Vector3.UP, rec.rot_y)
+			var wall_dir = basis.x
+			var use_odd = absf(sin(rec.rot_y)) > 0.707
+			for pair in [["EndL", -2.0], ["EndR", 2.0]]:
+				var eg = rec.node.get_node_or_null(pair[0])
+				if not eg:
+					continue
+				var neighbor_pos = rec.pos + wall_dir * pair[1]
+				var has_collinear = false
+				for other in pieces:
+					if other == rec or other.id not in STRAIGHT_WALLS:
+						continue
+					if other.pos.distance_to(neighbor_pos) < 0.25:
+						var odir = Basis(Vector3.UP, other.rot_y).x
+						if absf(wall_dir.dot(odir)) > 0.90:
+							has_collinear = true
+							break
+				eg.visible = not has_collinear
+				if eg.visible:
+					var ev = eg.get_node_or_null("Even")
+					var od = eg.get_node_or_null("Odd")
+					if ev: ev.visible = not use_odd
+					if od: od.visible = use_odd
+		elif rec.id == "roof":
+			var rp = rec.node.get_node_or_null("RidgePole")
+			if rp:
+				var rpos = rec.pos + Basis(Vector3.UP, rec.rot_y) * Vector3(0.0, 1.32, -1.0)
+				var hide_rp = false
+				for other in pieces:
+					if other == rec or other.id != "roof":
+						continue
+					var opos = other.pos + Basis(Vector3.UP, other.rot_y) * Vector3(0.0, 1.32, -1.0)
+					if rpos.distance_to(opos) < 0.15:
+						if other.pos.x < rec.pos.x - 0.01 or (absf(other.pos.x - rec.pos.x) <= 0.01 and other.pos.z < rec.pos.z - 0.01):
+							hide_rp = true
+							break
+				rp.visible = not hide_rp
+		elif rec.id == "slope_wall_r":
+			var rp = rec.node.get_node_or_null("RidgePole")
+			if rp:
+				var rpos = rec.pos + Basis(Vector3.UP, rec.rot_y) * Vector3(1.0, 1.32, 0.19)
+				var hide_rp = false
+				for other in pieces:
+					if other.id != "slope_wall":
+						continue
+					var opos = other.pos + Basis(Vector3.UP, other.rot_y) * Vector3(-1.0, 1.32, 0.19)
+					if rpos.distance_to(opos) < 0.15:
+						hide_rp = true
+						break
+				rp.visible = not hide_rp
 
 func setup(basin):
 	world = basin
@@ -273,6 +453,16 @@ func _add_box_col(body, pos, sz, rot = Vector3.ZERO):
 	cs.rotation = rot
 	body.add_child(cs)
 
+func _plank_height(id):
+	return WALL_H if id == "plank_wall" else WALL_H * 0.5
+
+# The rectangular panels share the centered gable's board positions and recessed backing.
+func _gable_boards(parent, panel_height = 0.0):
+	for b in 7:
+		var bx = -0.78 + b * 0.26
+		var bh = panel_height if panel_height > 0.0 else maxf(0.10, (1.0 - absf(bx)) * 0.60)
+		_pbox(parent, Vector3(bx, bh * 0.5, 0), Vector3(0.23, bh, 0.15), "wood_plank1" if b % 2 == 0 else "wood_plank2")
+
 func build_visuals(parent, id, is_ghost = false):
 	if id in Storage.SIZES:
 		Storage.model(world, parent, id, is_ghost)
@@ -314,90 +504,84 @@ func build_visuals(parent, id, is_ghost = false):
 				_pbox(parent, Vector3(0, -0.11, side * 0.94), Vector3(2.0, 0.14, 0.12), "wood_dark")
 				_pbox(parent, Vector3(side * 0.35, -0.13, 0), Vector3(0.09, 0.10, 1.84), "wood_beam")
 			_pbox(parent, Vector3(0, -0.13, 0), Vector3(1.84, 0.09, 0.10), "wood_beam")
+		"plank_wall", "plank_half_wall":
+			var height = _plank_height(id)
+			# Keep each backing board taller than wide for the grain direction.
+			for side in [-1, 1]:
+				_pbox(parent, Vector3(side * GRID * 0.25, height * 0.5, 0), Vector3(GRID * 0.5, height, 0.12), "wood_beam")
+			var boards = world.group(parent, Vector3.ZERO)
+			boards.name = "Boards"
+			_gable_boards(boards, height)
 		"wall":
-			# Frontier timber-framed wall with overlapping horizontal plank courses & corner braces
-			_pbox(parent, Vector3(0, WALL_H * 0.5, 0), Vector3(1.94, WALL_H - 0.10, 0.10), "wood_beam")
-			# Horizontal overlapping timber siding courses (both sides)
-			for i in 8:
-				var cy = 0.28 + i * 0.275
-				var mk = "wood_plank1" if i % 2 == 0 else "wood_plank2"
-				_pbox(parent, Vector3(0, cy, 0), Vector3(1.92, 0.255, 0.155), mk)
-			# Stone-trimmed sill kickplate & top header beam
-			_pbox(parent, Vector3(0, 0.09, 0), Vector3(2.02, 0.18, 0.22), "stone_dark")
-			_pbox(parent, Vector3(0, WALL_H - 0.09, 0), Vector3(2.02, 0.18, 0.22), "wood_trim")
-			_pbox(parent, Vector3(0, 1.28, 0), Vector3(1.98, 0.12, 0.20), "wood_dark")
-			# Vertical frame studs & alloy tie plates
-			for sx in [-0.93, 0.0, 0.93]:
-				var w = 0.16 if sx != 0.0 else 0.11
-				_pbox(parent, Vector3(sx, WALL_H * 0.5, 0), Vector3(w, WALL_H, 0.20), "wood_dark")
-			for sx in [-0.88, 0.88]:
-				_pbox(parent, Vector3(sx, 0.24, 0), Vector3(0.18, 0.12, 0.22), "alloy_dark")
-				_pbox(parent, Vector3(sx, WALL_H - 0.22, 0), Vector3(0.18, 0.12, 0.22), "alloy_dark")
-			# Diagonal knee braces
-			_prod(parent, Vector3(-0.88, 1.95, 0), Vector3(-0.42, 2.38, 0), 0.048, "wood_beam")
-			_prod(parent, Vector3(0.88, 1.95, 0), Vector3(0.42, 2.38, 0), 0.048, "wood_beam")
+			# Concept A: tightly stacked smooth peeled plum-mahogany logs, thin recessed chink seams, smart corner saddle-notches
+			_pbox(parent, Vector3(0, 0.07, 0), Vector3(2.00, 0.14, 0.24), "stone_dark")
+			_pbox(parent, Vector3(0, 1.30, 0), Vector3(2.00, 2.26, 0.09), "chink")
+			for i in 10:
+				var cy = 0.24 + i * 0.236
+				var r = 0.128 + 0.004 * sin(float(i) * 1.9)
+				_pcyl(parent, Vector3(0, cy, 0), r, r * 0.98, 2.00, WALL_LOG_TONES[i % WALL_LOG_TONES.size()], 12, Vector3(0, 0, PI * 0.5))
+			_add_log_ends(parent, 10, 0.24, 0.236, 0.128)
 		"doorway":
-			# 1.0m wide x 2.12m tall clear opening with timber casing, corbels, threshold & porch sconce
+			# Concept A log doorway with aligned peeled-log side courses, framed timber jambs, lintel & warm lantern
 			for side in [-1, 1]:
-				_pbox(parent, Vector3(side * 0.75, WALL_H * 0.5, 0), Vector3(0.46, WALL_H - 0.10, 0.12), "wood_beam")
-				for i in 8:
-					var cy = 0.28 + i * 0.275
-					_pbox(parent, Vector3(side * 0.75, cy, 0), Vector3(0.44, 0.25, 0.155), "wood_plank1" if i % 2 == 0 else "wood_plank2")
-				_pbox(parent, Vector3(side * 0.93, WALL_H * 0.5, 0), Vector3(0.16, WALL_H, 0.20), "wood_dark")
-				_pbox(parent, Vector3(side * 0.52, 1.08, 0), Vector3(0.10, 2.16, 0.24), "wood_trim")
-				_pbox(parent, Vector3(side * 0.75, 0.09, 0), Vector3(0.50, 0.18, 0.22), "stone_dark")
-				# Top corner corbel brackets
-				_prod(parent, Vector3(side * 0.52, 1.88, 0), Vector3(side * 0.28, 2.16, 0), 0.042, "wood_dark")
-			# Stone threshold strip (flat, flush with deck)
-			_pbox(parent, Vector3(0, 0.015, 0), Vector3(1.06, 0.03, 0.26), "stone_light")
-			# Heavy header lintel & trim
-			_pbox(parent, Vector3(0, 2.28, 0), Vector3(2.00, 0.30, 0.20), "wood_dark")
-			_pbox(parent, Vector3(0, 2.16, 0), Vector3(1.22, 0.09, 0.25), "wood_trim")
-			_pbox(parent, Vector3(0, WALL_H - 0.07, 0), Vector3(2.02, 0.16, 0.22), "wood_trim")
-			# Small warm doorway sconce accent (both faces)
-			for fz in [-0.14, 0.14]:
-				_pbox(parent, Vector3(0.68, 1.98, fz), Vector3(0.11, 0.18, 0.07), "alloy_dark")
-				_pbox(parent, Vector3(0.68, 1.98, fz * 1.15), Vector3(0.06, 0.10, 0.05), "glow_warm")
+				_pbox(parent, Vector3(side * 0.75, 0.07, 0), Vector3(0.50, 0.14, 0.24), "stone_dark")
+				_pbox(parent, Vector3(side * 0.75, 1.14, 0), Vector3(0.50, 2.02, 0.09), "chink")
+				for i in 9:
+					var cy = 0.24 + i * 0.236
+					var r = 0.126 + 0.004 * sin(float(i) * 1.9)
+					_pcyl(parent, Vector3(side * 0.75, cy, 0), r, r * 0.98, 0.50, WALL_LOG_TONES[i % WALL_LOG_TONES.size()], 12, Vector3(0, 0, PI * 0.5))
+				_pbox(parent, Vector3(side * 0.52, 1.09, 0), Vector3(0.09, 2.18, 0.27), "wood_trim")
+			_pbox(parent, Vector3(0, 0.015, 0), Vector3(1.06, 0.03, 0.28), "stone_light")
+			_pbox(parent, Vector3(0, 2.32, 0), Vector3(2.00, 0.22, 0.09), "chink")
+			_pbox(parent, Vector3(0, 2.18, 0), Vector3(1.16, 0.10, 0.28), "wood_trim")
+			_pcyl(parent, Vector3(0, 2.364, 0), 0.128, 0.126, 2.00, WALL_LOG_TONES[2], 12, Vector3(0, 0, PI * 0.5))
+			_add_log_ends(parent, 10, 0.24, 0.236, 0.126)
+			for fz in [-0.17, 0.17]:
+				_pbox(parent, Vector3(0.66, 1.92, fz), Vector3(0.09, 0.16, 0.07), "bronze")
+				_pbox(parent, Vector3(0.66, 1.92, fz * 1.14), Vector3(0.055, 0.10, 0.05), "glow_warm")
 		"window":
-			# Framed 2x2 paned window with deep sill, mullions & light-catching glass
-			for i in 3:
-				_pbox(parent, Vector3(0, 0.26 + i * 0.26, 0), Vector3(1.92, 0.24, 0.155), "wood_plank1" if i % 2 == 0 else "wood_plank2")
-			for i in 2:
-				_pbox(parent, Vector3(0, 2.08 + i * 0.22, 0), Vector3(1.92, 0.20, 0.155), "wood_plank2" if i % 2 == 0 else "wood_plank1")
-			for side in [-1, 1]:
-				_pbox(parent, Vector3(side * 0.78, 1.45, 0), Vector3(0.42, 0.98, 0.155), "wood_plank1")
-				_pbox(parent, Vector3(side * 0.93, WALL_H * 0.5, 0), Vector3(0.16, WALL_H, 0.20), "wood_dark")
-				_pbox(parent, Vector3(side * 0.56, 1.45, 0), Vector3(0.09, 1.02, 0.22), "wood_trim")
-			# Sill plate, deep windowsill, header & top beam
-			_pbox(parent, Vector3(0, 0.09, 0), Vector3(2.02, 0.18, 0.22), "stone_dark")
-			_pbox(parent, Vector3(0, 0.96, 0), Vector3(1.26, 0.09, 0.30), "wood_trim")
-			_pbox(parent, Vector3(0, 1.95, 0), Vector3(1.26, 0.09, 0.26), "wood_trim")
-			_pbox(parent, Vector3(0, WALL_H - 0.08, 0), Vector3(2.02, 0.16, 0.22), "wood_trim")
-			# Cross mullions + semi-transparent glass pane
-			_pbox(parent, Vector3(0, 1.45, 0), Vector3(0.05, 0.96, 0.12), "wood_dark")
-			_pbox(parent, Vector3(0, 1.45, 0), Vector3(1.08, 0.05, 0.12), "wood_dark")
-			if not is_ghost:
-				_pbox(parent, Vector3(0, 1.45, 0), Vector3(1.06, 0.92, 0.025), "glass")
-		"pillar":
-			# Stone plinth footing, alloy collar, chamfered timber column & flared capital
-			_pbox(parent, Vector3(0, 0.14, 0), Vector3(0.32, 0.28, 0.32), "stone_dark")
-			_pbox(parent, Vector3(0, 0.31, 0), Vector3(0.28, 0.07, 0.28), "alloy_dark")
-			_pcyl(parent, Vector3(0, WALL_H * 0.5 + 0.05, 0), 0.135, 0.145, WALL_H - 0.32, "wood_beam", 8)
-			_pbox(parent, Vector3(0, 1.30, 0), Vector3(0.25, 0.08, 0.25), "alloy_mid")
-			_pbox(parent, Vector3(0, WALL_H - 0.12, 0), Vector3(0.30, 0.22, 0.30), "wood_trim")
-			_pbox(parent, Vector3(0, WALL_H - 0.26, 0), Vector3(0.26, 0.08, 0.26), "wood_dark")
-		"half_wall":
-			# 2m x 1.25m low timber wall / railing parapet
-			_pbox(parent, Vector3(0, 0.625, 0), Vector3(1.94, 1.15, 0.10), "wood_beam")
+			# Concept A log window wall: course-aligned horizontal logs, square framed 2x2 paned window & sill
+			_pbox(parent, Vector3(0, 0.07, 0), Vector3(2.00, 0.14, 0.24), "stone_dark")
+			_pbox(parent, Vector3(0, 0.56, 0), Vector3(2.00, 0.84, 0.09), "chink")
 			for i in 4:
-				_pbox(parent, Vector3(0, 0.26 + i * 0.245, 0), Vector3(1.92, 0.225, 0.155), "wood_plank1" if i % 2 == 0 else "wood_plank2")
-			_pbox(parent, Vector3(0, 0.09, 0), Vector3(2.02, 0.18, 0.22), "stone_dark")
-			_pbox(parent, Vector3(0, 1.20, 0), Vector3(2.04, 0.11, 0.26), "wood_trim")
-			for sx in [-0.93, 0.0, 0.93]:
-				var w = 0.16 if sx != 0.0 else 0.10
-				_pbox(parent, Vector3(sx, 0.625, 0), Vector3(w, 1.25, 0.20), "wood_dark")
+				var cy = 0.24 + i * 0.236
+				var r = 0.126 + 0.004 * sin(float(i) * 1.9)
+				_pcyl(parent, Vector3(0, cy, 0), r, r * 0.98, 2.00, WALL_LOG_TONES[i % WALL_LOG_TONES.size()], 12, Vector3(0, 0, PI * 0.5))
+			_pbox(parent, Vector3(0, 2.24, 0), Vector3(2.00, 0.42, 0.09), "chink")
+			for i in [8, 9]:
+				var cy = 0.24 + i * 0.236
+				var r = 0.126 + 0.004 * sin(float(i) * 1.9)
+				_pcyl(parent, Vector3(0, cy, 0), r, r * 0.98, 2.00, WALL_LOG_TONES[i % WALL_LOG_TONES.size()], 12, Vector3(0, 0, PI * 0.5))
+			for side in [-1, 1]:
+				_pbox(parent, Vector3(side * 0.775, 1.52, 0), Vector3(0.45, 0.92, 0.09), "chink")
+				for i in [4, 5, 6, 7]:
+					var cy = 0.24 + i * 0.236
+					var r = 0.126 + 0.004 * sin(float(i) * 1.9)
+					_pcyl(parent, Vector3(side * 0.775, cy, 0), r, r * 0.98, 0.45, WALL_LOG_TONES[i % WALL_LOG_TONES.size()], 12, Vector3(0, 0, PI * 0.5))
+				_pbox(parent, Vector3(side * 0.55, 1.52, 0), Vector3(0.08, 0.98, 0.27), "wood_trim")
+			_add_log_ends(parent, 10, 0.24, 0.236, 0.126)
+			_pbox(parent, Vector3(0, 1.04, 0), Vector3(1.24, 0.09, 0.30), "wood_trim")
+			_pbox(parent, Vector3(0, 2.00, 0), Vector3(1.24, 0.09, 0.27), "wood_trim")
+			_pbox(parent, Vector3(0, 1.52, 0), Vector3(0.045, 0.90, 0.12), "wood_dark")
+			_pbox(parent, Vector3(0, 1.52, 0), Vector3(1.06, 0.045, 0.12), "wood_dark")
+			if not is_ghost:
+				_pbox(parent, Vector3(0, 1.52, 0), Vector3(1.04, 0.90, 0.025), "glass_warm")
+		"pillar":
+			# Rough stone footing + smooth peeled log column
+			_pbox(parent, Vector3(0, 0.14, 0), Vector3(0.32, 0.28, 0.32), "stone_dark")
+			_pcyl(parent, Vector3(0, WALL_H * 0.5 + 0.05, 0), 0.135, 0.150, WALL_H - 0.28, "log_c", 12)
+			_pbox(parent, Vector3(0, WALL_H - 0.11, 0), Vector3(0.30, 0.20, 0.30), "wood_dark")
+		"half_wall":
+			# 2m x 1.25m course-aligned peeled-log knee-wall with thin chink seam & smart corner ends
+			_pbox(parent, Vector3(0, 0.07, 0), Vector3(2.00, 0.14, 0.24), "stone_dark")
+			_pbox(parent, Vector3(0, 0.66, 0), Vector3(2.00, 1.02, 0.09), "chink")
+			for i in 5:
+				var cy = 0.24 + i * 0.236
+				var r = 0.124 + 0.004 * sin(float(i) * 1.9)
+				_pcyl(parent, Vector3(0, cy, 0), r, r * 0.98, 2.00, WALL_LOG_TONES[i % WALL_LOG_TONES.size()], 12, Vector3(0, 0, PI * 0.5))
+			_add_log_ends(parent, 5, 0.24, 0.236, 0.124)
 		"roof":
-			# Layered overlapping timber-shingle roof with 0.30m eave overhang & exposed rafter tails
+			# Concept A: broad vertical weathered timber roof boards running down the slope, horizontal mid-purlin log, round rafter tails & exact-aligned log ridge pole
 			var slope_ang = atan2(1.25, 2.0)
 			var slope_len = sqrt(2.0 * 2.0 + 1.25 * 1.25)
 			var eave_ext = 0.354
@@ -405,19 +589,24 @@ func build_visuals(parent, id, is_ghost = false):
 			var z_off = eave_ext * 0.5
 			var g = world.group(parent, Vector3(0, 0.625, 0))
 			g.rotation.x = slope_ang
-			_pbox(g, Vector3(0, -0.05, z_off), Vector3(1.98, 0.05, ext_len), "wood_dark")
-			for rx in [-0.90, 0.0, 0.90]:
-				_pbox(g, Vector3(rx, -0.11, z_off), Vector3(0.11, 0.12, ext_len + 0.04), "wood_beam")
-			_pbox(g, Vector3(0, -0.12, 0), Vector3(1.96, 0.08, 0.10), "wood_dark")
-			for c in 6:
-				var t = (float(c) + 0.5) / 6.0
-				var cz = lerpf(z_off + ext_len * 0.48, z_off - ext_len * 0.48, t)
-				var mk = "reed_a" if c % 2 == 0 else "reed_b"
-				_pbox(g, Vector3(0, 0.04 + c * 0.008, cz), Vector3(2.02, 0.09, ext_len * 0.21), mk, Vector3(-0.07, 0, 0))
-			_pbox(g, Vector3(0, 0.08, -slope_len * 0.48), Vector3(2.04, 0.12, 0.16), "wood_trim")
-			_pbox(g, Vector3(0, 0.00, z_off + ext_len * 0.49), Vector3(2.04, 0.12, 0.10), "wood_dark")
+			# Under-sheathing & 4 round peeled-log rafters with cut-wood tails at eave
+			_pbox(g, Vector3(0, -0.04, z_off), Vector3(1.98, 0.04, ext_len), "wood_dark")
+			for rx in [-0.75, -0.25, 0.25, 0.75]:
+				_pcyl(g, Vector3(rx, -0.11, z_off + 0.04), 0.068, 0.072, ext_len + 0.14, "log_c", 10, Vector3(PI * 0.5, 0, 0))
+				_pcyl(g, Vector3(rx, -0.11, z_off + ext_len * 0.5 + 0.115), 0.056, 0.056, 0.014, "wood_cut", 8, Vector3(PI * 0.5, 0, 0))
+			# 7 broad vertical roof slabs running from ridge down to eave (slight rustic length variation)
+			for b in 7:
+				var bx = -0.855 + b * 0.285
+				var extra = 0.04 * sin(float(b) * 2.3)
+				var mk = "reed_a" if b % 2 == 0 else "reed_b"
+				_pbox(g, Vector3(bx, 0.035, z_off + extra * 0.5), Vector3(0.272, 0.075, ext_len + extra), mk)
+			# Horizontal tie-purlin pole across the roof face (flush 2.00m width)
+			_pcyl(g, Vector3(0, 0.095, 0.08), 0.055, 0.055, 2.00, "log_trim", 10, Vector3(0, 0, PI * 0.5))
+			# Heavy peeled-log ridge pole locked to exact world ridge centerline (y=1.32, z=-1.0)
+			var rp = _pcyl(parent, Vector3(0.0, 1.32, -1.0), 0.095, 0.095, 2.00, "log_trim", 12, Vector3(0, 0, PI * 0.5))
+			rp.name = "RidgePole"
 		"roof_ridge":
-			# 2m x 2m symmetric peaked A-frame ridge cap with 0.28m eave overhangs on both sides
+			# Concept A 2m x 2m peaked A-frame: broad vertical boards down both slopes, round rafter tails & heavy log ridge pole
 			var slope_ang = atan2(0.625, 1.0)
 			var half_len = sqrt(1.0 + 0.625 * 0.625)
 			var eave_ext = 0.33
@@ -426,17 +615,17 @@ func build_visuals(parent, id, is_ghost = false):
 				var z_off = side * eave_ext * 0.5
 				var g = world.group(parent, Vector3(0, 0.3125, side * 0.5))
 				g.rotation.x = side * slope_ang
-				_pbox(g, Vector3(0, -0.04, z_off), Vector3(1.98, 0.05, ext_half + 0.04), "wood_dark")
-				for rx in [-0.90, 0.0, 0.90]:
-					_pbox(g, Vector3(rx, -0.10, z_off), Vector3(0.10, 0.10, ext_half + 0.04), "wood_beam")
-				for c in 4:
-					var t = (float(c) + 0.5) / 4.0
-					var cz = lerpf(z_off + side * ext_half * 0.46, z_off - side * ext_half * 0.46, t)
-					_pbox(g, Vector3(0, 0.04 + c * 0.007, cz), Vector3(2.02, 0.085, ext_half * 0.31), "reed_a" if c % 2 == 0 else "reed_b", Vector3(-side * 0.06, 0, 0))
-				_pbox(g, Vector3(0, 0.00, z_off + side * ext_half * 0.49), Vector3(2.04, 0.11, 0.09), "wood_dark")
-			# Central ridge cap beam
-			_pbox(parent, Vector3(0, 0.67, 0), Vector3(2.06, 0.13, 0.22), "wood_trim")
-			_pbox(parent, Vector3(0, 0.56, 0), Vector3(2.00, 0.10, 0.12), "wood_dark")
+				_pbox(g, Vector3(0, -0.04, z_off), Vector3(1.98, 0.04, ext_half + 0.04), "wood_dark")
+				for rx in [-0.75, -0.25, 0.25, 0.75]:
+					_pcyl(g, Vector3(rx, -0.105, z_off + side * 0.04), 0.062, 0.066, ext_half + 0.12, "log_c", 10, Vector3(PI * 0.5, 0, 0))
+					_pcyl(g, Vector3(rx, -0.105, z_off + side * (ext_half * 0.5 + 0.10)), 0.052, 0.052, 0.014, "wood_cut", 8, Vector3(PI * 0.5, 0, 0))
+				for b in 7:
+					var bx = -0.855 + b * 0.285
+					var extra = 0.035 * sin(float(b) * 2.1 + float(side))
+					_pbox(g, Vector3(bx, 0.035, z_off + side * extra * 0.5), Vector3(0.272, 0.075, ext_half + extra), "reed_a" if b % 2 == 0 else "reed_b")
+				_pcyl(g, Vector3(0, 0.09, side * 0.06), 0.048, 0.048, 2.00, "log_trim", 10, Vector3(0, 0, PI * 0.5))
+			# Heavy peeled-log ridge pole (exact match for gable extension)
+			_pcyl(parent, Vector3(0.0, 0.69, 0.0), 0.105, 0.105, 2.00, "log_trim", 12, Vector3(0, 0, PI * 0.5))
 		"roof_outer":
 			# 2m x 2m hipped outer corner with matching 0.30m eave overhang along +Z and +X
 			var pk = Vector3(-1.0, 1.25, -1.0)
@@ -450,9 +639,9 @@ func build_visuals(parent, id, is_ghost = false):
 			_pmesh(parent, tris_a, "reed_a")
 			_pmesh(parent, tris_b, "reed_b")
 			# Hip ridge beam, rafters & extended eave fascia boards
-			_prod(parent, pk + Vector3(0, 0.03, 0), fr + Vector3(0, 0.03, 0), 0.08, "wood_trim")
-			_prod(parent, pk + Vector3(0, -0.10, 0), fl + Vector3(0, -0.10, 0), 0.06, "wood_beam")
-			_prod(parent, pk + Vector3(0, -0.10, 0), br + Vector3(0, -0.10, 0), 0.06, "wood_beam")
+			_prod(parent, pk + Vector3(0, 0.03, 0), fr + Vector3(0, 0.03, 0), 0.08, "log_trim")
+			_prod(parent, pk + Vector3(0, -0.10, 0), fl + Vector3(0, -0.10, 0), 0.06, "log_c")
+			_prod(parent, pk + Vector3(0, -0.10, 0), br + Vector3(0, -0.10, 0), 0.06, "log_c")
 			_pbox(parent, Vector3(0.15, -0.20, 1.29), Vector3(2.34, 0.12, 0.10), "wood_dark")
 			_pbox(parent, Vector3(1.29, -0.20, 0.15), Vector3(0.10, 0.12, 2.34), "wood_dark")
 		"roof_inner":
@@ -471,85 +660,92 @@ func build_visuals(parent, id, is_ghost = false):
 			_prod(parent, pk + Vector3(0, 0.02, 0), fr + Vector3(0, 0.02, 0), 0.065, "alloy_mid")
 			_pbox(parent, Vector3(-0.96, 1.26, 0), Vector3(0.16, 0.12, 2.04), "wood_trim")
 			_pbox(parent, Vector3(0, 1.26, -0.96), Vector3(2.04, 0.12, 0.16), "wood_trim")
-			_prod(parent, fl + Vector3(0, -0.10, 0), fr + Vector3(0, -0.10, 0), 0.06, "wood_beam")
-			_prod(parent, br + Vector3(0, -0.10, 0), fr + Vector3(0, -0.10, 0), 0.06, "wood_beam")
+			_prod(parent, fl + Vector3(0, -0.10, 0), fr + Vector3(0, -0.10, 0), 0.06, "log_c")
+			_prod(parent, br + Vector3(0, -0.10, 0), fr + Vector3(0, -0.10, 0), 0.06, "log_c")
 		"roof_eave":
-			# 2m wide x 1.05m deep snap-on porch overhang / awning with timber knee-braces
+			# Concept A 2m x 1.05m porch overhang: broad vertical boards, round rafter tails & peeled-pole braces
 			var ang = atan2(0.50, 1.05)
 			var slen = sqrt(1.05 * 1.05 + 0.50 * 0.50)
 			var g = world.group(parent, Vector3(0, 0.17, 0.525))
 			g.rotation.x = ang
-			_pbox(g, Vector3(0, -0.04, 0), Vector3(1.98, 0.05, slen), "wood_dark")
-			for rx in [-0.88, 0.0, 0.88]:
-				_pbox(g, Vector3(rx, -0.10, 0), Vector3(0.10, 0.10, slen + 0.04), "wood_beam")
-			for c in 3:
-				var t = (float(c) + 0.5) / 3.0
-				var cz = lerpf(slen * 0.45, -slen * 0.45, t)
-				_pbox(g, Vector3(0, 0.04 + c * 0.007, cz), Vector3(2.04, 0.085, slen * 0.40), "reed_a" if c % 2 == 0 else "reed_b", Vector3(-0.06, 0, 0))
-			_pbox(g, Vector3(0, 0.00, slen * 0.49), Vector3(2.04, 0.11, 0.09), "wood_dark")
-			# Wall ledger beam & angled timber knee-brace corbels
-			_pbox(parent, Vector3(0, 0.36, 0.04), Vector3(2.02, 0.16, 0.12), "wood_trim")
+			_pbox(g, Vector3(0, -0.04, 0), Vector3(1.98, 0.04, slen), "wood_dark")
+			for rx in [-0.75, 0.0, 0.75]:
+				_pcyl(g, Vector3(rx, -0.10, 0.03), 0.056, 0.060, slen + 0.10, "log_c", 10, Vector3(PI * 0.5, 0, 0))
+				_pcyl(g, Vector3(rx, -0.10, slen * 0.5 + 0.085), 0.046, 0.046, 0.014, "wood_cut", 8, Vector3(PI * 0.5, 0, 0))
+			for b in 7:
+				var bx = -0.855 + b * 0.285
+				var extra = 0.03 * sin(float(b) * 2.5)
+				_pbox(g, Vector3(bx, 0.035, extra * 0.5), Vector3(0.272, 0.075, slen + extra), "reed_a" if b % 2 == 0 else "reed_b")
+			_pcyl(parent, Vector3(0, 0.36, 0.04), 0.075, 0.075, 2.00, "log_trim", 10, Vector3(0, 0, PI * 0.5))
 			for sx in [-0.86, 0.86]:
-				_prod(parent, Vector3(sx, -0.52, 0.08), Vector3(sx, 0.02, 0.72), 0.052, "wood_dark")
-				_pbox(parent, Vector3(sx, -0.52, 0.06), Vector3(0.12, 0.16, 0.12), "alloy_dark")
+				_prod(parent, Vector3(sx, -0.52, 0.08), Vector3(sx, 0.02, 0.72), 0.055, "log_dark")
 		"gable":
-			# 2m wide x 0.625m tall symmetric triangle fill + 0.34m outward rake overhang & bargeboard
+			# Concept A: vertical plank gable infill + protruding round purlin/ridge log ends + rake overhang
 			var tris = []
-			_add_prism(tris, Vector3(-1.0, 0.0, -0.08), Vector3(1.0, 0.0, -0.08), Vector3(0.0, 0.625, -0.08), Vector3(0, 0, 0.16))
-			_pmesh(parent, tris, "wood_plank1")
-			_pbox(parent, Vector3(0, 0.05, 0), Vector3(2.02, 0.10, 0.20), "wood_dark")
-			_prod(parent, Vector3(-1.0, 0.0, 0), Vector3(0.0, 0.625, 0), 0.06, "wood_trim")
-			_prod(parent, Vector3(1.0, 0.0, 0), Vector3(0.0, 0.625, 0), 0.06, "wood_trim")
-			_pbox(parent, Vector3(0, 0.30, 0), Vector3(0.10, 0.56, 0.18), "wood_dark")
-			# Rake overhang along +Z (flip with R to point outward)
+			_add_prism(tris, Vector3(-1.0, 0.0, -0.06), Vector3(1.0, 0.0, -0.06), Vector3(0.0, 0.625, -0.06), Vector3(0, 0, 0.12))
+			_pmesh(parent, tris, "wood_beam")
+			_gable_boards(parent)
 			var ra = atan2(0.625, 1.0)
 			var rlen = sqrt(1.28 * 1.28 + 0.80 * 0.80)
 			for side in [-1, 1]:
 				var rg = world.group(parent, Vector3(side * 0.64, 0.225, 0.16))
 				rg.rotation.z = -side * ra
-				_pbox(rg, Vector3(0, 0.04, 0), Vector3(rlen, 0.09, 0.38), "reed_a")
-				_pbox(rg, Vector3(0, -0.03, 0), Vector3(rlen, 0.05, 0.34), "wood_dark")
-				_pbox(rg, Vector3(0, -0.02, 0.18), Vector3(rlen + 0.04, 0.13, 0.055), "wood_trim")
-				for px in [-rlen * 0.25, rlen * 0.25]:
-					_pbox(rg, Vector3(px, -0.09, -0.02), Vector3(0.08, 0.09, 0.34), "wood_beam")
-			_pbox(parent, Vector3(0, 0.67, 0.17), Vector3(0.22, 0.13, 0.40), "wood_trim")
+				_pbox(rg, Vector3(0, 0.035, 0), Vector3(rlen, 0.075, 0.38), "reed_a")
+				_pbox(rg, Vector3(0, -0.03, 0), Vector3(rlen, 0.04, 0.34), "wood_dark")
+				_pbox(rg, Vector3(0, -0.02, 0.18), Vector3(rlen + 0.04, 0.12, 0.05), "wood_trim")
+				# Protruding purlin log end under the rake overhang
+				_pcyl(rg, Vector3(0.0, -0.095, 0.02), 0.062, 0.062, 0.42, "log_c", 10, Vector3(PI * 0.5, 0, 0))
+				_pcyl(rg, Vector3(0.0, -0.095, 0.235), 0.052, 0.052, 0.014, "wood_cut", 8, Vector3(PI * 0.5, 0, 0))
+			_pcyl(parent, Vector3(0.0, 0.69, 0.19), 0.105, 0.105, 0.38, "log_trim", 12, Vector3(PI * 0.5, 0, 0))
+			_pcyl(parent, Vector3(0.0, 0.69, 0.384), 0.092, 0.092, 0.012, "wood_cut", 10, Vector3(PI * 0.5, 0, 0))
 		"slope_wall":
-			# 2m wide x 1.25m tall right-triangle wall fill + 0.34m outward rake overhang & bargeboard
+			# Concept A: left-hand vertical-plank gable triangle + protruding round purlin/ridge log ends + rake overhang
 			var tris = []
-			_add_prism(tris, Vector3(-1.0, 0.0, -0.08), Vector3(1.0, 0.0, -0.08), Vector3(-1.0, 1.25, -0.08), Vector3(0, 0, 0.16))
-			_pmesh(parent, tris, "wood_plank2")
-			_pbox(parent, Vector3(0, 0.06, 0), Vector3(2.02, 0.12, 0.20), "wood_dark")
-			_pbox(parent, Vector3(-0.93, 0.625, 0), Vector3(0.16, 1.25, 0.20), "wood_dark")
-			_prod(parent, Vector3(-1.0, 1.25, 0), Vector3(1.0, 0.0, 0), 0.065, "wood_trim")
-			# Rake overhang along +Z matching Sloped Roof 0.30m eave extension
+			_add_prism(tris, Vector3(-1.0, 0.0, -0.06), Vector3(1.0, 0.0, -0.06), Vector3(-1.0, 1.25, -0.06), Vector3(0, 0, 0.12))
+			_pmesh(parent, tris, "wood_beam")
+			for b in 7:
+				var bx = -0.84 + b * 0.26
+				var bh = maxf(0.10, (1.0 - (bx + 1.0) * 0.5) * 1.22)
+				_pbox(parent, Vector3(bx, bh * 0.5, 0), Vector3(0.23, bh, 0.15), "wood_plank1" if b % 2 == 0 else "wood_plank2")
 			var sa = atan2(1.25, 2.0)
 			var slen = sqrt(2.30 * 2.30 + 1.4375 * 1.4375)
 			var sg = world.group(parent, Vector3(0.15, 0.53125, 0.16))
 			sg.rotation.z = -sa
-			_pbox(sg, Vector3(0, 0.04, 0), Vector3(slen, 0.09, 0.38), "reed_b")
-			_pbox(sg, Vector3(0, -0.03, 0), Vector3(slen, 0.05, 0.34), "wood_dark")
-			_pbox(sg, Vector3(0, -0.02, 0.18), Vector3(slen + 0.04, 0.13, 0.055), "wood_trim")
-			for px in [-0.95, 0.0, 0.95]:
-				_pbox(sg, Vector3(px, -0.09, -0.02), Vector3(0.08, 0.09, 0.34), "wood_beam")
-			_pbox(parent, Vector3(-0.96, 1.29, 0.17), Vector3(0.16, 0.12, 0.38), "wood_trim")
+			_pbox(sg, Vector3(0, 0.035, 0), Vector3(slen, 0.075, 0.38), "reed_b")
+			_pbox(sg, Vector3(0, -0.03, 0), Vector3(slen, 0.04, 0.34), "wood_dark")
+			_pbox(sg, Vector3(0, -0.02, 0.18), Vector3(slen + 0.04, 0.12, 0.05), "wood_trim")
+			for px in [-0.75, 0.15]:
+				_pcyl(sg, Vector3(px, -0.095, 0.02), 0.068, 0.068, 0.42, "log_c", 10, Vector3(PI * 0.5, 0, 0))
+				_pcyl(sg, Vector3(px, -0.095, 0.235), 0.056, 0.056, 0.014, "wood_cut", 8, Vector3(PI * 0.5, 0, 0))
+			var rp = Node3D.new()
+			rp.name = "RidgePole"
+			parent.add_child(rp)
+			_pcyl(rp, Vector3(-1.0, 1.32, 0.19), 0.095, 0.095, 0.38, "log_trim", 12, Vector3(PI * 0.5, 0, 0))
+			_pcyl(rp, Vector3(-1.0, 1.32, 0.384), 0.084, 0.084, 0.012, "wood_cut", 10, Vector3(PI * 0.5, 0, 0))
 		"slope_wall_r":
-			# Mirrored 2m wide x 1.25m tall right-triangle wall fill (high on +X) + 0.34m outward rake overhang
+			# Concept A: right-hand vertical-plank gable triangle + protruding round purlin/ridge log ends + rake overhang
 			var tris = []
-			_add_prism(tris, Vector3(1.0, 0.0, -0.08), Vector3(-1.0, 0.0, -0.08), Vector3(1.0, 1.25, -0.08), Vector3(0, 0, 0.16))
-			_pmesh(parent, tris, "wood_plank2")
-			_pbox(parent, Vector3(0, 0.06, 0), Vector3(2.02, 0.12, 0.20), "wood_dark")
-			_pbox(parent, Vector3(0.93, 0.625, 0), Vector3(0.16, 1.25, 0.20), "wood_dark")
-			_prod(parent, Vector3(1.0, 1.25, 0), Vector3(-1.0, 0.0, 0), 0.065, "wood_trim")
+			_add_prism(tris, Vector3(1.0, 0.0, -0.06), Vector3(-1.0, 0.0, -0.06), Vector3(1.0, 1.25, -0.06), Vector3(0, 0, 0.12))
+			_pmesh(parent, tris, "wood_beam")
+			for b in 7:
+				var bx = 0.84 - b * 0.26
+				var bh = maxf(0.10, (1.0 - (1.0 - bx) * 0.5) * 1.22)
+				_pbox(parent, Vector3(bx, bh * 0.5, 0), Vector3(0.23, bh, 0.15), "wood_plank1" if b % 2 == 0 else "wood_plank2")
 			var sa = atan2(1.25, 2.0)
 			var slen = sqrt(2.30 * 2.30 + 1.4375 * 1.4375)
 			var sg = world.group(parent, Vector3(-0.15, 0.53125, 0.16))
 			sg.rotation.z = sa
-			_pbox(sg, Vector3(0, 0.04, 0), Vector3(slen, 0.09, 0.38), "reed_b")
-			_pbox(sg, Vector3(0, -0.03, 0), Vector3(slen, 0.05, 0.34), "wood_dark")
-			_pbox(sg, Vector3(0, -0.02, 0.18), Vector3(slen + 0.04, 0.13, 0.055), "wood_trim")
-			for px in [-0.95, 0.0, 0.95]:
-				_pbox(sg, Vector3(px, -0.09, -0.02), Vector3(0.08, 0.09, 0.34), "wood_beam")
-			_pbox(parent, Vector3(0.96, 1.29, 0.17), Vector3(0.16, 0.12, 0.38), "wood_trim")
+			_pbox(sg, Vector3(0, 0.035, 0), Vector3(slen, 0.075, 0.38), "reed_b")
+			_pbox(sg, Vector3(0, -0.03, 0), Vector3(slen, 0.04, 0.34), "wood_dark")
+			_pbox(sg, Vector3(0, -0.02, 0.18), Vector3(slen + 0.04, 0.12, 0.05), "wood_trim")
+			for px in [-0.15, 0.75]:
+				_pcyl(sg, Vector3(px, -0.095, 0.02), 0.068, 0.068, 0.42, "log_c", 10, Vector3(PI * 0.5, 0, 0))
+				_pcyl(sg, Vector3(px, -0.095, 0.235), 0.056, 0.056, 0.014, "wood_cut", 8, Vector3(PI * 0.5, 0, 0))
+			var rp = Node3D.new()
+			rp.name = "RidgePole"
+			parent.add_child(rp)
+			_pcyl(rp, Vector3(1.0, 1.32, 0.19), 0.095, 0.095, 0.38, "log_trim", 12, Vector3(PI * 0.5, 0, 0))
+			_pcyl(rp, Vector3(1.0, 1.32, 0.384), 0.084, 0.084, 0.012, "wood_cut", 10, Vector3(PI * 0.5, 0, 0))
 		"stairs":
 			# Heavy bullnose timber treads, dual stringers, under-brace & outer handrails
 			var steps = 9
@@ -763,7 +959,7 @@ func build_colliders(body, id):
 			_add_box_col(body, Vector3(0, -0.12, 0), Vector3(2.0, 0.24, 2.0))
 		"floor":
 			_add_box_col(body, Vector3(0, -0.08, 0), Vector3(2.0, 0.16, 2.0))
-		"wall":
+		"wall", "plank_wall":
 			_add_box_col(body, Vector3(0, WALL_H * 0.5, 0), Vector3(2.0, WALL_H, 0.18))
 		"doorway":
 			_add_box_col(body, Vector3(-0.75, WALL_H * 0.5, 0), Vector3(0.50, WALL_H, 0.18))
@@ -773,7 +969,7 @@ func build_colliders(body, id):
 			_add_box_col(body, Vector3(0, WALL_H * 0.5, 0), Vector3(2.0, WALL_H, 0.18))
 		"pillar":
 			_add_box_col(body, Vector3(0, WALL_H * 0.5, 0), Vector3(0.24, WALL_H, 0.24))
-		"half_wall":
+		"half_wall", "plank_half_wall":
 			_add_box_col(body, Vector3(0, 0.625, 0), Vector3(2.0, 1.25, 0.18))
 		"roof":
 			var slope_ang = atan2(1.25, 2.0)
@@ -841,7 +1037,7 @@ func local_sockets(id):
 			for sx in [-1.0, 1.0]:
 				for sz in [-1.0, 1.0]:
 					s.append({"pos": Vector3(sx, 0, sz), "rot": 0.0, "kind": "corner"})
-		"wall", "doorway", "window":
+		"wall", "doorway", "window", "plank_wall":
 			s.append({"pos": Vector3(0, WALL_H, 0), "rot": 0.0, "kind": "wall_edge"})
 			s.append({"pos": Vector3(GRID, 0, 0), "rot": 0.0, "kind": "wall_edge"})
 			s.append({"pos": Vector3(-GRID, 0, 0), "rot": 0.0, "kind": "wall_edge"})
@@ -854,7 +1050,7 @@ func local_sockets(id):
 			for sx in [-1.0, 1.0]:
 				for sz in [-1.0, 1.0]:
 					s.append({"pos": Vector3(sx, WALL_H, sz), "rot": 0.0, "kind": "deck_center"})
-		"half_wall":
+		"half_wall", "plank_half_wall":
 			s.append({"pos": Vector3(0, 1.25, 0), "rot": 0.0, "kind": "wall_edge"})
 			s.append({"pos": Vector3(GRID, 0, 0), "rot": 0.0, "kind": "wall_edge"})
 			s.append({"pos": Vector3(-GRID, 0, 0), "rot": 0.0, "kind": "wall_edge"})
@@ -952,8 +1148,7 @@ func update_preview(cam, player_pos, bag, free_place = false):
 	return preview_valid
 
 func _same_slot_group(a, b):
-	var walls = ["wall", "doorway", "window", "half_wall", "gable", "slope_wall", "slope_wall_r"]
-	if a in walls and b in walls:
+	if a in WALL_SLOTS and b in WALL_SLOTS:
 		return true
 	var decks = ["foundation", "floor"]
 	if a in decks and b in decks:
@@ -1014,6 +1209,12 @@ func validate_placement(d, p, rot_y, player_pos, bag):
 			preview_reason = "Already built here"
 			return false
 	# Prevent trapping player inside solid wall/station
+	if d.id in PLANK_WALLS:
+		var local_player = (player_pos - p).rotated(Vector3.UP, -rot_y)
+		var height = _plank_height(d.id)
+		if absf(local_player.x) < GRID * 0.5 + 0.32 and absf(local_player.z) < 0.41 and local_player.y > -1.8 and local_player.y < height:
+			preview_reason = "Too close to you"
+			return false
 	if d.id in ["wall", "workbench", "heater", "beacon", "core", "bed"] and player_pos.distance_to(p + Vector3.UP * 0.9) < 0.72:
 		preview_reason = "Too close to you"
 		return false
@@ -1062,6 +1263,10 @@ func place_piece(id, p, rot_y):
 	claims_dirty = true
 	if id == "foundation":
 		sync_grass_decks()
+	if id in PLANK_WALLS or id in GABLES:
+		_align_planks(rec)
+	if id in STRAIGHT_WALLS or id in ["roof", "slope_wall", "slope_wall_r"]:
+		refresh_wall_ends()
 	return rec
 
 func remove_piece(rec):
@@ -1081,6 +1286,10 @@ func remove_piece(rec):
 		rec.node.queue_free()
 	if rec.id == "foundation":
 		sync_grass_decks()
+	if rec.id in PLANK_WALLS or rec.id in GABLES:
+		_align_planks(rec)
+	if rec.id in STRAIGHT_WALLS or rec.id in ["roof", "slope_wall", "slope_wall_r"]:
+		refresh_wall_ends()
 	return Settlement.refund(rec, d.cost) if rec.id == "core" else d.cost
 
 func clear_all():
@@ -1173,6 +1382,7 @@ func deserialize(arr):
 			elif rec.id == "core":
 				rec.title = row.get("title",rec.title)
 				rec.tier = int(row.get("tier",0))
+	refresh_wall_ends()
 
 func cost_text(cost):
 	var names = ["timber", "stone", "reed", "alloy", "crystal", "hide"]
