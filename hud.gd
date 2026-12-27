@@ -377,7 +377,7 @@ func creature_bars(g):
   rect(560,388,160,10,PANEL)
   rect(562,390,156*clampf(g.carcass.work,0.,1.),6,ORANGE)
  if g.combat.blocking:
-  draw_arc(Vector2(640,360),26,-PI*.85,-PI*.15,24,ICE if g.stamina>=g.combat.BLOCK_COST else ORANGE,3.,true)
+  draw_arc(Vector2(640,360),26,-PI*.85,-PI*.15,24,ICE if g.stamina>=g.combat.block_cost() else ORANGE,3.,true)
  if g.combat.mark>0.:
   var tick=Color(ORANGE if g.combat.mark_big else PALE,g.combat.mark)
   var far=17. if g.combat.mark_big else 13.
@@ -386,8 +386,10 @@ func creature_bars(g):
   if c.state in ["dead","gone"]: continue
   var d=c.position.distance_to(g.pos)
   if c.kind=="grimmaw" and not c.pet and c.state in ["crouch","lunge"] and d<14.: threat(g,c.position,c.state=="lunge" or c.t<=g.creatures.FLARE)
-  if d>(8. if c.pet else 22.): continue
-  var xy=projection(c.global_position+Vector3.UP*(1.75 if c.kind=="grimmaw" else 2.15))
+  if c.kind=="cinderling" and c.state in ["flare","leap"] and d<14.: threat(g,c.position,c.state=="leap" or c.t<.25)
+  if c.kind=="shardback" and c.state in ["curl","roll"] and d<14.: threat(g,c.position,c.state=="roll")
+  if d>(8. if c.pet else 22.) or (c.kind=="shardback" and c.state=="sleep") or c.state=="roost": continue
+  var xy=projection(c.global_position+Vector3.UP*{"grimmaw":1.75,"shardback":.95,"lanternback":2.95,"cinderling":1.2}.get(c.kind,2.15))
   if xy.x<60 or xy.x>1220 or xy.y<20 or xy.y>620: continue
   if c.pet:
    txt(xy-Vector2(100,0),g.creatures.pet_name,14,ICE,bold,HORIZONTAL_ALIGNMENT_CENTER,200)
@@ -396,9 +398,9 @@ func creature_bars(g):
   rect(xy.x-37,xy.y,74,13,Color("07151fcc"))
   rect(xy.x-35,xy.y+2,70.*clampf(c.hp/c.max_hp,0.,1.),4,Color("ff6f61"))
   rect(xy.x-35,xy.y+8,70.*clampf(c.wind/100.,0.,1.),3,ICE)
-  if c.state=="stagger": txt(xy-Vector2(100,6),"STAGGERED",14,ICE,bold,HORIZONTAL_ALIGNMENT_CENTER,200)
+  if c.state=="stagger": txt(xy-Vector2(100,6),{"shardback":"ON ITS BACK","cinderling":"FLAT OUT"}.get(c.kind,"STAGGERED"),14,ICE,bold,HORIZONTAL_ALIGNMENT_CENTER,200)
   elif c.state=="winded": txt(xy-Vector2(100,6),"WINDED",14,ORANGE,bold,HORIZONTAL_ALIGNMENT_CENTER,200)
-  elif c.state=="crouch": txt(xy-Vector2(100,6),"!",26,Color("ff6f61"),bold,HORIZONTAL_ALIGNMENT_CENTER,200)
+  elif c.state in ["crouch","curl","flare","kick"]: txt(xy-Vector2(100,6),"!",26,Color("ff6f61"),bold,HORIZONTAL_ALIGNMENT_CENTER,200)
 # Something out of view is about to lunge: an arc on the side it is coming from
 func threat(g,at,hot):
  var to=at-g.pos

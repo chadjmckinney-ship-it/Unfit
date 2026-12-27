@@ -407,6 +407,12 @@ func icon(id,p,s=1.):
      var violet=id=="spore_leather"
      poly([-20,y+3,-13,y-5,2,y-8,14,y-5,20,y+2,6,y+5,-9,y+6],"a85292" if violet else "cc432c")
      poly([-19,y+3,-6,y,5,y,18,y+2,4,y+6,-10,y+6],"e6abd6" if violet else "ffb957")
+   "shell_plate":
+    for j in 3:
+     var y=11-j*9
+     poly([-21+j*2,y+4,-13,y-8,2,y-11,17-j,y-6,21-j*2,y+3,6,y+8,-9,y+6],"4d443c")
+     poly([-20+j*2,y+3,-13,y-8,2,y-11,17-j,y-6,5,y-1,-9,y+2],"9a8b7b" if j%2 else "877868")
+    poly([-6,-17,2,-18,6,-14,-2,-12],"b08a3c")
    "stone":
     poly([-21,9,-16,-7,1,-16,13,-11,21,6,11,15,-10,17],"577384")
     poly([-20,8,-16,-7,1,-16,13,-11,1,0,-11,3],"acbfcd")
@@ -580,14 +586,14 @@ func draw_box():
 
 func equipment():
  tag(751,129,"EQUIPMENT",ICE)
- var labels=["Cutter","Cutter mod","Visor","Body","Cape","Backpack","Spear","Sling","Grader"]
+ var labels=["Cutter","Cutter mod","Visor","Body","Cape","Backpack","Off arm","Spear","Sling","Grader"]
  for i in labels.size():
   var id="cutter" if i==0 else inv.EQUIP.find_key(labels[i])
   var ref=["gear",id] if g.has_gear(id) or id=="cutter" else ["equip",id]
-  var r=Rect2(750+i%5*92,144+i/5*86,84,80)
+  var r=Rect2(750+i%6*77,144+i/6*86,72,80)
   tile(r,ref,"",labels[i])
  var q=["quest","relay"] if g.strider.relay else ["empty",0]
- tile(Rect2(1118,230,84,80),q,"","Relay")
+ tile(Rect2(1135,230,72,80),q,"","Relay")
  var s=stack(selected)
  if tab==1 or not s:
   tag(751,348,"SUIT READOUT",ICE)
@@ -639,6 +645,10 @@ func recipes():
  for i in item.cost.size():
   if item.cost[i]==0: continue
   txt(752,y,"%s    %d / %d"%[g.LABELS[i],stock[i],item.cost[i]],17,ICE if stock[i]>=item.cost[i] else RED)
+  y+=26
+ for id in item.get("parts",{}):
+  var held=inv.stash(id)
+  txt(752,y,"%s    %d / %d"%[inv.defs[id].name,held,item.parts[id]],17,ICE if held>=item.parts[id] else RED)
   y+=26
  txt(752,633,"Press E at a workbench to craft.",17,DIM)
 

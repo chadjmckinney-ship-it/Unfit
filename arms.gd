@@ -25,6 +25,8 @@ const FORK=[Vector3(-.062055,.174,.002),Vector3(.06501,.18,.002)]
 # Where each grip's wrist is and which way it leaves the hand, for a right hand (printed by art/arms.py)
 const WRISTS={"":[Vector3(.076,.036,.098),Vector3(.1982,.3965,.8964)],"_x":[Vector3(.070,.100,.004),Vector3(.1521,.9843,.0895)]}
 const POUCH=Vector3(.100,.085,.19)
+# Where the sling is held, in camera space
+const SIGHT=Vector3(-.0085,-.200,-.60)
 static var looks=[]
 var c
 var hands={}
@@ -35,6 +37,7 @@ var pebble
 var strands=[]
 var bent={}
 var better
+var shell
 var guard=0.
 # The two halves of raising the spear to block
 var lift=0.
@@ -74,6 +77,10 @@ func setup(combat):
   for way in WRISTS: hands[s+way]=part(c.view,"hand_"+s+way)
   arms[s]=part(c.view,"arm")
  part(arms.l,"pad")
+ shell=MeshInstance3D.new()
+ shell.mesh=preload("res://models/shell_guard.res")
+ shell.material_override=preload("res://beast.gd").material(false)
+ arms.l.add_child(shell)
  part(c.models[0],"cutter")
  better=part(c.models[0],"cutter_mk2")
  part(c.models[1],"spear")
@@ -110,6 +117,11 @@ func hold(side,on,at=Transform3D(),way="",straight=false,elbow=Vector3.ZERO):
  var up=to_view.basis*(Vector3.UP if side=="r" else Vector3(.45,1.,.25))
  var x=up.cross(z).normalized()
  arms[side].transform=Transform3D(Basis(x,z.cross(x),z),wrist)
+ if side=="l":
+  # Strapped on so the plates face away from you, however the arm lies
+  shell.visible=c.g.has_gear("shell_guard")
+  var out=arms.l.transform.basis.inverse()*(to_view.basis*Vector3(-.25,.45,-1.))
+  shell.rotation.z=atan2(-out.x,out.y)
  hand.set_instance_shader_parameter("wrist",joint)
  hand.set_instance_shader_parameter("leaves",WRISTS[way][1]*flip)
  hand.set_instance_shader_parameter("toward",at.basis.inverse()*z)
@@ -172,7 +184,10 @@ func follow(dt):
    var way=(aim-from).normalized()
    m.transform=to*Transform3D(Basis.looking_at(way,Vector3(.12,1.,0.)),from)
    hold("r",shown,m.transform*grip(Vector3(0,-.116,-.019),Vector3(0,.107,-.032),Vector3(.25,0.,1.)),"_x")
-   hold("l",false)
+   # With a shell on the arm, that is what goes up in front of you
+   var up=smoothstep(0.,1.,guard) if g.has_gear("shell_guard") else 0.
+   var fist=grip(to*REST.lerp(Vector3(.10,-.16,-.47),up),to.basis*Vector3(.12,1.,.1),to.basis*Vector3(-1.,-.25,.12))
+   hold("l",shown and up>0.,fist,"_x",false,to.basis*Vector3(-.02,.36,-.22)*up)
   1:
    shift(m,Vector3.ZERO)
    var across=to.basis*Vector3(.10,-1.,.25)
@@ -190,7 +205,8 @@ func follow(dt):
    var draw=1.-smoothstep(.0,.32,wait)
    var fetch=smoothstep(.95,.62,wait)*smoothstep(.34,.55,wait)
    var snap=smoothstep(.80,1.,wait)
-   m.transform=to*Transform3D(Basis.from_euler(Vector3(.16,-.06,.05)),Vector3(-.075,-.205,-.60)+c.view.position-Vector3(.25,-.2,-.52+sin(c.swing*PI)*.18))
+   # The prongs are the sight: level, with the crosshair midway between their tips, because that is where the stone goes
+   m.transform=to*Transform3D(Basis.from_euler(Vector3(.16,-.06,-.043)),SIGHT+c.view.position-Vector3(.25,-.2,-.52+sin(c.swing*PI)*.18))
    hold("l",shown,m.transform*grip(Vector3(0,-.035,0),Vector3.UP,Vector3(-.12,0.,1.)),"_x",true)
    var slack=Vector3(.004,.105,.06)
    var back=slack.lerp(POUCH,draw)

@@ -20,8 +20,7 @@ var tail=0.
 static func flesh():
  if raw==null:
   raw=material(true).duplicate()
-  raw.set_shader_parameter("fibre",19.)
-  raw.set_shader_parameter("streak",.45)
+  raw.set_shader_parameter("fibre",.8)
  return raw
 
 func mount(bone):
@@ -174,6 +173,26 @@ func lie(from):
  bend("tail2",.1,.38)
  bend("tail3",.25,.1)
  bend("jaw",-.2)
+
+# Everything you can walk into, as [end, end, thickness] in map coordinates, wherever the bones are now
+func solid(bare=false):
+ var to=get_parent().transform*transform
+ var spot=func(n,off=Vector3.ZERO): return to*(bones.get_bone_global_pose(index[n])*off)
+ var thin=.6 if bare else 1.
+ var out=[
+  [spot.call("chest",Vector3(0,-.05,-.35)),spot.call("body",Vector3(0,-.05,1.2)),1. if not bare else .8],
+  [spot.call("neck"),spot.call("neck2"),.42*thin],
+  [spot.call("neck2"),spot.call("head"),.32*thin],
+  [spot.call("head"),spot.call("head",Vector3(0,-.2,-1.25)),.3]]
+ for l in limbs:
+  var knee=spot.call(l.n+"2")
+  var hock=spot.call(l.n+"3")
+  var ankle=spot.call(l.n+"4")
+  out.append([spot.call(l.n+"1"),knee,.4*thin])
+  out.append([knee,hock,.27*thin])
+  out.append([hock,ankle,.2*thin])
+  out.append([ankle,spot.call(l.n+"4",l.ankle+l.toe-l.fetlock+Vector3(0,.12,0)),.27])
+ return out
 
 # Where the skull is right now, in map coordinates
 func crown(): return get_parent().transform*transform*(bones.get_bone_global_pose(index.head)*Vector3(0,.05,-.4))

@@ -206,6 +206,62 @@ func tick(dt):
  p.y=lerpf(p.y,w.height(p.x,p.z),min(1.,dt*8.)) if dt>0. else w.height(p.x,p.z)
  footsteps(d)
  pose(dt)
+ bump(dt)
+
+# You can't walk through it. Its legs, body and neck push you out sideways, so you can still run
+# between its legs and under its belly, and it is never something to stand on or shelter beneath.
+const YOU=.3
+var footing=null
+func bump(dt):
+ if dt<=0.: return
+ if dist()>8.:
+  footing=null
+  return
+ var parts=body.solid() if bones==null else bones.get_child(0).solid(true)
+ var from=g.pos
+ var at=g.pos
+ var clear=false
+ for turn_ in 4:
+  clear=true
+  for part in parts:
+   var near=Geometry3D.get_closest_points_between_segments(at+Vector3.UP*YOU,at+Vector3.UP*1.5,part[0],part[1])
+   var gap=near[0]-near[1]
+   var room=part[2]+YOU
+   if gap.length()>=room: continue
+   clear=false
+   var out=flat(gap)
+   if out==Vector3.ZERO: out=flat((part[1]-part[0]).cross(Vector3.UP))
+   if out==Vector3.ZERO: out=face.cross(Vector3.UP)
+   # A leg coming at speed knocks you aside; it doesn't carry you along in front of it
+   if speed>6. and out.dot(face)>0.:
+    var side=face.cross(Vector3.UP)
+    out=side*(1. if side.dot(at-p)>=0. else -1.)
+   # How far along out until the gap is wide enough
+   var along=gap.dot(out)
+   at+=out*(-along+sqrt(maxf(0.,along*along+room*room-gap.length_squared()))+.002)
+  if clear: break
+ # Wedged in a corner: stay at the last spot that was clear, if it still is
+ if not clear and footing!=null and footing.distance_to(from)<.6 and room_at(footing,parts): at=footing
+ footing=at if clear else footing
+ var push=at-from
+ push.y=0.
+ if push.length()<.0005: return
+ # Fast enough that you never get inside it, slow enough not to throw you
+ var you=Vector2(g.player.velocity.x,g.player.velocity.z).length()
+ push=push.limit_length(maxf(12.,you+6.)*dt)
+ # Real walls and trees still stop you. Lifted a little so rising ground doesn't
+ g.player.move_and_collide(Vector3.UP*.25)
+ var lifted=g.player.position.y-(from.y+g.position.y)
+ g.player.move_and_collide(push)
+ g.player.move_and_collide(Vector3.DOWN*lifted)
+ g.pos=g.player.position-g.position
+ g.update_camera()
+
+func room_at(at,parts):
+ for part in parts:
+  var near=Geometry3D.get_closest_points_between_segments(at+Vector3.UP*YOU,at+Vector3.UP*1.5,part[0],part[1])
+  if near[0].distance_to(near[1])<part[2]+YOU-.004: return false
+ return true
 
 # Out of sight it recovers; far enough, or long enough, and it forgets you
 func wind_back(dt,d):
@@ -431,7 +487,7 @@ func draw():
  for side in [-1,1]:
   for q in Body.GLOWS:
    var on=chest if q[2]<-.32 else hull
-   var o=w.orb(on,Vector3(side*q[0],q[1],q[2])-body.at("chest" if on==chest else "body"),Vector3(.06,.12,.28),"2fc4dd",1.15)
+   var o=w.orb(on,Vector3(side*(q[0]+.004),q[1],q[2])-body.at("chest" if on==chest else "body"),Vector3(.05,.075,.2),"2fc4dd",1.15)
    o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
    glows.append(o)
   for q in Body.EYES: eyes.append(w.orb(skull,Vector3(side*q[0],q[1],q[2])-body.at("head"),Vector3(.8,1.,1.25)*q[3]*1.35,"1fb3cc",.9))
@@ -443,7 +499,10 @@ func draw():
  prop.rotation=Vector3(-.28,.3,-.34)
  var case=MeshInstance3D.new()
  case.mesh=RELAY
- case.material_override=Body.material(false)
+ var worn=Body.material(false).duplicate()
+ preload("res://landing_surfaces.gd").bind_material(worn,3)
+ worn.set_shader_parameter("metal",1.)
+ case.material_override=worn
  prop.add_child(case)
  lamp=w.orb(prop,Vector3(0,2.6,0),Vector3.ONE*.42,"ff5a12",2.2)
  ring=MeshInstance3D.new()
@@ -495,6 +554,7 @@ func pose(dt):
  body.drive(self,dt)
  body.body.material_override=Body.flesh() if cuts>0 else Body.material(false)
  var tired=clampf(wind/100.,0.,1.)
+ body.body.set_instance_shader_parameter("lit",ceilf(tired*6.) if alive() else 0.)
  for i in glows.size(): glows[i].visible=alive() and float(i%6)<ceilf(tired*6.)
  var hot=(state=="charge_up" and t<=LOCK) or state=="charge" or (state=="stomp_up" and t<.35)
  for e in eyes:

@@ -89,8 +89,10 @@ def shade(bodies,P,N):
     for h in (.03,.08,.16): s+=np.clip(np.min([b.dist(P+N*h) for b in bodies],0)/h,0,1)
     return .42+.58*(s/3)
 class Model:
-    def __init__(s,names): s.names=names; s.P=[];s.N=[];s.C=[];s.A=[];s.E=[];s.W=[];s.F=[];s.n=0
-    def add(s,P,N,C,W,F,A=None,coat=0):
+    def __init__(s,names): s.names=names; s.P=[];s.N=[];s.C=[];s.A=[];s.E=[];s.W=[];s.F=[];s.n=0;s.T=[];s.S=[]
+    def add(s,P,N,C,W,F,A=None,coat=0,strand=None):
+        # T runs across and along a strand, for its grain. S is which part this is, -1 for strands
+        s.T.append(np.zeros((len(P),2)) if strand is None else strand); s.S.append(np.full(len(P),-1 if strand is not None else sum(1 for q in s.S if q[0]>=0)))
         s.E.append(np.full(len(P),coat))
         s.A.append(np.full(len(P),.8) if A is None else A)
         s.P.append(P);s.N.append(N);s.C.append(np.clip(C,0,1));s.W.append(W);s.F.append(F+s.n);s.n+=len(P)
@@ -99,24 +101,25 @@ class Model:
     def one(s,bone):
         w=np.zeros(len(s.names)); w[s.names.index(bone)]=1; return w
     def tufts(s,A,D,R,T,T2,W,sides=3,bend=None,up=None):
-        P=[];N=[];C=[];X=[];F=[]
+        P=[];N=[];C=[];X=[];F=[];Q=[]
         for i in range(len(A)):
+            shift=np.array([i*.618%1,i*.414%1])*3; long=np.linalg.norm(D[i])
             d=D[i]; u=d/np.linalg.norm(d); x=np.cross(u,up[i] if up is not None else V(0,1,0) if abs(u[1])<.9 else V(1,0,0)); x/=np.linalg.norm(x); y=np.cross(u,x)
             at=len(P); mid=A[i]+d*.5+(0 if bend is None else bend[i])
             for ring,(c,r) in enumerate(((A[i],R[i]),(mid,R[i]*.72))):
                 for j in range(sides):
                     t=2*np.pi*j/sides; o=np.cos(t)*x+np.sin(t)*y*(.45 if sides==3 else 1)
-                    P.append(c+o*r); N.append(o/np.linalg.norm(o)); C.append(tone(T[i]) if ring==0 else (tone(T[i])+tone(T2[i]))/2); X.append(W[i])
-            P.append(A[i]+d); N.append(u); C.append(tone(T2[i])); X.append(W[i])
+                    P.append(c+o*r); N.append(o/np.linalg.norm(o)); C.append(tone(T[i]) if ring==0 else (tone(T[i])+tone(T2[i]))/2); X.append(W[i]); Q.append(shift+(np.cos(t)*r,long*.5*ring))
+            Q.append(shift+(0,long)); P.append(A[i]+d); N.append(u); C.append(tone(T2[i])); X.append(W[i])
             for j in range(sides):
                 k=(j+1)%sides
                 F+= [[at+j,at+sides+j,at+k],[at+k,at+sides+j,at+sides+k],[at+sides+j,at+2*sides,at+sides+k]]
         F=np.array(F); P=np.array(P); N=np.array(N)
         q=np.cross(P[F[:,1]]-P[F[:,0]],P[F[:,2]]-P[F[:,0]]); bad=np.einsum('ij,ij->i',q,N[F].sum(1))<0; F[bad]=F[bad][:,::-1]
-        s.add(P,N,np.array(C),np.array(X),F,None,1)
+        s.add(P,N,np.array(C),np.array(X),F,None,1,np.array(Q))
     def save(s,path,bones):
         P,N,C,W,F=(np.concatenate(x) for x in (s.P,s.N,s.C,s.W,s.F))
         o=np.argsort(-W,1)[:,:4]; w=np.take_along_axis(W,o,1); w/=w.sum(1,keepdims=True)
-        json.dump({"bones":bones,"p":P.round(4).ravel().tolist(),"n":N.round(3).ravel().tolist(),"c":C.round(4).ravel().tolist(),"a":np.concatenate(s.A).round(3).tolist(),"e":np.concatenate(s.E).tolist(),"b":o.ravel().tolist(),"w":w.round(4).ravel().tolist(),"i":F[:,::-1].ravel().tolist()},open(path,'w'))
+        json.dump({"bones":bones,"p":P.round(4).ravel().tolist(),"n":N.round(3).ravel().tolist(),"c":C.round(4).ravel().tolist(),"a":np.concatenate(s.A).round(3).tolist(),"e":np.concatenate(s.E).tolist(),"s":np.concatenate(s.S).tolist(),"t":np.concatenate(s.T).round(4).ravel().tolist(),"b":o.ravel().tolist(),"w":w.round(4).ravel().tolist(),"i":F[:,::-1].ravel().tolist()},open(path,'w'))
         print("MODEL",len(P),"verts",len(F),"tris",P.min(0).round(2),P.max(0).round(2))
 def tone(t): return col(t) if isinstance(t,str) else t

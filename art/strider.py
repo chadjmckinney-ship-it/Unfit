@@ -169,7 +169,7 @@ for i in range(26):
 M.tufts(A,D,R,T,T2,np.array(X),3)
 for m in (1,-1):
     for i in range(6): u=i/5; a=V(m*(.012+.028*u),1.79+.02*u,-1.262+.09*u); M.spike("head",a,a+V(0,-.026,.004),.007,HORN,BONE,4)
-M.P=[p*BIG for p in M.P]
+M.P=[p*BIG for p in M.P]; M.T=[t*BIG for t in M.T]
 here=os.path.dirname(os.path.abspath(__file__))
 M.save(os.path.join(here,"strider.json"),[[n,p,[round(c*BIG,3) for c in at]] for n,p,at in bones])
 print("MODEL glows",[[round(float(c)*BIG,2) for c in g] for g in GLOW],"eyes",[[round(c*BIG,3) for c in e] for e in EYES])
@@ -229,7 +229,7 @@ for m in (1,-1):
     for i in range(6): u=i/5; a=V(m*(.012+.03*u),1.79+.022*u,-1.25+.1*u); M.spike("head",a,a+V(0,-.03,.004),.0075,OLD,BONE,4)
     for i,L in enumerate((.36,.2,.42,.12,.3,.17)):       # fan spines, some of them snapped
         a=V(m*(.06+.004*i),1.935-.016*i,-.9+.012*i); t_=1.15-i*.31; d=V(m*(.42+.1*i),np.sin(t_),.62+.05*i); d/=np.linalg.norm(d); M.tufts([a],[d*L],[.011],[BONE],[OLD],head[None],5,bend=[V(0,.022*L/.36,0)])
-M.P=[p*BIG for p in M.P]
+M.P=[p*BIG for p in M.P]; M.T=[t*BIG for t in M.T]
 M.save(os.path.join(here,"strider_bones.json"),[[n,p,[round(c*BIG,3) for c in at]] for n,p,at in bones])
 # The relay it is carrying, at full size: dented case, orange band, mast, dish and a torn bracket
 R_=Body(); W_,O_,K_,G_='d9dee0','db603a','27323c','8a98a0'

@@ -46,6 +46,19 @@ func fresh(away=20.):
  g.stamina=75.
  place(q,b.p)
 
+# Walk straight at a spot from the side and return the closest you ever got to its middle
+func press(spot,frames=90):
+ var side=b.face.cross(Vector3.UP)
+ var q=spot+side*3.
+ place(g.world.ground(q.x,q.z))
+ var near=INF
+ for i in frames:
+  q=g.pos-side*4.5*DT
+  if (g.pos-spot).dot(side)>0.: place(g.world.ground(q.x,q.z))
+  b.bump(DT)
+  near=minf(near,Vector2(g.pos.x-spot.x,g.pos.z-spot.z).length())
+ return near
+
 func run(game):
  g=game
  b=g.strider
@@ -63,6 +76,12 @@ func run(game):
   assert(hop<.5,"Jumped "+str(hop))
   went+=hop
  assert(went>80. and b.state=="walk" and from.distance_to(b.p)>20.)
+ # Solid legs, but you can run underneath
+ b.speed=0.
+ b.pose(0.)
+ var leg=b.body.solid()[-1][1]
+ assert(press(leg)>.45,"Walked through a leg")
+ assert(press(b.p)<.2,"Can't get under it")
  # Skilled and careless hunts both work; only the careless one hurts
  fresh()
  var good=hunt(true)
@@ -80,6 +99,12 @@ func run(game):
  place(g.pos,b.p)
  assert(g.combat.take(28.,b.p,true)=="blocked" and g.combat.health<100. and g.combat.health>80.)
  g.combat.blocking=false
+ # On the ground its body is solid too, and you can still reach the relay from there
+ for i in 60: b.pose(DT)
+ assert(press(b.p)>1.,"Walked through its body")
+ place(g.pos,b.p)
+ g.find_target()
+ assert(b.prompt().contains("relay") and b.in_reach(g.combat.REACH)!=null)
  # Down: cut the relay in two goes, keep progress when it gets up
  place(b.p-b.face.rotated(Vector3.UP,PI/2.)*3.,b.p)
  g.find_target()

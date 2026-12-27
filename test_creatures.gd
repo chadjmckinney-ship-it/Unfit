@@ -32,6 +32,10 @@ func hush():
  g.creatures.herd_day=g.creatures.night_day
  g.creatures.herd_wait=INF
  g.creatures.roam_wait=INF
+ g.creatures.shards.day=g.creatures.night_day
+ g.creatures.shards.killed=g.creatures.shards.COUNT
+# How many are about, leaving out Shardbacks, which have a test of their own
+func about(): return g.creatures.all.filter(func(c): return c.kind!="shardback").size()
 func jab():
  return g.combat.attack() and g.combat.land()!=null
 func step(clock=1500.):
@@ -170,6 +174,7 @@ func run(game,home):
  fight.blocking=false
 
  await defense()
+ sights()
  # Four open bites: down, next morning, meals gone, supplies kept
  c=await fresh("grimmaw",g.world.ground(0.,-13.))
  c.state="stalk"
@@ -304,19 +309,19 @@ func run(game,home):
  beasts.howled=false
  g.elapsed=0.
  for i in 60: step(1500.)
- assert(beasts.howled and beasts.all.size()==1)
+ assert(beasts.howled and about()==1)
  beasts.night_day=-1
  g.elapsed=g.Clock.DAY
  beasts.spawn_wait=0.
  step(1500.)
- assert(beasts.all.size()==2)
+ assert(about()==2)
  await settlements(home)
  await roamers(home)
  beasts.clear_wild()
  beasts.herd_day=-1
  g.elapsed=2.*g.Clock.DAY
  step(20.)
- assert(beasts.all.size()>=3,"Herd "+str(beasts.all.size()))
+ assert(about()>=3,"Herd "+str(about()))
  beasts.clear_wild()
 
  beasts.herd_day=0
@@ -544,6 +549,49 @@ func roamers(home):
  b.companion=pet
  b.all.append(pet)
  g.elapsed=g.Clock.DAY
+
+# The crosshair sits midway between the sling's prongs, and that is where the stone goes
+func sights():
+ var f=g.combat
+ var was=[f.held,f.cooldown,g.bag[1],g.pitch]
+ g.creatures.clear_wild()
+ f.held=2
+ f.blocking=false
+ f.cooldown=0.
+ f.swing=0.
+ g.pitch=.2
+ g.update_camera()
+ # Across and up from the crosshair, as a share of the distance ahead
+ var seen=func(p):
+  var q=g.cam.global_transform.affine_inverse()*p
+  return Vector2(q.x,q.y)/-q.z
+ var tips=func(): return f.arms.FORK.map(func(t): return seen.call(f.models[2].global_transform*t))
+ for i in 90: f.pose(DT)
+ var t=tips.call()
+ assert(absf(t[0].x+t[1].x)<.012 and absf(t[0].y-t[1].y)<.012 and t[0].x<-.06 and t[1].x>.06 and t[0].y<.0 and t[0].y>-.09,"Sling sights "+str(t))
+ # Still between them at a run
+ for i in 60:
+  f.arms.stir=1.
+  f.arms.gait+=.3
+  f.pose(DT)
+  t=tips.call()
+  assert(t[0].x<-.05 and t[1].x>.05,"Sling sways off the crosshair "+str(t))
+ g.bag[1]=5
+ var had=f.shots.size()
+ assert(f.attack() and f.shots.size()==had+1 and g.bag[1]==4)
+ var stone=f.shots[-1].node
+ for i in 12:
+  f.fly(DT)
+  if f.shots.is_empty(): break
+  assert(absf(seen.call(stone.global_position).x)<.002,"The stone left the crosshair line")
+ for s in f.shots: s.life=0.
+ f.fly(DT)
+ f.held=was[0]
+ f.cooldown=was[1]
+ f.swing=0.
+ g.bag[1]=was[2]
+ g.pitch=was[3]
+ g.update_camera()
 
 # Dodge, parry, and a thrust that connects mid-swing
 func defense():

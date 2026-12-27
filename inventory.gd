@@ -15,8 +15,8 @@ const LEGACY_SLOTS={"log_rack":2,"stone_pile":2,"large_chest":32,
 const BULK={"log_rack":"timber","stone_pile":"stone","outpost_rack":"timber","outpost_bin":"stone"}
 const CABINETS=["cupboard","outpost_cabinet"]
 const CHESTS=["chest","large_chest"]
-const EQUIP={"cutter_mk2":"Cutter mod","scanner_mk2":"Visor","hide_vest":"Body","hide_cloak":"Cape","field_pack":"Backpack","spear":"Spear","sling":"Sling","grader":"Grader"}
-const GEAR_KG={"cutter_mk2":.8,"scanner_mk2":.3,"hide_vest":3.,"hide_cloak":2.,"field_pack":1.,"spear":1.5,"sling":.4,"grader":3.}
+const EQUIP={"cutter_mk2":"Cutter mod","scanner_mk2":"Visor","hide_vest":"Body","hide_cloak":"Cape","field_pack":"Backpack","shell_guard":"Off arm","spear":"Spear","sling":"Sling","grader":"Grader"}
+const GEAR_KG={"cutter_mk2":.8,"scanner_mk2":.3,"hide_vest":3.,"hide_cloak":2.,"field_pack":1.,"shell_guard":2.5,"spear":1.5,"sling":.4,"grader":3.}
 var g
 var defs={}
 var slots=[]
@@ -49,6 +49,7 @@ func setup(game):
  define("alloy_ore","Alloy ore","Materials",1.,30,"Mine rusty seams in the Capwood. Smelt 3 ore with 2 timber at a Frontier Field Forge.")
  define("hardcap","Hardcap","Materials",.55,30,"Tough, red fruiting bodies gathered beneath the Cinder Canopy.")
  define("spore_leather","Spore leather","Materials",.4,30,"Flexible violet plates from the margins of Spore Gardens.")
+ define("shell_plate","Shell plate","Materials",.6,20,"Living slate from a Shardback's back. Used to make a Shell Guard.")
  define("haunch","Raw haunch","Food",1.,20,"Cook at a heater or offer to a winded Grimmaw.")
  for r in g.RECIPES:
   define(r.id,r.name,"Gear",GEAR_KG.get(r.id,1.),1,r.desc)
@@ -454,8 +455,8 @@ static func valid_slots(list,n,kind):
    if kind in CABINETS or s[1]>30: return false
   elif id in EQUIP:
    if kind in CABINETS or s[1]!=1: return false
-  elif id=="haunch":
-   if s[1]>20: return false
+  elif id in ["haunch","shell_plate"]:
+   if s[1]>20 or (kind in CABINETS and id=="shell_plate"): return false
   else:
    var row=Food.FOODS.find_custom(func(d): return d.id==id)
    if row<0 or s[1]>(20 if Food.FOODS[row].need.is_empty() else 10): return false

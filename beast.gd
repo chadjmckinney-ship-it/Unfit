@@ -3,11 +3,13 @@ extends Node3D
 # The game keeps turning its plain hip, head and tail nodes; follow() copies those onto the
 # skeleton and adds what they can't do: knees, hocks, paws, jaw and breathing.
 
-const MODELS={"grimmaw":preload("res://models/grimmaw.res"),"fleetling":preload("res://models/fleetling.res"),"strider":preload("res://models/strider.res"),"strider_bones":preload("res://models/strider_bones.res")}
+const MODELS={"shardback":preload("res://models/shardback.res"),"shardback_ball":preload("res://models/shardback_ball.res"),"grimmaw":preload("res://models/grimmaw.res"),"fleetling":preload("res://models/fleetling.res"),"strider":preload("res://models/strider.res"),"strider_bones":preload("res://models/strider_bones.res")}
 # How each one moves. Pairs are walk then run. toe runs from the last leg joint to the ball of the foot, front then hind.
 const WAYS={
  "grimmaw":{"toe":[Vector3(0,-.15,-.17),Vector3(0,-.22,-.26)],"runs":[2.9,6.],"stride":[1.15,2.5],"trot":0.,"top":6.5,"duty":[.62,.3],"lift":[.17,.3,.24],"bounce":.05,"pitch":.09,"arch":.13,"gallop":[.5,0.,.62,.12]},
  "fleetling":{"toe":[Vector3(0,-.355,-.095),Vector3(0,-.445,-.13)],"tip":-.04,"lock":.3,"fold":[1.1,1.8,.75,1.2],"runs":[2.6,7.],"stride":[.95,3.3],"trot":.32,"top":9.,"duty":[.62,.25],"lift":[.13,.26,.2],"bounce":.1,"pitch":.1,"arch":.14,"gallop":[.46,0.,.56,.08]},
+ # Low and wide: size scales the dips and sways, which are set for taller animals
+ "shardback":{"toe":[Vector3(0,-.062,-.045),Vector3(0,-.075,-.075)],"runs":[1.8,3.4],"stride":[.44,.95],"trot":.14,"top":3.,"duty":[.64,.42],"lift":[.055,.09,.08],"bounce":.022,"pitch":.07,"arch":.05,"gallop":[.5,0.,.62,.12],"size":.3},
  # Walks by its own rules, in strider_body.gd
  "strider":{"toe":[Vector3(0,-1.72,-.04),Vector3(0,-1.96,-.34)],"tip":-.3,"lock":.22,"fold":[1.05,1.6,.7,1.1]}}
 const SHADER=preload("res://beast.gdshader")
@@ -35,11 +37,24 @@ var limbs=[]
 # Belly down, forearms out in front, hind feet tucked beside it
 const LIE={"f":[-.6,2.1,-1.5],"h":[.9,-1.45,1.95]}
 var breath=randf()*6.
+# Where the game wants each foot, on top of the walk: front left, hind left, front right, hind right
+var paws=[Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO]
+# The Shardback curls until its other model, the ball, can take over
+var ball=null
+var curled=0.
+const TUCK={"chest":-.7,"neck":-.8,"head":-.7,"tail1":.9,"tail2":.8,"tail3":.6}
+const FOLD={"f":[1.,.9,-1.1],"h":[-.9,-1.,1.2]}
+const BALL=.275
 
 static func material(bare):
  if plain==null:
   plain=ShaderMaterial.new()
   plain.shader=SHADER
+  var skins=Texture2DArray.new()
+  skins.create_from_images(preload("res://models/skins.res").get_meta("layers"))
+  plain.set_shader_parameter("skins",skins)
+  # The same painted rock as the crags
+  preload("res://landing_surfaces.gd").bind_material(plain,2)
   flayed=plain.duplicate()
   flayed.set_shader_parameter("skinned",1.)
  return flayed if bare else plain
@@ -64,6 +79,13 @@ func setup(kind):
  body.skin=bones.create_skin_from_rest_transforms()
  body.skeleton=NodePath("..")
  measure()
+ if kind=="shardback":
+  ball=MeshInstance3D.new()
+  ball.mesh=MODELS.shardback_ball
+  ball.material_override=material(false)
+  ball.position.y=BALL
+  ball.visible=false
+  add_child(ball)
 
 # Each leg's bones flattened to its bending plane as (y,z), and the ball of the foot it stands on
 func measure():
@@ -97,6 +119,7 @@ func follow(c,dt,open):
  if index.has("jawl"):
   bend("jawl",-jaw*.75,jaw*.6)
   bend("jawr",-jaw*.75,-jaw*.6)
+ elif index.has("jaw") and not index.has("neck2"): bend("jaw",-jaw*.6)
  var puff=0. if dead else sin(breath)*(.035 if tired else .014)
  bones.set_bone_pose_scale(index.chest,Vector3(1.+puff,1.+puff*.6,1.))
  # Undo the chest's swell further down so the head and paws hold still
@@ -116,7 +139,8 @@ func follow(c,dt,open):
  var duty=lerpf(way.duty[0],way.duty[1],run)
  phase=fposmod(phase+speed*dt/long,1.)
  var turn=phase*TAU
- var dip=going*(-.05-.02*run+lerpf(.014*cos(turn*2.),way.bounce*sin(turn-2.2),run))
+ var size=way.get("size",1.)
+ var dip=going*(size*(-.05-.02*run)+lerpf(.014*size*cos(turn*2.),way.bounce*sin(turn-2.2),run))
  var pitch=run*way.pitch*cos(turn-.9)
  var arch=-run*way.arch*cos(turn)
  var graze=grazing(c) if index.has("neck2") else 0.
@@ -131,8 +155,9 @@ func follow(c,dt,open):
  else:
   bend("neck",c.head.rotation.x*.35+steady*.5+going*(1.-run)*.035*cos(turn*2.+1.))
   bend("head",c.head.rotation.x*.65+steady*.5,c.head.rotation.y,c.head.rotation.z)
- lying=lerpf(lying,1. if c.state=="sleep" else 0.,1.-exp(-dt*5.))
+ lying=lerpf(lying,1. if c.state=="sleep" and not ball else 0.,1.-exp(-dt*5.))
  if dead: limp(dt)
+ elif ball and c.turned>.6: kick(c)
  else:
   var hips=Transform3D(Basis(Vector3.RIGHT,pitch),at("body")+Vector3(0,dip,0))
   var ribs=hips*Transform3D(Basis(Vector3.RIGHT,arch),at("chest")-at("body"))
@@ -160,14 +185,14 @@ func follow(c,dt,open):
     foot=1.4*smoothstep(.38,.84,u)-.2*smoothstep(.84,1.,u)
    # The heel peels up late in the step and folds on into the swing without a pause
    foot=(foot-1.2*smoothstep(duty*lerpf(.62,.2,run),duty+.38*(1.-duty),p))*going
-   var ball=l.ankle+l.toe+(heading*along+Vector3.UP*up)*going
-   if not l.front: ball.z-=.06*run
-   ball.y+=ball.x*slope.x+ball.z*slope.y
+   var spot=l.ankle+l.toe+(heading*along+Vector3.UP*up)*going+paws[i]
+   if not l.front: spot.z-=.06*size*run
+   spot.y+=spot.x*slope.x+spot.z*slope.y
    var parent=ribs if l.front else hips
    if l.has("m"):
-    stand(l,parent,ground,ball,foot*.8,folding(l,p,duty,run)*going,along*going)
+    stand(l,parent,ground,spot,foot*.8,folding(l,p,duty,run)*going,along*going)
     continue
-   var goal=parent.affine_inverse()*(ground*(ball-Basis(Vector3.RIGHT,foot)*l.toe))
+   var goal=parent.affine_inverse()*(ground*(spot-Basis(Vector3.RIGHT,foot)*l.toe))
    reach(l,goal-(l.root-at("chest" if l.front else "body")),foot-c.rig.rotation.x-pitch-(arch if l.front else 0.))
  if lying>.01:
   for l in limbs:
@@ -181,9 +206,40 @@ func follow(c,dt,open):
   bend("tail1",sin(breath*.6)*.05-pitch*1.4-(run*.45 if index.has("neck2") else 0.),wag*.6+sway)
   bend("tail2",run*.1*cos(turn-1.6),wag*.8+sway)
   bend("tail3",run*.12*cos(turn-2.3),wag+sway)
+ if ball: tuck(c,dt)
  # Eyes hang off the head node, so put it where the head bone really is
  var pose=bones.get_bone_global_pose(index.head)
  c.head.position=pose.origin
+
+# Head and tail come in, the feet fold away, and the ball rolls on from there
+func tuck(c,dt):
+ var shut=c.state in ["curl","roll","sleep"]
+ curled=move_toward(curled,1. if shut else 0.,dt/(.9 if c.state=="sleep" else .34 if shut else .5))
+ if shut or curled>.7:
+  if c.state=="roll": ball.rotation.x-=c.pace*dt/BALL
+  # It rocks back before it goes
+  elif c.state=="curl": ball.rotation.x=.55*smoothstep(.2,1.,curled)
+  else: ball.rotation.x=lerp_angle(ball.rotation.x,0.,1.-exp(-dt*7.))
+ var k=smoothstep(0.,1.,curled)
+ if k>0.:
+  for n in TUCK: bones.set_bone_pose_rotation(index[n],bones.get_bone_pose_rotation(index[n])*Quaternion(Vector3.RIGHT,TUCK[n]*k))
+  for l in limbs:
+   var to=FOLD[l.n[0]]
+   for q in [[l.i,to[0]],[l.j,to[1]],[l.k,to[2]]]: bones.set_bone_pose_rotation(q[0],bones.get_bone_pose_rotation(q[0]).slerp(Quaternion(Vector3.RIGHT,q[1]),k))
+ ball.visible=curled>.7
+ body.visible=not ball.visible
+ ball.scale=Vector3.ONE*lerpf(.88,1.,smoothstep(.7,1.,curled))
+ # A roll skips over the bumps
+ ball.position.y=BALL+(.035*absf(sin(ball.rotation.x*.9)) if c.state=="roll" else 0.)
+# On its back: every leg goes its own way, fast, and gets nowhere
+func kick(c):
+ for i in 4:
+  var l=limbs[i]
+  var u=breath*2.6+i*1.9
+  var way=1. if l.front else -1.
+  bones.set_bone_pose_rotation(l.i,Quaternion(Vector3.BACK,.18*sin(u*.7)*signf(l.root.x))*Quaternion(Vector3.RIGHT,.65*sin(u)))
+  bones.set_bone_pose_rotation(l.j,Quaternion(Vector3.RIGHT,way*(.45+.5*sin(u+1.1))))
+  bones.set_bone_pose_rotation(l.k,Quaternion(Vector3.RIGHT,-way*(.2+.5*sin(u+2.))))
 
 func tilt(c,dt):
  next_look-=dt

@@ -24,6 +24,7 @@ const RECIPES=[
  {"id":"spear","group":"Weapons","name":"Spear","desc":"15 damage up close, 6 stamina a strike. Double when it is winded or staggered","cost":[2,1,1,0,0,0],"line":"A sharpened stick. Your species conquered a planet with those. I’ve read the file twice."},
  {"id":"sling","group":"Weapons","name":"Sling","desc":"10 damage at range, 1 stone a shot","cost":[1,0,2,0,0,0],"line":"You intend to throw rocks at it. Statistically, for humans, this works."},
  {"id":"hide_vest","group":"Armor","name":"Hide Vest","desc":"20% less damage and 25% slower heat loss","cost":[0,0,2,0,0,3]},
+ {"id":"shell_guard","group":"Armor","name":"Shell Guard","desc":"Off-arm shield. Blocks cost 5 stamina instead of 10 and stop 90% instead of 75%","cost":[0,0,2,0,0,1],"parts":{"shell_plate":4},"line":"It grew that to keep things like you out. You have strapped it to your arm and gone back for more."},
  {"id":"hide_cloak","group":"Armor","name":"Hide Cloak","desc":"Heavy insulation: 40% slower heat loss at night","cost":[0,0,2,0,0,4]},
  {"id":"scanner_mk2","group":"Tools","name":"Visor Scanner Mk II","desc":"Extends Q scan range from 32m to 55m","cost":[0,0,0,1,1,0]},
  {"id":"field_pack","group":"Armor","name":"Expedition Pack","desc":"16 extra pack slots and 100 kg more carrying capacity","cost":[0,0,4,1,0,4]}]
@@ -205,6 +206,8 @@ func can_craft(r):
  var available=inventory.stock()
  for i in 6:
   if available[i]<r.cost[i]: return false
+ for id in r.get("parts",{}):
+  if inventory.stash(id)<r.parts[id]: return false
  return true
 
 func craft_recipe(idx):
@@ -214,9 +217,11 @@ func craft_recipe(idx):
   say(r.name+" is already crafted.",2.5,"WORKBENCH")
   return false
  if not can_craft(r):
-  say("Need "+builder.cost_text(r.cost)+" for "+r.name+".",3.0,"WORKBENCH")
+  var need=builder.cost_text(r.cost)
+  for id in r.get("parts",{}): need+=", %d %s"%[r.parts[id],inventory.defs[id].name.to_lower()]
+  say("Need "+need+" for "+r.name+".",3.0,"WORKBENCH")
   return false
- if not inventory.spend(r.cost): return false
+ if not inventory.spend(r.cost,r.get("parts",{})): return false
  gear[r.id]=true
  inventory.sync()
  if r.has("line"):
@@ -817,6 +822,7 @@ func update_harvest(dt):
  harvest_progress+=(dt*spd)/harvest_target.duration
  if harvest_target.kind not in ["rock","ore"] and (previous==0. or int(previous*9.)!=int(harvest_progress*9.)):
   world.timber.spray(harvest_hit)
+ if harvest_target.kind=="rock": creatures.shards.mined(harvest_target.pos)
  aim_beam(harvest_hit)
  if harvest_progress>=1.0:
   complete_harvest(harvest_target)
@@ -1357,6 +1363,7 @@ func verify():
  await shot("Beacon")
  await verify_food(base_p)
  await preload("res://test_creatures.gd").new().run(self,base_p)
+ await preload("res://test_shardback.gd").new().run(self,base_p)
  var graded_y=await verify_grader()
  # Trigger distress beacon
  set_player_pos(base_p+Vector3(0.55,0.05,0.4))
@@ -1421,6 +1428,7 @@ func verify():
  preload("res://test_capwood.gd").verify(self)
  await preload("res://test_forge.gd").verify(self)
  preload("res://test_settlement.gd").verify(self)
+ await preload("res://test_capwood_life.gd").new().run(self)
  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
  print("PASS harvest trees/rocks, pickups, timber/stone build, workbench, gear, build tabs, snapping, dismantle, physics, shelter, heater, beacon, food, creatures, combat, save and reload")
  get_tree().quit()

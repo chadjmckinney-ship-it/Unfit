@@ -169,14 +169,18 @@ func details(r):
   for i in 3:
    text_at(921+i*79,341,["HAVE","NEED","SHORT"][i],14,DIM,hud.mono,68,HORIZONTAL_ALIGNMENT_RIGHT)
  var row=0
+ # The six pack counters, then anything else it is made of: name, colour, have, need
+ var rows=[]
  for k in r.cost.size():
-  if r.cost[k]==0: continue
-  var count=supply[k]
-  var want=r.cost[k]
+  if r.cost[k]>0: rows.append([game.LABELS[k],game.TINT[k],supply[k],r.cost[k]])
+ for id in r.get("parts",{}): rows.append([game.inventory.defs[id].name,"9a8b7b",game.inventory.stash(id),r.parts[id]])
+ for line in rows:
+  var count=line[2]
+  var want=line[3]
   var shortfall=0 if owned else maxi(0,want-count)
   var y=377+row*38
-  box(751,y-12,10,10,Color(game.TINT[k]))
-  text_at(771,y,game.LABELS[k],18,RED if shortfall else WHITE,hud.bold)
+  box(751,y-12,10,10,Color(line[1]))
+  text_at(771,y,line[0],18,RED if shortfall else WHITE,hud.bold)
   if owned:
    text_at(1035,y,str(want),18,WHITE,hud.mono,112,HORIZONTAL_ALIGNMENT_RIGHT)
   else:
@@ -247,6 +251,15 @@ func illustration(id,p,s):
    for x in [-39,35]: box(x,-5,6,14,GOLD)
    stroke(10,-3,22,-3,"baffee",1.7)
    stroke(16,-9,16,3,"baffee",1.7)
+  "shell_guard":
+   shape([-30,-20,-8,-34,18,-31,31,-12,28,14,8,34,-17,31,-32,8],"3f3730")
+   shape([-28,-19,-8,-32,17,-29,24,-14,2,-8,-24,-8],"a08f7d")
+   shape([-31,-6,-3,-12,29,-13,29,3,4,8,-28,8],"857565")
+   shape([-28,8,3,3,28,3,25,16,7,32,-16,29],"6f6153")
+   stroke(-24,-8,2,-8,"d0bfab",2.)
+   stroke(-28,8,4,8,"c2b19d",2.)
+   shape([-18,-22,-9,-27,-3,-22,-12,-18],"b08a3c")
+   shape([10,18,18,14,20,20,12,25],"b08a3c")
   "spear":
    stroke(-32,34,21,-19,"754435",6.)
    stroke(-34,33,20,-21,"eab37e",2.)

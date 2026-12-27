@@ -10,6 +10,9 @@ const SPEAR_COST=6.
 const SWING=.46
 const STRIKE=.15
 const BLOCK_COST=10.
+# A Shardback shell on the off arm: cheaper blocks that stop more
+const GUARD_COST=5.
+const GUARD_LEAK=.1
 # Raise the block this soon before a bite to turn it aside
 const PARRY=.25
 const DODGE_COST=12.
@@ -36,6 +39,8 @@ var dodging=0.
 var dodge_wait=0.
 var dodge_dir=Vector3.ZERO
 var kick=Vector3.ZERO
+# Metres a second, when something knocks you back
+var shove=Vector3.ZERO
 var mark=0.
 var mark_big=false
 var freeze=0.
@@ -56,6 +61,7 @@ func setup(game):
  pose(0.)
 
 func max_health(): return BASE_HEALTH+g.food.total("health")
+func block_cost(): return GUARD_COST if g.has_gear("shell_guard") else BLOCK_COST
 func has(id): return id=="cutter" or g.has_gear(id)
 
 func select(i):
@@ -77,6 +83,10 @@ func tick(dt):
  dodge_wait=max(0.,dodge_wait-dt)
  mark=max(0.,mark-dt*4.)
  kick=kick.lerp(Vector3.ZERO,min(1.,dt*9.))
+ if shove!=Vector3.ZERO:
+  g.player.move_and_collide(shove*dt)
+  g.pos=g.player.position-g.position
+  shove=shove.move_toward(Vector3.ZERO,dt*24.)
  scatter(dt)
  flash=max(0.,flash-dt*1.8)
  since_hit+=dt
@@ -130,7 +140,7 @@ func felt(c,by):
   freeze=.07
   kick=Vector3(.016,0,0)
  var from=g.pos+Vector3.UP*1.35
- var middle=c.position+Vector3.UP*(.95 if c.kind=="grimmaw" else 1.1)
+ var middle=c.position+Vector3.UP*g.creatures.MIDDLE[c.kind][2]
  burst(middle+(from-middle).normalized()*.45,"ff8a70",11 if c.state in ["winded","stagger"] else 7)
 
 func pose(dt):
@@ -236,10 +246,10 @@ func take(amount,from,heavy=false):
   return "parried"
  var result="hit"
  if g.has_gear("hide_vest"): amount*=.8
- var effort=BLOCK_COST*(2. if heavy else 1.)
+ var effort=block_cost()*(2. if heavy else 1.)
  if blocking and g.stamina>=effort and facing:
   g.stamina-=effort
-  amount*=.5 if heavy else .25
+  amount*=.5 if heavy else (GUARD_LEAK if g.has_gear("shell_guard") else .25)
   result="blocked"
   g.creatures.sound("clang")
   burst(hands,"ffd489",6)
@@ -265,6 +275,7 @@ func down():
  dodging=0.
  strike=-1.
  kick=Vector3.ZERO
+ shove=Vector3.ZERO
  g.creatures.clear_wild()
  g.trip.recover()
  g.yaw=0.
