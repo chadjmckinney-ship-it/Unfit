@@ -14,6 +14,13 @@ func model(builder, parent, id, size = Vector3.ZERO):
 			var mat = builder.pbr_mats[pair[1]].duplicate()
 			mat.set_shader_parameter("furniture_uv", true)
 			finishes[pair[0]] = mat
+		# Pale dressed faces catch less direct lamplight on the loft.
+		for key in ["oak","honey","heart"]:
+			var deck = finishes[key].duplicate()
+			for tone in ["base_col","dark_col","light_col"]:
+				deck.set_shader_parameter(tone,deck.get_shader_parameter(tone).lightened(.115))
+			deck.set_shader_parameter("bump_strength",.19)
+			finishes["deck_"+key] = deck
 		finishes.iron = _finish("413c39", .72, .62)
 		finishes.plate = builder.pbr_mats.hull_slate
 		finishes.band = builder.pbr_mats.hull_iron
@@ -28,9 +35,15 @@ func model(builder, parent, id, size = Vector3.ZERO):
 		finishes.cord = finishes.hide.duplicate()
 		finishes.cord.albedo_color = Color("dfb376")
 		finishes.cord.uv1_scale = Vector3(11.,11.,11.)
-	if not meshes.has(id):
+	# Bounded variation for repeated rooms. Keep each run facing the same
+	# direction even when a player flips a floor by half a turn.
+	var variant = builder._finish_seed(parent.position) % 8 if id == "floor" else 0
+	var key_id = "floor%d" % variant if id == "floor" else id
+	if not meshes.has(key_id):
 		seed_index = 0
 		match id:
+			"floor": _floor(variant)
+			"stairs": _stairs(builder.GRID, builder.WALL_H)
 			"table": _table()
 			"chair": _chair()
 			"chest": _chest(size)
@@ -47,10 +60,17 @@ func model(builder, parent, id, size = Vector3.ZERO):
 			st.set_material(finishes[finish])
 			st.index()
 			st.commit(mesh)
-		meshes[id] = mesh
+		meshes[key_id] = mesh
 		surfaces.clear()
 	var instance = MeshInstance3D.new()
-	instance.mesh = meshes[id]
+	instance.mesh = meshes[key_id]
+	if id == "floor":
+		var axis = parent.basis.x
+		if (axis.z if builder._log_axis_is_z(axis) else axis.x) < 0.:
+			instance.rotation.y = PI
+		instance.name = "Floorboards"
+	elif id == "stairs":
+		instance.name = "Treads"
 	parent.add_child(instance)
 
 func _finish(tone, roughness, metal = 0.0):
@@ -129,6 +149,144 @@ func _pin(key, a, b, radius, sides = 10):
 				st.set_uv(Vector2(delta.dot(u),delta.dot(axis.cross(u)))*radius)
 				st.set_uv2(seed)
 				st.add_vertex(end + delta*radius)
+
+# The first box is the continuous deck. Each rim is half a beam so
+# adjoining panels build up a single full-width bearing at the joint.
+const JOISTS = [-.34, .34]
+const ROWS = [-1., -.736, -.428, -.172, .123, .426, .692, 1.]
+
+func floor_parts():
+	var parts = [[Vector3(0,-.036,0),Vector3(2.,.072,2.)]]
+	for side in [-1,1]:
+		parts.append([Vector3(.955*side,-.16,0),Vector3(.09,.176,2.)])
+		parts.append([Vector3(0,-.15,.955*side),Vector3(1.82,.156,.09)])
+	for x in JOISTS:
+		parts.append([Vector3(x,-.156,0),Vector3(.142,.168,1.82)])
+	return parts
+
+func _floor(variant):
+	# A dark tongue closes the narrow seams on both faces against light.
+	_board("seam", Vector3(0,-.036,0), Vector3(1.996,.022,1.996), .002)
+	for i in ROWS.size()-1:
+		var left = -1.
+		var cuts = [1.]
+		if i % 2 == 1:
+			cuts.push_front(JOISTS[(i / 2 + variant) % 2])
+		for right in cuts:
+			# Interrupted rows run flush through the panel edge with matching
+			# grain. The others end at the rim, breaking the square tile outline.
+			var run = i % 2 == 1
+			var tone = (i + (0 if run else variant)) % 5
+			var key = ["oak","honey","oak","heart","honey"][tone]
+			var grain = i * 2.384 + (0. if run else variant * 1.13)
+			_plank("deck_"+key, left, right, ROWS[i], ROWS[i+1], grain, run)
+			left = right
+	for part in floor_parts().slice(1):
+		_board("peg",part[0],part[1],.013)
+	# Peg through the lap at each bearing. Recess the shank in the beam.
+	for x in [-.955,-.34,.34,.955]:
+		for side in [-1,1]:
+			var foot = Vector3(x,-.248 if absf(x)>.9 else -.228,side*.954)
+			_pin("oak",foot+Vector3.UP*.024,foot+Vector3.DOWN*.005,.021)
+
+func _plank(key, left, right, front, back, grain, run):
+	var st = _surface(key)
+	var mid = (front+back)*.5
+	var previous = []
+	var start = run and left == -1.
+	var uv_offset = (1. if start else -1.) if run else 0.
+	var finish = run and right == 1.
+	var xs = [left,lerpf(left,right,.33),lerpf(left,right,.69),right]
+	if not start: xs.insert(1,left+.006)
+	if not finish: xs.insert(xs.size()-1,right-.006)
+	for x in xs:
+		var edge = (x == left and not start) or (x == right and not finish)
+		var cut = .004 if edge else 0.
+		var bevel = .005 + .0017*sin(grain*7. + x*PI*2.)
+		var a = front + .001
+		var b = back - .001
+		var top = -cut
+		var base = -.072 + cut
+		var ring = [Vector3(x,base,a+bevel),Vector3(x,base,b-bevel),
+			Vector3(x,base+bevel,b),Vector3(x,top-bevel,b),Vector3(x,top,b-bevel),
+			Vector3(x,top,a+bevel),Vector3(x,top-bevel,a),Vector3(x,base+bevel,a)]
+		for j in 8:
+			var k = (j+1)%8
+			if not previous.is_empty():
+				_facet(st,previous[j],ring[k],ring[j],grain,mid,uv_offset)
+				_facet(st,previous[j],previous[k],ring[k],grain,mid,uv_offset)
+			if x == left or x == right:
+				var c = Vector3(x,-.036,mid)
+				_facet(st,c,ring[j] if x==right else ring[k],ring[k] if x==right else ring[j],grain,mid,uv_offset)
+		previous = ring
+
+func _facet(st,a,b,c,grain,mid,uv_offset):
+	st.set_normal((c-a).cross(b-a).normalized())
+	st.set_uv2(Vector2(grain,0.))
+	for p in [a,b,c]:
+		st.set_uv(Vector2(p.z-mid+.72*p.y,p.x+uv_offset))
+		st.add_vertex(p)
+
+func _stairs(span, height):
+	var count = 9
+	var pitch = span/count
+	var rise = height/(count+1)
+	var thick = .128
+	for i in count:
+		var y = (i+1)*rise
+		var z = span*.5 - (i+.5)*pitch
+		var front = z + pitch*.5 + (.035 if i>0 else 0.)
+		var back = z - pitch*.5 - (.015 if i<count-1 else -.05)
+		var depth = front - back
+		var centre = (front + back)*.5
+		var tone = ["honey","oak","oak","heart","oak"][i%5]
+		_board(tone,Vector3(0,y-thick*.5,centre),Vector3(1.96,thick,depth),.016)
+		for side in [-1,1]:
+			var pin = Vector3(side*.788,y,z)
+			_pin("peg",pin-Vector3.UP*.015,pin+Vector3.UP*.0015,.018)
+	# Cut the shoulders out of each diagonal support, leaving a horizontal
+	# seat under every tread and a plumb face against the landing.
+	for side in [-1,1]:
+		_stringer(side*.788,count,pitch,rise,thick)
+	# A short ledger ties the tops of both stringers into the floor rim.
+	_board("peg",Vector3(0,height-.227,-span*.5+.025),Vector3(1.80,.31,.05),.006)
+	for side in [-1,1]:
+		var pin = Vector3(.788*side,height-.154,-span*.5+.05)
+		_pin("oak",pin-Vector3.BACK*.02,pin+Vector3.BACK*.004,.022)
+
+func _stringer(x,count,pitch,rise,thick):
+	var st = _surface("peg")
+	var slope = Vector2(-pitch,rise).normalized()
+	var seed = Vector2(6.21 if x<0 else 8.72,0.)
+	var half = .088
+	var start = count*pitch*.5
+	var profile = [Vector2(start,0.)]
+	for i in count:
+		var y = (i+1)*rise-thick
+		profile.append(Vector2(start-i*pitch,y))
+		profile.append(Vector2(start-(i+1)*pitch,y))
+	profile.append(Vector2(-start,count*rise-thick-.268))
+	profile.append(Vector2(start-pitch*(1.+.268/rise-thick/rise),0.))
+	var indices = Geometry2D.triangulate_polygon(PackedVector2Array(profile))
+	for side in [-1,1]:
+		for i in range(0,indices.size(),3):
+			for k in ([0,1,2] if side>0 else [0,2,1]):
+				var p = profile[indices[i+k]]
+				st.set_normal(Vector3.RIGHT*side)
+				st.set_uv2(seed)
+				st.set_uv(Vector2(p.cross(slope),p.dot(slope)))
+				st.add_vertex(Vector3(x+side*half,p.y,p.x))
+	for i in profile.size():
+		var a = profile[i]
+		var b = profile[(i+1)%profile.size()]
+		var n = Vector3(0,a.x-b.x,b.y-a.y).normalized()
+		for k in [0,2,1,2,3,1]:
+			var p = a if k<2 else b
+			var offset = -half if k%2==0 else half
+			st.set_normal(n)
+			st.set_uv2(seed)
+			st.set_uv(Vector2(offset,p.dot(slope)))
+			st.add_vertex(Vector3(x+offset,p.y,p.x))
 
 func _bolt(x, y, z):
 	var tip = Vector3(x,y,z)

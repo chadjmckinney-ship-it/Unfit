@@ -233,6 +233,59 @@ static func verify_steps(g):
  g.cam.global_transform=camera
  print("PASS both stone entrances, preview, costs, low ends, rotated doorway walk, reload and refund")
 
+static func verify_loft(g):
+ var b=g.builder
+ var prev=g.pos
+ var camera=g.cam.global_transform
+ var yaw=.43
+ var axes=Basis(Vector3.UP,yaw)
+ var p=Vector3(0.,6.,7.)
+ var landing=p-axes.z*b.GRID+Vector3.UP*b.WALL_H
+ b.place_piece("floor",p+axes.z*b.GRID,yaw)
+ b.place_piece("floor",p,yaw+PI)
+ var upper=b.place_piece("floor",landing,yaw+PI*.5)
+ var stairs=b.place_piece("stairs",p,yaw)
+ var deck_mesh=upper.node.get_node("Floorboards").mesh
+ var stair_mesh=stairs.node.get_node("Treads").mesh
+ assert(stair_mesh.get_aabb().end.y<b.WALL_H and stair_mesh.get_aabb().position.y>=-.001)
+ assert(b.pieces[0].node.get_node("Floorboards").global_basis.x.dot(b.pieces[1].node.get_node("Floorboards").global_basis.x)>.999)
+ for reload in [false,true]:
+  if reload: b.deserialize(b.serialize())
+  await g.get_tree().process_frame
+  await g.get_tree().physics_frame
+  upper=b.pieces[2]
+  stairs=b.pieces[3]
+  assert(upper.node.get_node("Floorboards").mesh==deck_mesh and stairs.node.get_node("Treads").mesh==stair_mesh)
+  var under=upper.node.to_global(Vector3(0,-.5,0))
+  var up=ray(g,under,Vector3.UP)
+  assert(up.collider==upper.body and absf(up.position.y-landing.y+.072)<.003)
+  var joist=ray(g,under+upper.node.global_basis.x*.34,Vector3.UP)
+  assert(joist.collider==upper.body and absf(joist.position.y-landing.y+.24)<.003)
+  assert(ray(g,under+Vector3.UP*.34,axes.z*.23).is_empty())
+  for z in [.8,0.,-.8]:
+   var centre=stairs.node.to_global(Vector3(0,(1.-z)*b.WALL_H*.5, z))
+   var ramp=ray(g,centre+Vector3.UP*.3,Vector3.DOWN*.6)
+   assert(ramp.collider==stairs.body and ramp.normal.y>.61)
+   assert(ray(g,centre+Vector3.UP*.68-axes.x*1.1,axes.x*2.2).is_empty())
+   if z==0.: assert(ray(g,centre-Vector3.UP*.65-axes.x*1.1,axes.x*2.2).is_empty())
+ g.set_player_pos(p+axes.z*1.68+Vector3.UP*.04)
+ for i in 12: g.move_player(1./60.,Vector3.ZERO,false)
+ for i in 110:
+  g.move_player(1./60.,-axes.z,false)
+  if (g.pos-p).dot(axes.z)<-1.65: break
+ assert((g.pos-p).dot(axes.z)<-1.6 and absf(g.pos.y-landing.y)<.04,"Timber ascent "+str(g.pos))
+ for i in 110:
+  g.move_player(1./60.,axes.z,false)
+  if (g.pos-p).dot(axes.z)>1.65: break
+ assert((g.pos-p).dot(axes.z)>1.6 and absf(g.pos.y-p.y)<.04,"Timber descent "+str(g.pos))
+ assert(b.remove_piece(stairs)==b.piece_def("stairs").cost)
+ b.clear_all()
+ await g.get_tree().process_frame
+ await g.get_tree().physics_frame
+ g.set_player_pos(prev)
+ g.cam.global_transform=camera
+ print("PASS timber loft, open joist bays, rotated stairs, ascent, descent, reload and refund")
+
 static func verify_log_walls(g):
  var b=g.builder
  var yaw=PI*.25
@@ -384,4 +437,5 @@ static func verify(g):
  await verify_border(g)
  await verify_steps(g)
  await verify_log_walls(g)
+ await verify_loft(g)
  print("PASS wreck, pod, spires, tree forms, ",row.size()," build pieces, roof valleys, storage contents and interaction")

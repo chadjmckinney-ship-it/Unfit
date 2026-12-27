@@ -930,17 +930,8 @@ func build_visuals(parent, id, is_ghost = false):
 	match id:
 		"core", "bed":
 			Settlement.model(world, parent, id)
-		"floor":
-			# 6-plank timber deck with underside joists & corner alloy brackets
-			for j in 6:
-				var z = -0.825 + j * 0.33
-				_pbox(parent, Vector3(0, -0.04, z), Vector3(1.98, 0.08, 0.305), "wood_plank1" if j % 2 == 0 else "wood_plank2")
-			# Rim frame & joists underneath
-			for side in [-1, 1]:
-				_pbox(parent, Vector3(side * 0.94, -0.11, 0), Vector3(0.12, 0.14, 2.0), "wood_dark")
-				_pbox(parent, Vector3(0, -0.11, side * 0.94), Vector3(2.0, 0.14, 0.12), "wood_dark")
-				_pbox(parent, Vector3(side * 0.35, -0.13, 0), Vector3(0.09, 0.10, 1.84), "wood_beam")
-			_pbox(parent, Vector3(0, -0.13, 0), Vector3(1.84, 0.09, 0.10), "wood_beam")
+		"floor", "stairs":
+			furniture.model(self, parent, id)
 		"plank_wall", "plank_half_wall":
 			var height = _plank_height(id)
 			# Keep each backing board taller than wide for the grain direction.
@@ -1143,27 +1134,6 @@ func build_visuals(parent, id, is_ghost = false):
 			parent.add_child(rp)
 			_pcyl(rp, Vector3(1.0, 1.32, 0.19), 0.095, 0.095, 0.38, "log_trim", 12, Vector3(PI * 0.5, 0, 0))
 			_pcyl(rp, Vector3(1.0, 1.32, 0.384), 0.084, 0.084, 0.012, "wood_cut", 10, Vector3(PI * 0.5, 0, 0))
-		"stairs":
-			# Heavy bullnose timber treads, dual stringers, under-brace & outer handrails
-			var steps = 9
-			for i in steps:
-				var t = (i + 0.5) / float(steps)
-				var sy = t * WALL_H
-				var sz = lerpf(1.0, -1.0, t)
-				_pbox(parent, Vector3(0, sy - 0.04, sz), Vector3(1.86, 0.09, 0.28), "wood_plank2" if i % 2 == 0 else "wood_plank1")
-				_pbox(parent, Vector3(0, sy - 0.13, sz - 0.09), Vector3(1.82, 0.16, 0.05), "wood_dark")
-			var ang = atan2(WALL_H, 2.0)
-			var rlen = sqrt(WALL_H * WALL_H + 4.0)
-			for side in [-1, 1]:
-				# Stringer beam
-				_pbox(parent, Vector3(side * 0.94, WALL_H * 0.5 - 0.10, 0), Vector3(0.12, 0.22, rlen), "wood_dark", Vector3(ang, 0, 0))
-				# Outer handrail posts & sloped rail (clear of walking lane)
-				_pbox(parent, Vector3(side * 0.95, 0.48, 0.92), Vector3(0.08, 0.96, 0.08), "wood_beam")
-				_pbox(parent, Vector3(side * 0.95, WALL_H * 0.5 + 0.46, 0.0), Vector3(0.07, 0.92, 0.07), "wood_beam")
-				_pbox(parent, Vector3(side * 0.95, WALL_H + 0.44, -0.92), Vector3(0.08, 0.92, 0.08), "wood_beam")
-				_pbox(parent, Vector3(side * 0.95, WALL_H * 0.5 + 0.88, 0), Vector3(0.09, 0.08, rlen + 0.10), "wood_trim", Vector3(ang, 0, 0))
-				# Alloy post caps
-				_pbox(parent, Vector3(side * 0.95, 0.98, 0.92), Vector3(0.10, 0.04, 0.10), "alloy_mid")
 		"workbench":
 			# Detailed butcher-block bench, lower shelf with lumber/toolbox, pegged backboard with hanging tools, vise & holo pad
 			# Butcher-block top + metal edge trim
@@ -1536,7 +1506,9 @@ func build_colliders(body, id):
 		"foundation":
 			_add_box_col(body, Vector3(0, -0.12, 0), Vector3(2.0, 0.24, 2.0))
 		"floor":
-			_add_box_col(body, Vector3(0, -0.08, 0), Vector3(2.0, 0.16, 2.0))
+			# Flush walking surface, with the spaces below open between joists.
+			for part in furniture.floor_parts():
+				_add_box_col(body, part[0], part[1])
 		"wall", "plank_wall", "outpost_wall":
 			_add_box_col(body, Vector3(0, WALL_H * 0.5, 0), Vector3(2.0, WALL_H, 0.18))
 		"doorway", "outpost_doorway":
