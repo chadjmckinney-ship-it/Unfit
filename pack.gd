@@ -389,7 +389,9 @@ func button(r,text,ref,on=false):
  panel(r,Color("245062") if hover else (Color("164442") if on else TILE),ICE if on else EDGE)
  txt(r.position.x,r.position.y+r.size.y*.5+6,text,16,ICE if on else TEXT,hud.bold,r.size.x,HORIZONTAL_ALIGNMENT_CENTER)
 
+const ItemIcons=preload("res://item_icons.gd")
 func icon(id,p,s=1.):
+ if ItemIcons.draw(self,id,p,56.*s): return
  if id in g.food.pantry or id in inv.EQUIP or id=="cutter":
   hud.draw_item(self,id,p,s)
  elif id in ["timber","alloy_ore","hull_alloy"]:
@@ -439,6 +441,7 @@ func icon(id,p,s=1.):
   draw_set_transform(Vector2.ZERO,0.,Vector2.ONE)
 
 func draw_material(target,id,p,s=1.):
+ if ItemIcons.draw(target,id,p,56.*s): return
  target.draw_set_transform(p,0.,Vector2.ONE*s)
  match id:
   "timber":

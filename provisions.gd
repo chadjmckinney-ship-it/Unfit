@@ -258,8 +258,10 @@ func draw_status():
   box(x,586,119,3,LINE)
   box(x,586,119*clampf(ratio,0.,1.),3,ICE if i<pantry.SLOTS else hud.ORANGE)
 
+const ItemIcons=preload("res://item_icons.gd")
 # All icons share a 40-unit canvas for the rows, detail panel and ingredient list.
 func icon(id,p,s,canvas=self):
+ if ItemIcons.draw(canvas,id,p,42.*s): return
  canvas.draw_set_transform(p,0,Vector2.ONE*s)
  var tint=Color(TONES.get(id,"88ffe2"))
  var edge=tint.darkened(.41)

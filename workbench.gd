@@ -202,7 +202,9 @@ func shape(coords,color):
 func stroke(a,b,c,d,color,width=2.):
  canvas.draw_line(Vector2(a,b),Vector2(c,d),Color(color),width,true)
 
+const ItemIcons=preload("res://item_icons.gd")
 func illustration(id,p,s):
+ if ItemIcons.draw(canvas,id,p,88.*s): return
  canvas.draw_set_transform(p,0,Vector2.ONE*s)
  match id:
   "field_pack":

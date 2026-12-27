@@ -344,8 +344,10 @@ func toolbar(g):
    if on: rect(x+14,696,35,3,ICE)
   txt(Vector2(x+6,652),inv.key_label(i),14,ICE if on else PALE,mono)
 
+const ItemIcons=preload("res://item_icons.gd")
 # Reuse the same item art at both the HUD and pack scales.
 func draw_item(target,id,p,s):
+ if ItemIcons.draw(target,id,p,56.*s): return
  if id in game.food.pantry:
   game.provisions.icon(id,p,s*1.17,target)
  else:
