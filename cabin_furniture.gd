@@ -43,6 +43,7 @@ func model(builder, parent, id, size = Vector3.ZERO):
 			"large_chest": _chest(size, true)
 			"outpost_cabinet": _cabinet()
 			"log_rack": _frontier_rack()
+			"stone_pile": _frontier_pile()
 			"outpost_rack", "outpost_bin": _bulk_frame(size, id == "outpost_bin")
 		var mesh = ArrayMesh.new()
 		for key in surfaces:
@@ -360,6 +361,38 @@ func _frontier_rack():
 			_lashing(post+Vector3.UP*.843, .059)
 			_board("honey" if end>0 else "heart",Vector3(x+side*end*.027,.56,0),Vector3(.047,.961,.081),.008,Vector3(end*.808,0,0))
 		_pin("peg",Vector3(x,.56,0),Vector3(side*.921,.56,0),.018)
+
+func _frontier_pile():
+	# Low front and back rails leave room to reach in. The taller ends
+	# carry the thrust of the heap down to the two runners.
+	for i in 8:
+		_board(["heart","oak","honey"][i%3],Vector3(0,.146,(i-3.5)*.13),Vector3(1.37,.068,.126),.007)
+	for side in [-1,1]:
+		var x = side*.69
+		var z = side*.533
+		_board("heart",Vector3(x,.056,0),Vector3(.152,.112,1.20),.016)
+		_board("heart",Vector3(0,.091,z),Vector3(1.475,.103,.128),.013)
+		_board("oak",Vector3(0,.208,z),Vector3(1.39,.14,.084),.011)
+		_board("honey",Vector3(0,.346,z),Vector3(1.39,.126,.088),.011)
+		_board("heart",Vector3(0,.414,z),Vector3(1.32,.034,.103),.008)
+		for i in 3:
+			_board(["heart","oak","honey"][i],Vector3(x-side*.029,.221+i*.144,0),Vector3(.075,.139,1.073),.012)
+		_board("oak",Vector3(x,.608,0),Vector3(.123,.067,1.08),.012)
+		for end in [-1,1]:
+			var post = Vector3(x,0,end*.533)
+			_board("oak" if side==end else "honey",post+Vector3.UP*.384,Vector3(.119,.744,.119),.016,Vector3.ZERO,1.09)
+			_lashing(post+Vector3.UP*.15,.063)
+			_lashing(post+Vector3.UP*.672,.060)
+			for y in [.224,.357]:
+				_pin("peg",post+Vector3(0,y,end*.053),post+Vector3(0,y,end*.073),.021,9)
+			_pin("peg",post+Vector3(side*.052,.602,0),post+Vector3(side*.072,.602,0),.019,9)
+			# Short knees on the retaining planks and a pair of crossed end braces.
+			_board("oak",Vector3(side*.509,.275,end*.589),Vector3(.318,.073,.049),.008,Vector3(0,0,side*.77))
+			for offset in [-1,1]:
+				var p = Vector3(side*(.509+offset*.086),.275+offset*.083,end*.607)
+				_pin("peg",p,p+Vector3(0,0,end*.016),.014,8)
+			_board("honey" if end>0 else "heart",Vector3(side*(.733+end*.018),.364,0),Vector3(.036,.998,.076),.007,Vector3(end*1.175,0,0))
+		_pin("peg",Vector3(x,.364,0),Vector3(side*.779,.364,0),.018)
 
 func _lashing(center, radius):
 	# Three courses of cord around the eased corners, finished with a tuck.

@@ -11,6 +11,7 @@ var nodes=[]
 var harvestables=[]
 var timber=preload("res://woodcutting.gd").new()
 var rack_timber
+var pile_stones
 var lights=[]
 var birds=[]
 var sky_mat

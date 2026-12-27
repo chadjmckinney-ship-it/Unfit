@@ -959,14 +959,15 @@ func build_visuals(parent, id, is_ghost = false):
 		_init_pbr()
 		transit_model.build(self, parent, id, is_ghost)
 		return
-	if id in ["chest", "large_chest", "table", "chair", "log_rack", "outpost_cabinet", "outpost_rack", "outpost_bin"]:
+	if id in ["chest", "large_chest", "table", "chair", "log_rack", "stone_pile", "outpost_cabinet", "outpost_rack", "outpost_bin"]:
 		_init_pbr()
 		furniture.model(self, parent, id, Storage.SIZES.get(id, Vector3.ZERO))
 		if is_ghost and id in Inventory.BULK:
-			Storage.contents(world, parent, id, 16 if id == "log_rack" else 27)
+			var preview = {"log_rack":16, "stone_pile":24}.get(id, 27)
+			Storage.contents(world, parent, id, preview)
 		return
-	if id in Storage.SIZES:
-		Storage.model(world, parent, id, is_ghost)
+	if id == "cupboard":
+		Storage.cupboard(world, parent)
 		return
 	_init_pbr()
 	var variant = _finish_seed(parent.position) if id in HULL_ROOFS else 0

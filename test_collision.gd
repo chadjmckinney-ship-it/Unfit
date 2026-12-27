@@ -598,12 +598,12 @@ static func verify(g):
   await g.get_tree().physics_frame
   var empty=ray(g,rack.node.to_global(Vector3(x,2.,z)),Vector3.DOWN*2.)
   assert(empty and empty.position.y-rack.pos.y<.23)
-  if id in ["log_rack","outpost_rack"]:
+  if id in ["log_rack","outpost_rack","stone_pile"]:
    var capacity=g.inventory.bulk_capacity(id)
-   var full=20 if id=="log_rack" else 30
+   var full={"log_rack":20,"outpost_rack":30,"stone_pile":32}[id]
    for level in [1,2,1,0]:
     rack.stock.fill(null)
-    assert(g.inventory.insert(rack.stock,"timber",capacity*level/2)==0)
+    assert(g.inventory.insert(rack.stock,g.inventory.BULK[id],capacity*level/2)==0)
     b.Storage.update_fill(w,rack)
     await g.get_tree().physics_frame
     var pile=rack.node.get_node_or_null("Contents")
@@ -613,10 +613,14 @@ static func verify(g):
      continue
     var collider=pile.get_child(-1)
     assert(collider.get_child(0).shape.get_faces()==b.SurfaceCollision.from_model(pile).get_faces())
-    var gap=ray(g,rack.node.to_global(Vector3(0,1.14 if id=="outpost_rack" else .84,0)),rack.node.global_basis.z*.32)
+    var gap_y={"log_rack":.84,"outpost_rack":1.14,"stone_pile":.64}[id]
+    var gap=ray(g,rack.node.to_global(Vector3(0,gap_y,0)),rack.node.global_basis.z*.32)
     if level==1: assert(gap.is_empty())
     var hit=ray(g,rack.node.to_global(Vector3(0,2.,0)),Vector3.DOWN*2.)
     assert(hit and hit.collider==collider)
+    if id=="stone_pile":
+     assert((hit.position.y-rack.pos.y>gap_y)==(level==2))
+     assert(pile.get_child(0).get_aabb().size.x<=b.Storage.SIZES[id].x)
  g.cam.global_transform=camera
  if row.has("outpost_wall"): await verify_outpost_frame(g)
  if row.has("outpost_roof"): await verify_outpost_roof(g)

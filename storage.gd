@@ -1,6 +1,7 @@
 extends RefCounted
 const Inventory=preload("res://inventory.gd")
 const RackTimber=preload("res://rack_timber.gd")
+const PileStones=preload("res://pile_stones.gd")
 const SurfaceCollision=preload("res://surface_collision.gd")
 # Only storage interaction, dismantling and spacing queries opt into this layer.
 const RACK_TARGET=1<<5
@@ -11,13 +12,11 @@ const STEEL="374a52"
 const EDGE="81979c"
 const WOOD="8c5540"
 
-static func model(w,node,id,preview):
- var size=SIZES[id]
+static func cupboard(w,node):
+ var size=SIZES.cupboard
  var x=size.x*.5
  var z=size.z*.5
  var h=size.y
- var rack=id=="stone_pile"
- var cupboard=id=="cupboard"
  for side in [-1,1]:
   w.box(node,Vector3(0,.08,side*(z-.11)),Vector3(size.x,.15,.15),STEEL)
  for i in 6:
@@ -28,12 +27,6 @@ static func model(w,node,id,preview):
    w.box(node,p,Vector3(.117,h,.113),STEEL)
    w.box(node,p+Vector3.UP*(h*.5-.081),Vector3(.123,.12,.124),EDGE)
    w.orb(node,p+Vector3(0,h*.5-.079,end*.067),Vector3.ONE*.038,"d6ccab")
- if rack:
-  for end in [-1,1]:
-   w.box(node,Vector3(0,.28,end*z),Vector3(size.x,.145,.07),WOOD)
-   w.box(node,Vector3(0,.28,end*(z+.04)),Vector3(.28,.06,.012),"54ddc6",.45)
-  if preview: contents(w,node,id,14)
-  return
  w.box(node,Vector3(0,h*.5+.04,0),Vector3(size.x-.05,h-.13,size.z-.05),"372c2a")
  for i in 8:
   var px=(i-3.5)*(size.x-.15)/8.
@@ -54,31 +47,28 @@ static func model(w,node,id,preview):
   w.box(node,Vector3(0,h*.72,end*(z+.05)),Vector3(size.x,.057,.033),STEEL)
   w.box(node,Vector3(0,h*.72,end*(z+.07)),Vector3(.23,.19,.044),STEEL)
   w.box(node,Vector3(0,h*.72,end*(z+.099)),Vector3(.135,.036,.016),"73ffe4",.65)
-  if cupboard:
-   w.box(node,Vector3(0,.92,end*(z+.03)),Vector3(.04,1.51,.028),STEEL)
-   for side in [-1,1]: w.box(node,Vector3(.09*side,.88,end*(z+.08)),Vector3(.044,.29,.06),EDGE)
+  w.box(node,Vector3(0,.92,end*(z+.03)),Vector3(.04,1.51,.028),STEEL)
+  for side in [-1,1]: w.box(node,Vector3(.09*side,.88,end*(z+.08)),Vector3(.044,.29,.06),EDGE)
 
 static func contents(w,parent,id,count):
  if id in ["log_rack","outpost_rack"]:
   if not w.rack_timber: w.rack_timber=RackTimber.new()
   w.rack_timber.fill(parent,id,count)
   return
+ if id=="stone_pile":
+  if not w.pile_stones: w.pile_stones=PileStones.new(w)
+  w.pile_stones.fill(w.flora,parent,count)
+  return
  for i in count:
   var row=i/4
   var col=i%4
-  if id=="outpost_bin":
-   # Two broad layers and a smaller crown, rising above the front slats.
-   var p=Vector3((col-1.5)*.371,.337+(i/12)*.268,(row%3-1)*.357)
-   if i>=24: p=Vector3((i%3-1)*.39,.878,(-.18 if i<27 else .18))
-   p+=Vector3(.025*cos(i*2.),.021*sin(i*1.7),.028*sin(i))
-   var rock=w.part(parent,w.flora.stone(i%7),p,Vector3(.222,.211,.214),"647180")
-   rock.material_override=w.flora.rock_mat
-   rock.rotation.y=i*1.7
-  else:
-   var p=Vector3((col-1.5)*.314,.285+(row/3)*.19,(row%3-1)*.31)
-   var rock=w.part(parent,w.flora.stone(i%7),p,Vector3(.19,.14,.18),"647180")
-   rock.material_override=w.flora.rock_mat
-   rock.rotation.y=i*1.7
+  # Two broad layers and a smaller crown, rising above the front slats.
+  var p=Vector3((col-1.5)*.371,.337+(i/12)*.268,(row%3-1)*.357)
+  if i>=24: p=Vector3((i%3-1)*.39,.878,(-.18 if i<27 else .18))
+  p+=Vector3(.025*cos(i*2.),.021*sin(i*1.7),.028*sin(i))
+  var rock=w.part(parent,w.flora.stone(i%7),p,Vector3(.222,.211,.214),"647180")
+  rock.material_override=w.flora.rock_mat
+  rock.rotation.y=i*1.7
 
 static func add_target(rec):
  if rec.id not in Inventory.BULK: return
@@ -98,8 +88,9 @@ static func update_fill(w,rec):
  for s in rec.stock:
   if s: amount+=s[1]
  # Keep draw and collision cost bounded even with thousands of units.
- var full=20
+ var full=0
  match rec.id:
+  "stone_pile": full=PileStones.LAYOUT.size()
   "log_rack": full=RackTimber.FRONTIER.size()
   "outpost_rack": full=RackTimber.OUTPOST.size()
   "outpost_bin": full=30
