@@ -11,9 +11,13 @@ varying vec2 meadow;
 void vertex(){
  vec3 root=MODEL_MATRIX[3].xyz;
  vec2 local=root.xz+origin_offset;
+ // A tuft can bend over the paving even with its root outside the wall.
+ float clearance=1.14+.55*length(MODEL_MATRIX[0].xyz);
  for(int i=0;i<deck_count;i++){
   vec2 d=local-decks[i].xy;
-  if(dot(d,d)<2.16){VERTEX.y-=2.;break;}
+  vec2 axis=decks[i].zw;
+  vec2 deck=abs(vec2(dot(d,vec2(axis.x,-axis.y)),dot(d,axis.yx)));
+  if(max(deck.x,deck.y)<clearance){VERTEX.y-=2.;break;}
  }
  meadow=local;
  float f=smoothstep(reach*.68,reach,distance(root,CAMERA_POSITION_WORLD));

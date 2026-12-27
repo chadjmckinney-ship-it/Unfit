@@ -1,5 +1,7 @@
 extends Node3D
 
+signal terrain_graded(area: Rect2)
+
 var rng=RandomNumberGenerator.new()
 var mats={}
 var blockers=[]
@@ -273,6 +275,7 @@ func refresh_terrain_area(min_x,max_x,min_z,max_z):
  if maxf(absf(min_x),absf(max_x))>52. or maxf(absf(min_z),absf(max_z))>52.:
   land.refresh_area(min_x,max_x,min_z,max_z)
  flora.refresh(self,Rect2(min_x-1.,min_z-1.,max_x-min_x+2.,max_z-min_z+2.))
+ terrain_graded.emit(Rect2(min_x,min_z,max_x-min_x,max_z-min_z))
 
 func preserve_grass_stream():
  # Legacy scatter consumed a color and four randoms per blade.

@@ -76,6 +76,44 @@ static func verify_outpost_roof(g):
   assert(rec.body.get_child(0).shape.get_faces()==b.SurfaceCollision.from_model(rec.node).get_faces())
   b.remove_piece(rec)
 
+static func verify_foundations(g):
+ var b=g.builder
+ var d=b.piece_def("foundation")
+ assert(not b.affordable(d,[0,3,0,0,0,0]) and b.affordable(d,[0,4,0,0,0,0]))
+ var p=Vector3(0,1.3,7.)
+ var angle=.37
+ var first=b.place_piece("foundation",p,angle)
+ var alone=first.node.get_node("Masonry").mesh.get_faces()
+ b.place_piece("foundation",p+Basis(Vector3.UP,angle).x*2.,angle+PI*.5)
+ for reload in [false,true]:
+  if reload: b.deserialize(b.serialize())
+  await g.get_tree().process_frame
+  await g.get_tree().physics_frame
+  first=b.pieces[0]
+  assert(first.joined==2 and b.pieces[1].joined==8)
+  var depth=first.body.get_child(0).shape.size.y
+  assert(depth>1. and across(g,first,0.,-.73).collider==first.body)
+  assert(across(g,first,-1.09,-.73).is_empty() and across(g,first,0.,-depth-.05).is_empty())
+  for x in [.99,1.,1.01]:
+   var hit=ray(g,first.node.to_global(Vector3(x,.2,0.)),Vector3.DOWN*.5)
+   assert(hit and absf(hit.position.y-p.y)<.001 and hit.normal.y>.999)
+ var refund=b.remove_piece(b.pieces[1])
+ assert(refund==[0,4,0,0,0,0] and first.joined==0)
+ assert(first.node.get_node("Masonry").mesh.get_faces()==alone)
+ var courses=first.courses
+ var spot=Vector2i(0,7)
+ assert(not g.world.terrain_edits.has(spot))
+ g.world.terrain_edits[spot]=-1.5
+ g.world.refresh_terrain_area(-1.,1.,6.,8.)
+ var dug=first.courses
+ g.world.terrain_edits.erase(spot)
+ g.world.refresh_terrain_area(-1.,1.,6.,8.)
+ assert(dug>courses and first.courses==courses)
+ b.clear_all()
+ await g.get_tree().process_frame
+ await g.get_tree().physics_frame
+ print("PASS stone cost, rotated foundation joints, solid sides, grading, refund and reload")
+
 static func verify(g):
  assert(g.diagnostic and g.builder.pieces.is_empty())
  var w=g.world
@@ -177,4 +215,5 @@ static func verify(g):
  b.clear_all()
  await g.get_tree().process_frame
  await g.get_tree().physics_frame
+ await verify_foundations(g)
  print("PASS wreck, pod, spires, tree forms, ",row.size()," build pieces, roof valleys, storage contents and interaction")

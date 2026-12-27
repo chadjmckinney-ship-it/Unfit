@@ -1341,7 +1341,7 @@ func verify():
  assert(valid_site and builder.preview_snapped)
  var snapped_rec=builder.place_piece("foundation",builder.preview_pos,builder.preview_rot)
  var refund=builder.remove_piece(snapped_rec)
- assert(refund==[0,1,0,0,0,0])
+ assert(refund==[0,4,0,0,0,0])
  building=false
  builder.set_ghost_visible(false)
  # Test night cold outside vs warm inside

@@ -25,7 +25,7 @@ var cores = []
 var beds = []
 var claims_dirty = false
 const PIECES = [
-	{"id": "foundation", "name": "Stone Foundation", "short": "FOUND", "cat": "structure", "subcategory": "Foundations", "cost": [0, 1, 0, 0, 0, 0], "snaps": ["deck_center"], "snap_rot": PI * 0.5},
+	{"id": "foundation", "name": "Stone Foundation", "short": "FOUND", "cat": "structure", "subcategory": "Foundations", "cost": [0, 4, 0, 0, 0, 0], "snaps": ["deck_center"], "snap_rot": PI * 0.5},
 	{"id": "floor",      "name": "Timber Floor",     "short": "FLOOR", "cat": "structure", "subcategory": "Floors", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["deck_center"], "snap_rot": PI * 0.5},
 	{"id": "wall",       "name": "Timber Wall",      "short": "WALL",  "cat": "structure", "subcategory": "Walls", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
 	{"id": "doorway",    "name": "Timber Doorway",   "short": "DOOR",  "cat": "structure", "subcategory": "Doors", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
@@ -103,6 +103,8 @@ var ghost_ok_mat = StandardMaterial3D.new()
 var ghost_bad_mat = StandardMaterial3D.new()
 var furniture = preload("res://cabin_furniture.gd").new()
 var forge_model = preload("res://forge_model.gd").new()
+var masonry = preload("res://foundation.gd").new()
+var loading_pieces = false
 var forges = []
 var pbr_mats = {}
 var pbr_ready = false
@@ -424,6 +426,7 @@ func refresh_wall_ends():
 
 func setup(basin):
 	world = basin
+	world.terrain_graded.connect(masonry.graded)
 	add_child(ghost_root)
 	ghost_root.visible = false
 	for pair in [[ghost_ok_mat, Color("56ffea", 0.45), Color("56ffea")], [ghost_bad_mat, Color("ff5c47", 0.45), Color("ff5c47")]]:
@@ -787,6 +790,9 @@ func _hull_corner(parent, inner, variant):
 		_prod(parent, (toe if inner else peak) + drop, corner + drop, 0.065, "outpost_timber")
 
 func build_visuals(parent, id, is_ghost = false):
+	if id == "foundation":
+		masonry.create(world, parent, is_ghost)
+		return
 	if id == "forge":
 		_init_pbr()
 		forge_model.build(self, parent, is_ghost)
@@ -807,28 +813,6 @@ func build_visuals(parent, id, is_ghost = false):
 	match id:
 		"core", "bed":
 			Settlement.model(world, parent, id)
-		"foundation":
-			# Dressed flagstone masonry deck (top walking surface at y = 0.0) with timber-braced stone piers
-			_pbox(parent, Vector3(0, -0.15, 0), Vector3(1.98, 0.22, 1.98), "stone_dark")
-			# Staggered flagstone pavers on top surface
-			for row in 4:
-				var z = -0.75 + row * 0.50
-				var shift = 0.16 if row % 2 == 0 else -0.16
-				_pbox(parent, Vector3(-0.48 + shift * 0.5, -0.03, z), Vector3(0.94 + shift, 0.06, 0.46), "stone_light" if row % 2 == 0 else "stone_mid")
-				_pbox(parent, Vector3(0.48 + shift * 0.5, -0.03, z), Vector3(0.94 - shift, 0.06, 0.46), "stone_mid" if row % 2 == 0 else "stone_light")
-			# Rim coping & alloy corner tie brackets
-			for side in [-1, 1]:
-				_pbox(parent, Vector3(side * 0.96, -0.12, 0), Vector3(0.09, 0.24, 2.02), "stone_dark")
-				_pbox(parent, Vector3(0, -0.12, side * 0.96), Vector3(2.02, 0.24, 0.09), "stone_dark")
-				for z in [-0.82, 0.82]:
-					# Heavy corner pier leg into ground + alloy collar
-					_pbox(parent, Vector3(side * 0.82, -1.36, z), Vector3(0.28, 2.32, 0.28), "stone_dark")
-					_pbox(parent, Vector3(side * 0.82, -0.28, z), Vector3(0.32, 0.09, 0.32), "alloy_dark")
-					_pbox(parent, Vector3(side * 0.94, -0.12, z * 1.15), Vector3(0.14, 0.16, 0.14), "alloy_mid")
-			# Under-deck cross-bracing beams for hillside builds
-			for side in [-1, 1]:
-				_prod(parent, Vector3(side * 0.82, -0.32, -0.80), Vector3(side * 0.82, -1.25, 0.80), 0.055, "wood_dark")
-				_prod(parent, Vector3(-0.80, -0.32, side * 0.82), Vector3(0.80, -1.25, side * 0.82), 0.055, "wood_dark")
 		"floor":
 			# 6-plank timber deck with underside joists & corner alloy brackets
 			for j in 6:
@@ -1666,6 +1650,8 @@ func update_preview(cam, player_pos, bag, free_place = false):
 	preview_rot = candidate_rot
 	ghost_root.position = preview_pos
 	ghost_root.rotation = Vector3(0, preview_rot, 0)
+	if d.id == "foundation":
+		masonry.preview(ghost_piece, preview_pos, preview_rot)
 	if d.id in OUTPOST_FRAMES:
 		var axis = ghost_root.basis.x
 		ghost_piece.get_node("JointL").visible = not _sync_outpost_joint(preview_pos - axis, true)
@@ -1707,6 +1693,10 @@ func validate_placement(d, p, rot_y, player_pos, bag):
 	if d.id == "foundation":
 		if p.y - world.height(p.x, p.z) > 2.2:
 			preview_reason = "Too high above ground"
+			return false
+		var local = (player_pos - p).rotated(Vector3.UP, -rot_y)
+		if local.y < -0.02 and maxf(absf(local.x), absf(local.z)) < 1.30:
+			preview_reason = "Step clear of the foundation"
 			return false
 		if not world.clear_for_build(p, 1.35):
 			preview_reason = "Blocked by wreck or obstacle"
@@ -1801,7 +1791,8 @@ func place_piece(id, p, rot_y):
 		beds.append(rec)
 	claims_dirty = true
 	if id == "foundation":
-		sync_grass_decks()
+		masonry.add(rec, loading_pieces)
+		if not loading_pieces: sync_grass_decks()
 	if id in PLANK_WALLS or id in GABLES:
 		_align_planks(rec)
 	if id in STRAIGHT_WALLS or id in ["roof", "outpost_roof", "slope_wall", "slope_wall_r", "outpost_slope_l", "outpost_slope_r"]:
@@ -1828,6 +1819,7 @@ func remove_piece(rec):
 	if is_instance_valid(rec.node):
 		rec.node.queue_free()
 	if rec.id == "foundation":
+		masonry.remove(rec)
 		sync_grass_decks()
 	if rec.id in PLANK_WALLS or rec.id in GABLES:
 		_align_planks(rec)
@@ -1840,6 +1832,7 @@ func clear_all():
 		if is_instance_valid(rec.node):
 			rec.node.queue_free()
 	pieces.clear()
+	masonry.clear()
 	forges.clear()
 	cores.clear()
 	beds.clear()
@@ -1853,7 +1846,7 @@ func sync_grass_decks():
 	var decks = []
 	for rec in pieces:
 		if rec.id == "foundation":
-			decks.append(Vector4(rec.pos.x, rec.pos.z, rec.rot_y, 1.15))
+			decks.append(Vector4(rec.pos.x, rec.pos.z, cos(rec.rot_y), sin(rec.rot_y)))
 	world.set_grass_decks(decks)
 
 func count_of(id):
@@ -1917,6 +1910,7 @@ func deserialize(arr):
 	clear_all()
 	if not (arr is Array):
 		return
+	loading_pieces = true
 	for row in arr:
 		if row is Dictionary and row.has("id") and row.has("p") and row.has("r"):
 			var p = row.p
@@ -1934,6 +1928,9 @@ func deserialize(arr):
 			elif rec.id == "core":
 				rec.title = row.get("title",rec.title)
 				rec.tier = int(row.get("tier",0))
+	loading_pieces = false
+	masonry.rebuild_all()
+	sync_grass_decks()
 	refresh_wall_ends()
 
 func affordable(d, supply):
