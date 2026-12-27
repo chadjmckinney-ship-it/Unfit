@@ -84,6 +84,8 @@ func setup(combat):
  part(arms.l,"pad")
  shell=MeshInstance3D.new()
  shell.mesh=preload("res://models/shell_guard.res")
+ # Fit both straps around the wider sleeve without lengthening the plates.
+ shell.scale=Vector3(1.17,1.17,1.)
  shell.material_override=preload("res://beast.gd").coat("shell_guard",false)
  arms.l.add_child(shell)
  part(c.models[0],"cutter")

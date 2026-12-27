@@ -78,7 +78,7 @@ def hand(name,wr,pads,thumb,plate):
             m=(V(*p)+V(*q))/2; o=V(m[0],m[1],0)/np.hypot(m[0],m[1]); t=(V(*q)-V(*p))/np.linalg.norm(V(*q)-V(*p)); m=m+o*(rr-.0002)
             G.cone("x",tuple(m-t*.0075),tuple(m+t*.0075),.0048,.0048,'45474c',.002)
     mid=V(.053,-.010,-.006); h=(wr-mid)/np.linalg.norm(wr-mid)
-    H.cone("x",tuple(mid+h*.03),tuple(wr),.0420,.0450,GLOVE,.016)
+    H.cone("x",tuple(mid+h*.03),tuple(wr),.0450,.0520,GLOVE,.016)
     # Heel of the thumb, and the meat along the little-finger side
     H.ball("x",pads,(.036,.039,.039),GLOVE,.014)
     # Fills the hollow between the thumb and the wrist
@@ -89,14 +89,22 @@ def hand(name,wr,pads,thumb,plate):
     for a,b,p,q in zip(thumb[:-1],thumb[1:],r[:-1],r[1:]): H.cone("x",a,b,p,q,GLOVE,.007)
     H.ball("x",thumb[-1],(.0204,.0170,.0204),PAD,.004)
     # Gauntlet: carries on past the wrist and up inside the cuff
-    H.cone("x",tuple(wr),tuple(wr+h*.075),.0445,.0490,PAD,.010)
+    H.cone("x",tuple(wr),tuple(wr+h*.075),.0520,.0575,PAD,.010)
     G.block("x",plate,(.0055,.019,.019),PLATE,.005,.004); G.block("x",(plate[0]+.0055,plate[1],plate[2]),(.003,.011,.011),PAD,.002,.003)
     solid(name,CLOTH,H,.0019,7000,relief=folds); solid(name,PAINT,G,.0015,1800,near=[H])
     mirror(name,name.replace("_r","_l")); print("WRIST",name,wr.round(4),h.round(4))
 hand("hand_r",(.076,.036,.098),(.056,.028,.036),((.058,.034,.040),(.045,.044,-.004),(.016,.0420,-.036),(-.009,.034,-.052)),(.1045,.010,.036))
 hand("hand_r_x",(.070,.100,.004),(.057,.044,-.018),((.060,.062,-.012),(.044,.052,-.040),(.016,.0420,-.058),(-.009,.033,-.056)),(.1065,.042,-.002))
 # ---- forearm: from the wrist at the origin back along +Z, past the edge of the screen ----
-A=Body(); A.cone("x",(0,0,.022),(0,0,.13),.0545,.0615,'6f7a80',.004); A.cone("x",(0,0,.13),(0,0,.30),.0615,.0785,'6f7a80',.03); A.cone("x",(0,0,.30),(0,0,.85),.0785,.0775,'6f7a80',.03); A.ball("x",(.010,.004,.29),(.0765,.0745,.15),'6f7a80',.03); A.block("x",(0,0,-.07),(.12,.12,.106),'6f7a80',.001,.001,cut=True)
+# Preserve reach and hand sockets. Build up behind the gauntlet, then
+# taper from the mass of the outer forearm into the elbow.
+A=Body()
+A.cone("x",(0,0,.022),(0,0,.13),.064,.073,'6f7a80',.004)
+A.cone("x",(0,0,.13),(0,0,.29),.073,.092,'6f7a80',.024)
+A.cone("x",(0,0,.29),(0,0,.405),.092,.083,'6f7a80',.022)
+A.cone("x",(0,0,.405),(0,0,.85),.083,.091,'6f7a80',.019)
+A.ball("x",(.009,.004,.265),(.089,.086,.150),'6f7a80',.021)
+A.block("x",(0,0,-.07),(.12,.12,.106),'6f7a80',.001,.001,cut=True)
 def sleeve(p):
     z=p[...,2]; t=np.arctan2(p[...,1],p[...,0]); return (.0019*np.sin(z*95+1.7*np.sin(t*2)+.8*np.sin(z*23))+.0019*(1-2*np.abs(np.sin(z*88+2.2*np.sin(t+1.)+.7*np.sin(t*3)))))*np.clip((z-.07)*12,0,1)
 solid("arm",CLOTH,A,.0036,8000,relief=sleeve)
@@ -105,12 +113,12 @@ for q in a:
     # The band sits on the sleeve wherever the muscle puts it
     d=A.dist(np.stack([g*np.cos(q),g*np.sin(q),np.full(400,.215)],1)); w=g[np.argmax(d>0)]+.0012; band.append((w*np.cos(q),w*np.sin(q),.215))
 tube("arm",CLOTH,band,.0036,'b9581f',8,.015,lambda q:V(q[0],q[1],0),1.)
-ring("arm",PAINT,.036,.0562,.0054,'3b3e42',.006); ring("arm",PAINT,.053,.0588,.0056,'9aa3a8',.011); ring("arm",PAINT,.074,.0606,.0046,PLATE,.006)
-D=Body(); D.block("x",(0,.0695,.128),(.026,.010,.040),'34383d',.006); D.block("x",(0,.0785,.122),(.0205,.006,.028),'0c1418',.002,cut=True)
-D.block("x",(0,.0625,.128),(.031,.006,.022),'34383d',.004); solid("pad",PAINT,D,.0016,1400)
-E=Body(); E.block("x",(0,.0730,.122),(.0190,.001,.0265),'1f8f9c',.0008); solid("pad",GLOW,E,.0012,200)
+ring("arm",PAINT,.036,.0660,.0060,'3b3e42',.006); ring("arm",PAINT,.053,.0693,.0061,'9aa3a8',.011); ring("arm",PAINT,.074,.0713,.0051,PLATE,.006)
+D=Body(); D.block("x",(0,.0830,.128),(.026,.010,.040),'34383d',.006); D.block("x",(0,.0920,.122),(.0205,.006,.028),'0c1418',.002,cut=True)
+D.block("x",(0,.0760,.128),(.031,.006,.022),'34383d',.004); solid("pad",PAINT,D,.0016,1400)
+E=Body(); E.block("x",(0,.0865,.122),(.0190,.001,.0265),'1f8f9c',.0008); solid("pad",GLOW,E,.0012,200)
 for i in range(4):
-    q=.014-.0*i; E2=Body(); E2.block("x",(-.004+.003*(i%2),.0743,.104+.011*i),(.012-.003*(i%2),.0006,.0018),'8ffcf0',.0004); solid("pad",GLOW,E2,.0009,60)
+    q=.014-.0*i; E2=Body(); E2.block("x",(-.004+.003*(i%2),.0878,.104+.011*i),(.012-.003*(i%2),.0006,.0018),'8ffcf0',.0004); solid("pad",GLOW,E2,.0009,60)
 # ---- spear ----
 bend=lambda z:(.0045*np.sin(z*5.1+.6)+.002*np.sin(z*13),.004*np.sin(z*4.3+2.)-.003)
 base=V(*bend(0.)); at=lambda z:tuple(V(*bend(z))-base)
