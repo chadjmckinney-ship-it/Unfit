@@ -52,7 +52,7 @@ func _init(side):
  surface.skeleton=NodePath("..")
  surface.extra_cull_margin=1.1
  add_child(surface)
- for key in ["shaft","narrow","wide","trigger","string","pouch","guard","support"]:
+ for key in ["shaft","spear","narrow","wide","trigger","string","pouch","guard","support"]:
   poses[key]=pose_for(key)
 
 func pose_for(key):
@@ -62,6 +62,9 @@ func pose_for(key):
  var radius=.026
  var thumb=[Vector3(-30,23,33),Vector3(3,40,19),Vector3(31,20,-7)]
  match key:
+  "spear":
+   # Wrap over the top, then point forward along the inside of the shaft.
+   thumb=[Vector3(-41,68,74),Vector3(-65,70,18),Vector3(-49,38,-5)]
   "narrow","trigger":
    radius=.021
    angles=[63.,132.,194.]
@@ -107,12 +110,14 @@ func pose_for(key):
  if key in ["string","pouch"]: offset=Vector3(sign_x*.066,.143,.097)
  return {"rot":rotations,"offset":offset}
 
-func hold(at,key,shoulder,straight,release,guide):
+func hold(at,key,shoulder,straight,release,guide,guard=0.):
  grip_point=at.origin
  grip_name=key
  var grip=poses[key]
  for i in 15:
   var q=grip.rot[i]
+  # Close the leading thumb around the shaft as the block comes up.
+  if key=="spear" and i>=12: q=q.slerp(poses.shaft.rot[i],guard)
   if release>0.: q=q.slerp(Quaternion.IDENTITY,release)
   set_bone_pose_rotation(3+i,q)
  transform=Transform3D(at.basis,at*grip.offset)

@@ -186,15 +186,20 @@ func pose(dt):
   var p=1.-swing if swing>0. else 0.
   var out=-.22*sin(clampf(p/.18,0.,1.)*PI*.5) if p<.18 else lerpf(-.22,1.,smoothstep(.18,.33,p))*(1.-smoothstep(.5,1.,p))
   var centre=clampf(out,0.,1.)
-  if held==ALLOY_SPEAR:
-   view.rotation=Vector3(.34,-.32,.02)
-   view.position=Vector3(.32,-.225,-.50)
-  view.position=view.position.lerp(Vector3(.07,-.17,-.52),centre)
+  # Carry either spear low on the right. Angle upward into the original
+  # point of impact, leaving the butt below and beside the forearm.
+  view.rotation=Vector3(.155,.135,0.)
+  view.position=Vector3(.34,-.433,-.69)
+  var tip_length=1.43 if held==ALLOY_SPEAR else 1.415
+  var thrust=Vector3(.07,-.17,-.52)+(view.basis.z-Basis(Vector3.RIGHT,.05).z)*tip_length
+  view.position=view.position.lerp(thrust,centre)
   view.position.z-=out*.5
-  view.rotation=view.rotation.lerp(Vector3(.05,0,0),centre)
   view.position=view.position.lerp(Vector3(.12,-.12,-.75),up)
   # The spear swings straight up, then tips over across the body
   view.quaternion=view.quaternion.slerp(arms.UPRIGHT,arms.lift).slerp(arms.ACROSS,arms.tip)
+  # Pivot around the rear grip during the lift. At full extension the tip
+  # reaches its usual endpoint, and at full guard the shaft spans the chest.
+  models[held].position=-arms.REAR_GRIP*lerpf(1.-centre,1.,arms.lift)*(1.-arms.tip)
  elif held==BOW:
   view.position=Vector3(-.30,-.21,-.64).lerp(Vector3(-.15,-.162,-.86),tension)
   view.rotation=Vector3(-.04,.53,-.27).lerp(Vector3(.016,.37,-.16),tension)

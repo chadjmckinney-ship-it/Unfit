@@ -1,6 +1,6 @@
 """Cindercap gear. python art/cinder_weapons.py <scratch.json>
 godot --headless -s art/bake_arms.gd -- --weapons <scratch.json>
-Metres, grip at origin, Y up. Arrow origin is its point.
+Metres, Y up. Spear grips are offset from the shaft origin. Arrow origin is its point.
 """
 import json
 import sys
@@ -138,11 +138,19 @@ def strip(grid,tone):
 name='alloy_spear'
 tube([Y*y for y in np.linspace(-.67,.94,64)],.022,WOOD,'b58153',sides=20)
 collar(-.65,.027,.063)
-wrap(-.15,.25,.026,16)
-wrap(.59,.785,.025,9)
-for y in [-.16,.26,.8]:
+# +Y points toward the tip. Keep the socket binding separate from the grips.
+wrap(-.36,-.04,.026,13)
+wrap(.375,.625,.025,11)
+wrap(.66,.785,.025,6)
+for y in [-.37,-.03,.8]:
     collar(y,.029,.025)
-for y in [-.39,-.35]:
+# Give the new front collars their own finish without changing the
+# random sequence shared by the blade and the remaining weapons.
+finish_state = rng.bit_generator.state
+for y in [.365,.635]:
+    collar(y,.029,.025)
+rng.bit_generator.state = finish_state
+for y in [-.48,-.44]:
     tube([Y*(y+i) for i in [0,.022]],.0226,STEEL,STRIPE,sides=20)
 cap(.82,.971,.046)
 leaf(.89,1.43,.091,.026)

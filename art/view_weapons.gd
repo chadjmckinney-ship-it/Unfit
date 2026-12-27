@@ -1,5 +1,5 @@
 extends SceneTree
-# -s art/view_weapons.gd -- <preview folder> [--tools | --icons [--human <glb>]]
+# -s art/view_weapons.gd -- <preview folder> [--tools | --spears | --icons [--human <glb>]]
 # Headless checks: -- --wrists or -- --check
 # -- <folder> --compare makes a contact sheet from Before/ and After/ tool previews.
 var g
@@ -39,6 +39,10 @@ func start():
  fight=g.combat
  for id in ["timber","hull_alloy","hardcap","spore_leather","resin"]: g.inventory.give(id,18)
  g.inventory.give("arrow",12)
+ if args.has("--spears"):
+  await spears()
+  quit()
+  return
  if args.has("--tools"):
   await tools()
   quit()
@@ -96,6 +100,27 @@ func contact_sheet(labels,title):
   sheet.blit_rect(frame,Rect2i(0,0,960,600),Vector2i(960*(i%2),600*(i/2)))
  print(title," ",error_string(sheet.save_png(dest.path_join(title+".png"))))
 
+func spears():
+ for i in [1,fight.ALLOY_SPEAR]:
+  var id=fight.WEAPONS[i].id
+  fight.held=i
+  for j in 40: fight.pose(1./60.)
+  await shot(id+"-idle")
+  for frame in 41:
+   fight.swing=1.-frame/40.
+   fight.pose(1./60.)
+   if frame==7: await shot(id+"-windup")
+   if frame==10: await shot(id+"-drive")
+   if frame==17: await shot(id+"-thrust")
+   if frame==30: await shot(id+"-recover")
+  fight.blocking=true
+  for frame in 25:
+   fight.pose(1./60.)
+   if frame==7: await shot(id+"-raise")
+  await shot(id+"-block")
+  fight.blocking=false
+  for frame in 25: fight.pose(1./60.)
+
 func tools():
  for i in 4:
   fight.held=i
@@ -145,6 +170,7 @@ func wrists():
   fight.tension=0.
   fight.blocking=false
   for frame in 40: fight.pose(.016)
+  var ready_grip=a.arms.r.basis
   var peak=Vector2.ZERO
   for pose in ["idle","attack","block","recover"]:
    for frame in 41:
@@ -161,6 +187,29 @@ func wrists():
     fight.blocking=pose=="block"
     if fight.blocking: fight.tension=0.
     fight.pose(1./60.)
+    if i in [1,fight.ALLOY_SPEAR]:
+     var shaft=fight.models[i].transform
+     assert(a.arms.r.grip_point.is_equal_approx(shaft*Vector3(0,0,.20)))
+     if pose in ["idle","attack"]:
+      var hand=a.arms.r
+      # The palm faces inward, with the fingers curling underneath.
+      assert(hand.basis.x.dot(Vector3.RIGHT)>.96)
+      var finger=hand.transform*hand.get_bone_global_pose(4).origin
+      assert(hand.position.x>hand.grip_point.x and finger.y<hand.grip_point.y)
+      assert(hand.basis.is_equal_approx(ready_grip))
+      var thumb=hand.transform*hand.get_bone_global_pose(17).origin
+      assert(thumb.z<hand.grip_point.z-.09)
+      assert(thumb.x<hand.grip_point.x and thumb.y>hand.grip_point.y)
+     if pose=="attack" and frame==17:
+      var length_m=1.43 if i==fight.ALLOY_SPEAR else 1.415
+      var point=fight.view.transform*(shaft*(Vector3.FORWARD*length_m))
+      var target=Vector3(.07,-.17,-1.02)+Basis(Vector3.RIGHT,.05)*(Vector3.FORWARD*length_m)
+      assert(point.distance_to(target)<.003) # Only idle breathing moves the tip.
+     if pose=="block" and frame>=15: assert(a.tip>=1.)
+     if a.tip>=1.:
+      assert(a.arms.l.visible and a.arms.l.grip_point.is_equal_approx(shaft*Vector3(0,0,-.50)))
+      var span=fight.view.basis*(a.arms.r.grip_point-a.arms.l.grip_point)
+      assert(absf(span.length()-.70)<.0001 and span.x>=a.RIGHT.x-a.LEFT.x)
     var angle=Vector2(a.bent.l if a.arms.l.visible else 0.,a.bent.r if a.arms.r.visible else 0.)
     assert(angle.is_finite() and angle.x<17.1 and angle.y<17.1)
     if i==2: assert(angle.length()<.01)

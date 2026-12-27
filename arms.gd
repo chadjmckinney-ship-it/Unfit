@@ -9,10 +9,13 @@ const LOOKS=[[Surfaces.BARK,Vector2(7.,1.9),.55,.115],[Surfaces.BASALT,Vector2(3
 # Shoulders, in camera space
 const RIGHT=Vector3(.36,-.60,.10)
 const LEFT=Vector3(-.32,-.60,.06)
-# Where the left hand waits, out of sight, until the spear needs it
-# The spear stood on end, and laid across the body to block. Its top side faces the player in both.
+# Both spear models point down -Z. Keep the hands 70 cm apart on the wraps.
+const REAR_GRIP=Vector3(0,0,.20)
+const FRONT_GRIP=Vector3(0,0,-.50)
+# Raise vertically before turning across both shoulders.
 const UPRIGHT=Quaternion(.70710678,0.,0.,.70710678)
-static var ACROSS=Basis(Vector3.UP,Vector3(-sin(.32),0.,cos(.32)),Vector3(cos(.32),0.,sin(.32))).get_rotation_quaternion()
+# A shallow angle leaves 69.5 cm across the 68 cm shoulder line.
+static var ACROSS=(Basis(Vector3.UP,-.12)*Basis(Vector3.UP,Vector3.BACK,Vector3.RIGHT)).get_rotation_quaternion()
 const REST=Vector3(-.20,-.66,-.58)
 const TORCH=Vector3(.225,-.175,-.44)
 const FORK=[Vector3(-.062055,.174,.002),Vector3(.06501,.18,.002)]
@@ -109,7 +112,7 @@ func hold(side,on,at=Transform3D(),key="shaft",straight=false,elbow=Vector3.ZERO
  # hand and shoulder. Issa's supporting arm follows her body as we look around.
  var guide=to_view.basis*Vector3(-.16 if side=="l" else .12,0.,.075)
  if side=="l" and supporting: guide=Vector3.ZERO
- arm.hold(at,key,shoulder,straight,release,guide)
+ arm.hold(at,key,shoulder,straight,release,guide,lift)
  bent[side]=arm.wrist_angle
  if side=="l":
   # Clock the screen toward the wearer. Leave room beyond the link for the guard.
@@ -138,10 +141,14 @@ func brace(dt):
  return smoothstep(0.,1.,guard)
 
 # Keep the shaft on the palm as the spear turns into a block.
-func roll(up,across):
- var turn=lerpf(-.95,.90,lift)
+func spear_grip(up,across):
+ # Keep the palm on the right face of the shaft until the guard rises.
+ var turn=lerpf(1.68,.90,lift)
  turn=lerp_angle(turn,atan2(across.y,across.x),up)
- return grip(Vector3.ZERO,Vector3.FORWARD,Vector3.RIGHT.rotated(Vector3.BACK,turn))
+ var fist=grip(REAR_GRIP,Vector3.FORWARD,Vector3.RIGHT.rotated(Vector3.BACK,turn))
+ # Let the shaft run diagonally across the palm so the elbow trails the grip.
+ fist.basis=fist.basis.rotated(fist.basis.x,.68*(1.-lift))
+ return fist
 
 func follow(dt):
  var g=c.g
@@ -180,13 +187,12 @@ func follow(dt):
    var fist=grip(to*REST.lerp(Vector3(-.045,-.17,-.52),up),to.basis*Vector3(-.13,1.,.1),to.basis*Vector3(-1.,-.3,.45))
    hold("l",shown and up>0.,fist,"guard",false,to.basis*Vector3(-.02,.36,-.22)*up)
   1,c.ALLOY_SPEAR:
-   shift(m,Vector3.ZERO)
    var across=to.basis*Vector3(.10,-1.,.25)
-   var fist=roll(tip,across)
-   hold("r",shown,fist)
+   var fist=spear_grip(tip,across)
+   hold("r",shown,m.transform*fist,"spear")
    # The off hand comes up from below the screen, already turned to catch the shaft as it tips over
    var catch=Basis(ACROSS)
-   var off=grip(Vector3(0,0,-.50),Vector3.BACK,catch.inverse()*Vector3(-.10,-1.,.25))
+   var off=grip(m.transform*FRONT_GRIP,Vector3.BACK,catch.inverse()*Vector3(-.10,-1.,.25))
    off.basis=to.basis*catch*off.basis
    off.origin=(to*REST).lerp(off.origin,tip)
    hold("l",shown and tip>.0,off,"narrow",false,Vector3.ZERO,(1.-tip)*.65)

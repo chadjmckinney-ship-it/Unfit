@@ -145,8 +145,11 @@ solid("spear",STONE,B,.0023,1700,flat=True,paint=lambda P,N,C:C*(1.+1.1*np.clip(
 tube("spear",CORD,helix(-.925,-1.045,.0205,15,at),.0044,'c9b98a')
 for a0 in (0.,np.pi): tube("spear",CORD,[(tip[0]+.0225*np.cos(a0+u*2.6),tip[1]+.0235*np.sin(a0+u*2.6),-.95-.12*u) for u in np.linspace(0,1,14)],.0042,'d8c897')
 for s in (1,-1): tube("spear",CORD,[(tip[0]+.02*s,tip[1]-.012-.055*u**1.4,-.93+.02*np.sin(u*3)*s+.02*u) for u in np.linspace(0,1,9)],.0034,'c9b98a')
-tube("spear",CLOTH,helix(.105,-.13,.0205,10,at,18),.0030,'6a3a24',8,.0145,lambda q:V(q[0]-at(q[2])[0],q[1]-at(q[2])[1],0))
-tube("spear",CORD,helix(-.128,-.150,.0212,4,at),.0032,'c9b98a'); tube("spear",CORD,helix(.122,.10,.0216,4,at),.0032,'c9b98a')
+# Two hides follow the shaft's bend. Local +Z runs toward the butt.
+for center in (.20,-.50):
+    tube("spear",CLOTH,helix(center+.12,center-.12,.0205,10,at,18),.0030,'6a3a24',8,.0145,lambda q:V(q[0]-at(q[2])[0],q[1]-at(q[2])[1],0))
+    for edge in (-1,1):
+        tube("spear",CORD,helix(center+edge*.118,center+edge*.14,.0216,4,at),.0032,'c9b98a')
 tube("spear",CLOTH,[(tip[0]-.019-.012*u,tip[1]-.006-.085*u,-.90+.035*np.sin(u*2.4)) for u in np.linspace(0,1,9)],.0016,'c65a22',6,.010,lambda q:V(1,0,.3))
 # ---- sling: a forked branch, grip at the origin, fork up ----
 Q=Body(); Q.cone("x",(.004,-.105,.004),(0,-.02,0),.0175,.0165,'b98a66',.004); Q.cone("x",(0,-.02,0),(0,.068,-.002),.0165,.0205,'b98a66',.01)
