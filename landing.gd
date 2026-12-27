@@ -713,7 +713,8 @@ func find_target():
   var close=cap.nearby(self,3.15)
   if not close.is_empty():
    cap_target=close[0][1]
-   prompt="E    Gather "+inventory.defs[cap_target.id].name+"    +"+str(cap_target.amount)
+   var verb=cap.Forage.VERB.get(cap_target.id,"Gather")
+   prompt="E    %s %s    +%d"%[verb,inventory.defs[cap_target.id].name,cap_target.amount]
    append_cut_prompt()
    return
  if grader.active():

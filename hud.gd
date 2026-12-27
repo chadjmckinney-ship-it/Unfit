@@ -305,7 +305,8 @@ func _draw():
    listed[crop.id]=listed.get(crop.id,0)+1
    drawn.append(xy)
    rect(xy.x-98,xy.y-37,196,25,PANEL)
-   label(xy.x-90,xy.y-19,g.inventory.defs[crop.id].name+"  %dm"%ceili(row[0]),ORANGE)
+   var tint=Color(cap.Forage.COLOR[crop.id]) if cap.Forage.COLOR.has(crop.id) else ORANGE
+   label(xy.x-90,xy.y-19,g.inventory.defs[crop.id].name+"  %dm"%ceili(row[0]),tint)
   anchor_at(TOP,1.2)
   rect(504,24,272,34,PANEL)
   label(521,46,"SCANNING   /   %d s   •   %d m"%[ceili(g.scanner),int(srange)])

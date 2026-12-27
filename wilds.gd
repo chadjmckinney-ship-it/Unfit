@@ -283,6 +283,7 @@ func fringe(id):
  for b in data.blocks:
   w.blockers.append(Vector3(b.x+at.x,b.y,b.z+at.y))
  for tree in data.trees: tree.blocker_idx+=start
+ cap.understory(self,id,at,data)
  cap.apply_harvest(self,data)
 
 func generate(id):
@@ -360,6 +361,7 @@ func generate(id):
  scenery(id,at,data,body,verts)
  cap.ore.scatter(self,id,at,data)
  cap.basalt.scatter(self,id,at,data)
+ cap.understory(self,id,at,data)
  cap.apply_harvest(self,data)
 
 func site(id:Vector2i):

@@ -48,15 +48,26 @@ static func verify(g):
    g.pos=w.ground(pt.x,pt.y)
    cap.tick(g,0.)
    if cap.concentration>.9: cloud=g.pos
-  if samples.size()==3 and cloud!=null: break
- assert(samples.size()==3 and cloud!=null)
+  if samples.size()==cap.ITEMS.size() and cloud!=null: break
+ assert(samples.size()==cap.ITEMS.size() and cloud!=null)
  for kind in cap.ITEMS:
   var sample=samples[kind]
   g.set_player_pos(sample.pos+Vector3.UP*.06)
   g.trip.tick()
   g.find_target()
   assert(g.cap_target and g.cap_target.key==sample.key)
-  assert(not cap.nearby(g,35.,true).is_empty())
+  assert(cap.nearby(g,35.,true).any(func(row): return row[1].key==sample.key))
+  if kind in cap.Forage.ITEMS:
+   assert(preload("res://item_icons.gd").has(kind))
+   assert(g.prompt.contains(inv.defs[kind].name) and g.prompt.contains(cap.Forage.VERB[kind]))
+   assert(inv.defs[kind].limit==30 and inv.defs[kind].group=="Materials")
+   assert(inv.accepts("chest",kind) and inv.accepts("large_chest",kind))
+   for destination in ["cupboard","outpost_cabinet","stone_pile","log_rack","outpost_bin","outpost_rack"]:
+    assert(not inv.accepts(destination,kind))
+   if kind=="spore_powder": assert(wild.zone_at(Vector2(sample.pos.x,sample.pos.z))==1)
+   if kind=="mycelium_fiber":
+    var tile=wild.tiles[wild.cell(Vector2(sample.pos.x,sample.pos.z))]
+    assert(tile.trees.any(func(tree):return tree.pos.distance_to(sample.pos)<5.5))
   var prior=inv.slots.duplicate(true)
   inv.slots.fill(["stone",50])
   cap.collect(g,g.cap_target)
@@ -64,10 +75,22 @@ static func verify(g):
   inv.slots=prior
   g.interact()
   assert(cap.picked.has(sample.key))
+  assert(not cap.nearby(g,35.,true).any(func(row): return row[1].key==sample.key))
+  cap.collect(g,sample)
   counts[kind]=inv.total(inv.slots,kind)
   assert(counts[kind]==sample.amount)
   assert(inv.valid_slots([[kind,30]],1,"chest") and not inv.valid_slots([[kind,31]],1,"pack"))
   assert(not inv.valid_slots([[kind,1]],1,"cupboard"))
+ var box=g.builder.place_piece("chest",w.ground(8.,-6.),0.)
+ for id in cap.Forage.ITEMS:
+  assert(counts[id]==cap.Forage.YIELD[id])
+  assert(inv.transfer(box,false,inv.slots.find([id,counts[id]])))
+ g.set_player_pos(w.ground(-3500.,-1450.))
+ for id in cap.Forage.ITEMS:
+  var sample=samples[id]
+  g.set_player_pos(sample.pos)
+  var tile=wild.tiles[wild.cell(Vector2(sample.pos.x,sample.pos.z))]
+  assert(tile.crops.any(func(c):return c.key==sample.key and c.taken and c.pos.is_equal_approx(sample.pos)))
  # A site pad, including the approach to the first station, stays clear.
  var pad=w.layout.station+Vector2(0,4)
  g.set_player_pos(w.ground(pad.x,pad.y))
@@ -86,6 +109,10 @@ static func verify(g):
  g.shelter.sheltered=true
  cap.tick(g,32.)
  assert(cap.recovery()==1.)
+ var restored=g.builder.containers[0]
+ for id in cap.Forage.ITEMS:
+  assert(g.inventory.transfer(restored,true,restored.stock.find([id,counts[id]])))
+ print("PASS mycelium roots, Glowcaps and spore bulbs, prompts, icons, scanner, chest transfers and persistence")
  for kind in counts:
   assert(g.inventory.total(g.inventory.slots,kind)==counts[kind])
   var sample=samples[kind]

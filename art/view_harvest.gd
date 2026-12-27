@@ -1,5 +1,6 @@
 extends SceneTree
-# Run with godot -s art/view_harvest.gd to render both material icons.
+# Run with godot -s art/view_harvest.gd [-- --forage] for material icons.
+const Forage=preload("res://capwood_forage.gd")
 func _init(): call_deferred("run")
 
 func run():
@@ -25,10 +26,22 @@ func run():
   light.light_color=Color(spec[2])
   light.shadow_enabled=true
   view.add_child(light)
- for id in ["cinderwood","blackstone"]:
+ var ids=Forage.ITEMS if "--forage" in OS.get_cmdline_user_args() else ["cinderwood","blackstone"]
+ var paint=ShaderMaterial.new()
+ paint.shader=preload("res://capwood_forage.gdshader")
+ for id in ids:
   var obj=Node3D.new()
   view.add_child(obj)
-  if id=="blackstone":
+  if id in Forage.ITEMS:
+   var visual=MeshInstance3D.new()
+   var forms=Forage.new()
+   visual.mesh=forms.bundle(paint) if id=="mycelium_fiber" else forms.build(id,paint)
+   if id=="mycelium_fiber": visual.rotation.z=-.69
+   obj.add_child(visual)
+   var center=visual.get_aabb().get_center()
+   camera.look_at_from_position(center+Vector3(-3.,2.4,6.),center)
+   camera.size={"mycelium_fiber":1.54,"glowcap":1.57,"spore_powder":1.5}[id]
+  elif id=="blackstone":
    var rock=world.wilds.cap.basalt
    rock.setup(world)
    var visual=MeshInstance3D.new()

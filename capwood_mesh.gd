@@ -42,8 +42,8 @@ func finish():
 func radial(a:float)->Vector3:
  return Vector3(cos(a),0.,sin(a))
 
-func limb(points:Array,widths:Array,n:int,kind=WOOD):
- if not far and n>=9 and kind==WOOD:
+func limb(points:Array,widths:Array,n:int,kind=WOOD,curve=false):
+ if not far and (curve or (n>=9 and kind==WOOD)):
   var spine=[]
   var sizes=[]
   for i in points.size()-1:

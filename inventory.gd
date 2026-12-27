@@ -58,6 +58,9 @@ func setup(game):
  define("alloy_ore","Alloy ore","Materials",1.,30,"Mine rusty seams in the Capwood. Smelt 3 ore with 2 timber at a Frontier Field Forge.")
  define("hardcap","Hardcap","Materials",.55,30,"Tough, red fruiting bodies gathered beneath the Cinder Canopy.")
  define("spore_leather","Spore leather","Materials",.4,30,"Flexible violet plates from the margins of Spore Gardens.")
+ define("mycelium_fiber","Mycelium fiber","Materials",.1,30,"Pull pale strands from the exposed roots of Cinder trees.")
+ define("glowcap","Glowcap","Materials",.15,30,"Luminous blue caps growing in the shade and along the Spore Gardens.")
+ define("spore_powder","Spore powder","Materials",.08,30,"Collect the golden dust from ripe bulbs in the Spore Gardens.")
  define("shell_plate","Shell plate","Materials",.6,20,"Living slate from a Shardback's back. Used to make a Shell Guard.")
  define("haunch","Raw haunch","Food",1.,20,"Cook at a heater or range, or offer to a winded Grimmaw.")
  for r in g.RECIPES:

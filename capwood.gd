@@ -3,7 +3,9 @@ extends RefCounted
 const Habitat=preload("res://capwood_habitat.gd")
 const Forms=preload("res://capwood_mesh.gd")
 const Atlas=preload("res://landing_surfaces.gd")
-const ITEMS=["resin","hardcap","spore_leather"]
+const Forage=preload("res://capwood_forage.gd")
+const ORIGINAL=["resin","hardcap","spore_leather"]
+const ITEMS=ORIGINAL+Forage.ITEMS
 var habitat
 var seed:int
 var material=ShaderMaterial.new()
@@ -39,7 +41,11 @@ func setup(w):
  Atlas.bind_material(material,Atlas.BARK)
  for i in 4:
   for far in [false,true]: meshes[i+(4 if far else 0)]=forms.tree(i>=2,far,i%2)
- for id in ITEMS+["cup"]: meshes[id]=forms.cluster(id)
+ for id in ORIGINAL+["cup"]: meshes[id]=forms.cluster(id)
+ var forage=Forage.new()
+ var paint=ShaderMaterial.new()
+ paint.shader=preload("res://capwood_forage.gdshader")
+ for id in Forage.ITEMS: meshes[id]=forage.build(id,paint)
 
 func field(wild,p:Vector2)->Vector2:
  var layout=wild.layout
@@ -85,10 +91,83 @@ func restore(wild,data):
   announced=data.get("warned") is bool and data.warned
  for tile in wild.tiles.values()+wild.rim_tiles.values():
   for item in tile.crops:
-   set_taken(item,picked.has(item.key))
+   set_taken(item,picked.has(item.key) or (item.id in Forage.ITEMS and overlaps_build(item.pos)))
   for item in tile.get("deposits",[]):
    ore.set_mined(wild,item,picked.has(item.key))
   apply_harvest(wild,tile)
+
+# Roll the understory last so adding a new species never moves an existing
+# crop or ore seam. Each candidate owns its roll even if a neighbor is gone.
+func understory(wild,id,at,tile):
+ var rng=RandomNumberGenerator.new()
+ rng.seed=hash(Vector3i(id.x,id.y,seed^0x41af8))
+ var site=wild.lookup(id)
+ var batch={}
+ var fresh=[]
+ var fringe=not tile.has("verts")
+ var verts=tile.get("verts",PackedVector3Array())
+ var base=tile.node.position
+ # Roots follow the mature trees. The other candidates use a jittered grid
+ # so a garden can still bear spores and lights in gaps between trees.
+ for i in tile.trees.size()+81:
+  var q:Vector2
+  var kind:String
+  var token:String
+  if i<81:
+   q=Vector2(i%9-4,i/9-4)*18.+Vector2(rng.randf_range(-8.,8.),rng.randf_range(-8.,8.))
+   token="/cap"+str(i)
+   kind=""
+  else:
+   var tree=tile.trees[i-81]
+   if rng.randf()>.18: continue
+   var loc=tree.pose.origin
+   q=Vector2(loc.x,loc.z)+Vector2.from_angle(rng.randf()*TAU)*tree.scale*3.38
+   kind="mycelium_fiber"
+   token="/fiber"+tree.key.get_slice("/tree",1)
+  var roll=rng.randf()
+  var angle=rng.randf()*TAU
+  var size=rng.randf_range(.83,1.21)
+  if maxf(absf(q.x),absf(q.y))>=84.: continue
+  var p=at+q
+  if wild.layout.on_pass(p,4.,840.) or (site and site.p.distance_to(p)<14.): continue
+  if fringe and wild.VALLEY.distance_left(p)>-12.: continue
+  var uv=(q+Vector2.ONE*wild.HALF)/wild.STEP
+  var k=roundi(uv.y)*(wild.CELLS+1)+roundi(uv.x)
+  if not fringe and (tile.cover[k].x<.30 or tile.water[k]>.12): continue
+  if wild.index_at(p)!=1: continue
+  if kind=="":
+   var garden=field(wild,p).y
+   if garden>=.5:
+    if roll>.52: continue
+    kind="spore_powder" if roll<.30 else "glowcap"
+   else:
+    if roll>.115: continue
+    kind="glowcap"
+  if tile.blocks.any(func(b):return Vector2(b.x,b.z).distance_squared_to(q)<(b.y+1.03)*(b.y+1.03)): continue
+  var h=wild.plant_height(at,verts,q)
+  var pos=Vector3(p.x,h,p.y)
+  if tile.crops.any(func(c):return c.pos.distance_squared_to(pos)<8.): continue
+  if tile.get("deposits",[]).any(func(c):return c.pos.distance_squared_to(pos)<9.): continue
+  var dx=wild.plant_height(at,verts,q+Vector2.RIGHT*.6)-wild.plant_height(at,verts,q-Vector2.RIGHT*.6)
+  var dz=wild.plant_height(at,verts,q+Vector2.DOWN*.6)-wild.plant_height(at,verts,q-Vector2.DOWN*.6)
+  if absf(dx)+absf(dz)>.85: continue
+  var normal=Vector3(-dx,1.2,-dz).normalized()
+  var basis=Basis(Quaternion(Vector3.UP,normal))*Basis(Vector3.UP,angle)
+  var pose=Transform3D(basis.scaled(Vector3.ONE*size),pos-base)
+  add(batch,kind,pose)
+  var item={"key":wild.code(id)+token,"id":kind,"pos":pos,"pose":pose,"group":null,
+   "slot":batch[kind].size()-1,"amount":Forage.YIELD[kind],"taken":false}
+  tile.crops.append(item)
+  fresh.append(item)
+ var groups={}
+ if not meshes.is_empty():
+  for kind in batch:
+   var bounds=AABB(batch[kind][0].origin,Vector3.ZERO)
+   for pose in batch[kind]: bounds=bounds.expand(pose.origin)
+   groups[kind]=group(tile.node,kind,batch[kind],bounds.grow(2.))
+ for item in fresh:
+  item.group=groups.get(item.id)
+  if picked.has(item.key) or overlaps_build(item.pos): set_taken(item,true)
 
 # Roll every original obstacle before removing harvested ones. Otherwise a
 # missing trunk could change where an alloy seam appears on the next visit.
@@ -175,7 +254,7 @@ func mine(g,item):
  g.save_game()
 
 func collect(g,item):
- if item.taken: return
+ if item.taken or picked.has(item.key): return
  if not g.inventory.pay({},item.id,item.amount,true):
   g.say("Pack full. Make room before gathering.",3.,"SUIT   /   PACK")
   return
@@ -193,7 +272,7 @@ func group(parent,kind,poses,bounds):
  for i in poses.size(): mm.set_instance_transform(i,poses[i])
  var node=MultiMeshInstance3D.new()
  node.multimesh=mm
- node.material_override=material
+ if kind not in Forage.ITEMS: node.material_override=material
  node.custom_aabb=bounds
  if kind is int:
   node.visibility_range_begin=0. if kind<4 else 83.
@@ -201,7 +280,7 @@ func group(parent,kind,poses,bounds):
   node.visibility_range_begin_margin=0.
   node.visibility_range_end_margin=0.
  else: node.visibility_range_end=79. if kind=="cup" else 146.
- if not kind is int or kind>=4: node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ if kind not in Forage.ITEMS and (not kind is int or kind>=4): node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  parent.add_child(node)
  return mm
 
