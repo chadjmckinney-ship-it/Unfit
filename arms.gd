@@ -31,6 +31,7 @@ static var looks=[]
 var c
 var hands={}
 var arms={}
+var upper
 var fork
 var pouch
 var pebble
@@ -76,6 +77,8 @@ func setup(combat):
  for s in ["l","r"]:
   for way in WRISTS: hands[s+way]=part(c.view,"hand_"+s+way)
   arms[s]=part(c.view,"arm")
+ upper=part(c.view,"arm")
+ upper.hide()
  part(arms.l,"pad")
  shell=MeshInstance3D.new()
  shell.mesh=preload("res://models/shell_guard.res")
@@ -236,3 +239,30 @@ func follow(dt):
    m.transform=Transform3D(Basis(Vector3.RIGHT,.10),Vector3(0,.0,-.04))
    hold("r",shown,m.transform*grip(Vector3(0,0,.10),Vector3.FORWARD,Vector3.RIGHT.rotated(Vector3.BACK,deg_to_rad(THRUST))),"",false,Vector3(.10,.10+.42*sin(c.swing*PI),0.))
    hold("l",shown,m.transform*grip(Vector3(0,0,-.36),Vector3.FORWARD,Vector3(-1.,-.25,0.)))
+ upper.hide()
+ if g.rescue.stage==g.rescue.CARRYING and not arms.l.visible:
+  support_legs(g.rescue.issa,to)
+
+# The same left glove is used for both grips. Let it leave the knees when
+# the player raises a shield, blocks with a spear or needs a two-handed tool.
+func support_legs(actor,to):
+ var facing=Basis(Vector3.UP,c.g.yaw)
+ var knees=(actor.joint_world("LeftLeg")+actor.joint_world("RightLeg"))*.5
+ var anchor=Transform3D(facing,knees)
+ var local=c.view.global_transform.affine_inverse()*anchor
+ var at=local*grip(Vector3(.176,.107,-.118),Vector3(.08,.97,.27),Vector3(-1.,-.24,-.18))
+ hold("l",true,at,"_x",true)
+ shell.hide()
+ # The usual first-person sleeve extends off-screen. Bend it at the elbow
+ # here so looking down doesn't reveal an open end.
+ var wrist=arms.l.position
+ var elbow=local*Vector3(-.197,.009,-.125)
+ var shoulder=to*(c.g.cam.global_basis.inverse()*facing*Vector3(-.355,-.19,.02))
+ sleeve(arms.l,wrist,elbow,local.basis*Vector3.UP)
+ sleeve(upper,elbow,shoulder,local.basis*Vector3.LEFT)
+ upper.show()
+
+func sleeve(part_node,start,end,up):
+ var z=(end-start).normalized()
+ var x=up.cross(z).normalized()
+ part_node.transform=Transform3D(Basis(x,z.cross(x),z*start.distance_to(end)/.88),start)

@@ -3,6 +3,14 @@ render_mode cull_disabled, diffuse_burley;
 uniform sampler2D portrait : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 
 uniform float night;
+// Iris positions: large left, large right, small left, small right.
+uniform vec2 gaze[4];
+uniform vec4 midline;
+varying flat int which;
+
+void vertex(){
+ which=(UV2.y>.5?2:0)+(dot(VERTEX,midline.xyz)<midline.w?1:0);
+}
 
 // UV2.x selects a material. Head UVs refer to the first 1024 pixels of the turnaround.
 void fragment(){
@@ -27,7 +35,7 @@ void fragment(){
   RIM=.12;
   ROUGHNESS=.49;
  }else if(kind>7.5){
-  vec2 p=UV*.84;
+  vec2 p=UV*.84-gaze[which];
   p.x*=1.02;
   float d=length(p);
   float angle=atan(p.y,p.x);
@@ -37,9 +45,12 @@ void fragment(){
   iris=mix(iris,vec3(.023,.008,.005),smoothstep(.85,1.025,d));
   paint=mix(iris,vec3(.19,.141,.121),smoothstep(1.02,1.11,d));
   paint=mix(vec3(.009,.004,.003),paint,smoothstep(.416,.47,d));
-  float edge=abs(p.y+.28*abs(p.x)-.09);
+  // The lids cast this, so it stays put when the iris moves.
+  vec2 lit=UV*.84;
+  lit.x*=1.02;
+  float edge=abs(lit.y+.28*abs(lit.x)-.09);
   float shadow=1.-.78*smoothstep(.41,.94,edge);
-  shadow*=1.-.76*smoothstep(.08,.85,-p.y);
+  shadow*=1.-.76*smoothstep(.08,.85,-lit.y);
   paint*=shadow;
   float glint=1.-smoothstep(.082,.123,length(p-vec2(-.21,-.29)));
   glint+=.7*(1.-smoothstep(.036,.069,length(p-vec2(-.03,-.38))));
