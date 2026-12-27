@@ -23,12 +23,15 @@ const OUTPOST=[
 ]
 var material=ShaderMaterial.new()
 var logs={}
+var cinder
 
 func _init():
  material.shader=preload("res://rack_timber.gdshader")
  Surfaces.bind_material(material,Surfaces.BARK)
+ cinder=material.duplicate()
+ cinder.set_shader_parameter("cinderwood",true)
 
-func fill(parent,id,count):
+func fill(parent,id,count,special=0):
  var longwise=id=="log_rack"
  var layout=FRONTIER if longwise else OUTPOST
  if not logs.has(id): logs[id]=[]
@@ -38,6 +41,7 @@ func fill(parent,id,count):
   if cache.size()<=i: cache.append(_billet(section,i,longwise))
   var node=MeshInstance3D.new()
   node.mesh=cache[i]
+  if i>=count-special: node.material_override=cinder
   node.position=Vector3(section.x,section.y,0.)
   if longwise:
    node.position=Vector3(0.,section.y,section.x)

@@ -244,6 +244,7 @@ func stream(p:Vector2):
  for id in tiles.keys():
   var diff=(id-centre).abs()
   if maxi(diff.x,diff.y)>RADIUS:
+   w.timber.park(tiles[id])
    remove_child(tiles[id].node)
    tiles[id].node.queue_free()
    tiles.erase(id)
@@ -278,8 +279,11 @@ func fringe(id):
  var data={"node":root,"blocks":[],"crops":[]}
  rim_tiles[id]=data
  cap.scatter(self,id,at,data,body,PackedVector3Array(),[],[])
+ var start=w.blockers.size()
  for b in data.blocks:
   w.blockers.append(Vector3(b.x+at.x,b.y,b.z+at.y))
+ for tree in data.trees: tree.blocker_idx+=start
+ cap.apply_harvest(self,data)
 
 func generate(id):
  var at=Vector2(id)*TILE
@@ -355,6 +359,8 @@ func generate(id):
  cap.scatter(self,id,at,data,body,verts,cover,water_mask)
  scenery(id,at,data,body,verts)
  cap.ore.scatter(self,id,at,data)
+ cap.basalt.scatter(self,id,at,data)
+ cap.apply_harvest(self,data)
 
 func site(id:Vector2i):
  if layout.landmarks.has(id): return layout.landmarks[id]

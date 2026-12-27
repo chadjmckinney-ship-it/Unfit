@@ -32,10 +32,23 @@ func readable(d):
  if not numbers(d.taken) or not numbers(d.get("harvested",[])): return false
  var wood=d.get("woodcutting",{})
  if not wood is Dictionary or not numbers(wood.get("cleared",[])): return false
+ var cuts={}
+ if not wood.get("cinder",[]) is Array: return false
+ for row in wood.get("cinder",[]):
+  if not row is Array or row.size() not in [5,10] or not row[0] is String or not numbers(row.slice(1)): return false
+  var mask=cuts.get(row[0],0)
+  if row.size()==5:
+   if mask or Vector2(row[1],row[2]).length_squared()<.01 or row[3]<0. or row[3]>1.: return false
+   cuts[row[0]]=15
+  else:
+   if row[1]<0 or row[1]>3 or row[1]!=floor(row[1]) or Quaternion(row[5],row[6],row[7],row[8]).length_squared()<.01: return false
+   var bit=1<<int(row[1])
+   if mask&bit: return false
+   cuts[row[0]]=mask|bit
  for key in ["logs","falls"]:
   if not wood.get(key,[]) is Array: return false
   for row in wood.get(key,[]):
-   if not numbers(row) or row.size()!=(9 if key=="logs" else 4): return false
+   if not numbers(row) or row.size() not in ([9,10] if key=="logs" else [4,5]): return false
    if key=="logs" and (row[1]<0 or row[1]>2 or row[1]!=floor(row[1]) or Quaternion(row[5],row[6],row[7],row[8]).length_squared()<.01): return false
    if key=="falls" and (Vector2(row[1],row[2]).length_squared()<.01 or row[3]<0. or row[3]>1.): return false
  if not numbers([d.elapsed,d.yaw,d.pitch,d.warmth,d.recoveries,d.get("played",0),d.get("saved_at",0)]): return false

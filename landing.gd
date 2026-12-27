@@ -706,14 +706,15 @@ func find_target():
  var cap=world.wilds.cap
  find_harvest()
  if cap.density>0. or world.Landscape.distance_left(Vector2(pos.x,pos.z))<0.:
-  if harvest_target and harvest_target.kind=="ore":
+  if harvest_target and harvest_target.kind in ["ore","blackstone"]:
    cutter_only=true
-   prompt="HOLD LMB    "+cut_label() if combat.held==0 else "Equip the cutter to mine Alloy ore"
+   prompt="HOLD LMB    "+cut_label() if combat.held==0 else "Equip the cutter to mine "+inventory.defs[harvest_target.id].name
    return
   var close=cap.nearby(self,3.15)
   if not close.is_empty():
    cap_target=close[0][1]
    prompt="E    Gather "+inventory.defs[cap_target.id].name+"    +"+str(cap_target.amount)
+   append_cut_prompt()
    return
  if grader.active():
   prompt=grader.prompt()
@@ -725,7 +726,20 @@ func find_target():
 func harvest_amount(rec):
  return rec.amount+(rec.get("bonus",inventory.Gear.STATS.cutter_mk2["Bonus yield"]) if has_gear("cutter_mk2") else 0)
 
+func mixed_yield(rec):
+ var rock=rec.kind=="blackstone"
+ var extra=3 if rock else 1
+ if has_gear("cutter_mk2") and (rock or rec.get("index",-1)==0): extra+=1
+ return ["stone" if rock else "timber",harvest_amount(rec),"blackstone" if rock else "cinderwood",extra]
+
+func mixed_text(pair):
+ return "+%d %s   +%d %s"%[pair[1],inventory.defs[pair[0]].name,pair[3],inventory.defs[pair[2]].name]
+
 func cut_label():
+ if harvest_target.kind=="blackstone": return "Mine  "+mixed_text(mixed_yield(harvest_target))
+ if harvest_target.id is String and harvest_target.kind in ["log","stump"]:
+  return ("Clear stump  " if harvest_target.kind=="stump" else "Cut log  ")+mixed_text(mixed_yield(harvest_target))
+ if harvest_target.kind=="tree" and harvest_target.has("key"): return "Fell Cinder tree    /    4 logs"
  match harvest_target.kind:
   "ore": return "Mine Alloy ore    +%d"%harvest_amount(harvest_target)
   "tree": return "Fell Tree    /    %d logs"%world.timber.count_logs(harvest_target)
@@ -851,7 +865,7 @@ func update_harvest(dt):
  var spd=inventory.Gear.STATS.cutter_mk2["Gather speed"] if has_gear("cutter_mk2") else 1.0
  var previous=harvest_progress
  harvest_progress+=(dt*spd)/harvest_target.duration
- if harvest_target.kind not in ["rock","ore"] and (previous==0. or int(previous*9.)!=int(harvest_progress*9.)):
+ if harvest_target.kind not in ["rock","ore","blackstone"] and (previous==0. or int(previous*9.)!=int(harvest_progress*9.)):
   world.timber.spray(harvest_hit)
  if harvest_target.kind=="rock": creatures.shards.mined(harvest_target.pos)
  aim_beam(harvest_hit)
@@ -872,6 +886,25 @@ func complete_harvest(hrec):
  harvest_progress=0.
  harvest_target=null
  beam.visible=false
+ if hrec.taken or not is_instance_valid(hrec.body): return
+ if hrec.kind=="tree" and hrec.has("key"):
+  world.wilds.cap.fell(world.wilds,hrec)
+  say("Cut the four logs for timber and Cinderwood. The stump yields more of both.",4.,"SUIT   /   CUTTER")
+  save_game()
+  return
+ if hrec.kind=="blackstone" or (hrec.id is String and hrec.kind in ["log","stump"]):
+  var pair=mixed_yield(hrec)
+  if not inventory.gather_pair(pair[0],pair[1],pair[2],pair[3]):
+   say("Pack full. Make room for both materials.",3.,"SUIT   /   PACK")
+   return
+  if hrec.kind=="blackstone":
+   var cap=world.wilds.cap
+   cap.picked[hrec.key]=true
+   cap.ore.set_mined(world.wilds,hrec,true)
+  else: world.timber.collect(hrec)
+  say(mixed_text(pair),2.8,"SUIT   /   CUTTER")
+  save_game()
+  return
  if hrec.kind=="ore":
   world.wilds.cap.mine(self,hrec)
   return
@@ -1192,6 +1225,7 @@ func load_game():
    n.root.visible=false
  for i in data.get("harvested",[]):
   world.harvest_item(int(i))
+ elapsed=float(data.elapsed)
  world.timber.restore(data.get("woodcutting",{}))
  if data.bag.size()==6:
   for i in 6: bag[i]=int(data.bag[i])
@@ -1209,7 +1243,6 @@ func load_game():
   set_player_pos(world.ground(float(data.pos[0]),float(data.pos[1]))+Vector3.UP*.05)
  yaw=float(data.yaw)
  pitch=float(data.pitch)
- elapsed=float(data.elapsed)
  last_day_num=int(elapsed/Clock.DAY)
  food.deserialize(data.get("food"),last_day_num)
  warmth=float(data.warmth)
@@ -1487,6 +1520,7 @@ func verify():
  preload("res://test_inventory.gd").verify(self)
  preload("res://test_cinder_armor.gd").verify(self)
  preload("res://test_capwood.gd").verify(self)
+ await preload("res://test_capwood_harvest.gd").verify(self)
  await preload("res://test_forge.gd").verify(self)
  preload("res://test_settlement.gd").verify(self)
  await preload("res://test_capwood_life.gd").new().run(self)

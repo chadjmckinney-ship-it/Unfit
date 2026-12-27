@@ -50,14 +50,14 @@ static func cupboard(w,node):
   w.box(node,Vector3(0,.92,end*(z+.03)),Vector3(.04,1.51,.028),STEEL)
   for side in [-1,1]: w.box(node,Vector3(.09*side,.88,end*(z+.08)),Vector3(.044,.29,.06),EDGE)
 
-static func contents(w,parent,id,count):
+static func contents(w,parent,id,count,special=0):
  if id in ["log_rack","outpost_rack"]:
   if not w.rack_timber: w.rack_timber=RackTimber.new()
-  w.rack_timber.fill(parent,id,count)
+  w.rack_timber.fill(parent,id,count,special)
   return
  if id=="stone_pile":
   if not w.pile_stones: w.pile_stones=PileStones.new(w)
-  w.pile_stones.fill(w.flora,parent,count)
+  w.pile_stones.fill(w.flora,parent,count,special)
   return
  for i in count:
   var row=i/4
@@ -67,7 +67,7 @@ static func contents(w,parent,id,count):
   if i>=24: p=Vector3((i%3-1)*.39,.878,(-.18 if i<27 else .18))
   p+=Vector3(.025*cos(i*2.),.021*sin(i*1.7),.028*sin(i))
   var rock=w.part(parent,w.flora.stone(i%7),p,Vector3(.222,.211,.214),"647180")
-  rock.material_override=w.flora.rock_mat
+  rock.material_override=w.wilds.cap.basalt.material if i>=count-special else w.flora.rock_mat
   rock.rotation.y=i*1.7
 
 static func add_target(rec):
@@ -96,14 +96,18 @@ static func update_fill(w,rec):
   "outpost_bin": full=30
  # Older saves may hold more material than the current model can show.
  var count=mini(full,ceili(float(amount)*full/Inventory.bulk_capacity(rec.id)))
- if rec.get("shown_count",0)==count: return
+ var amount_special=Inventory.total(rec.stock,Inventory.SPECIAL[Inventory.BULK[rec.id]])
+ var special=ceili(float(amount_special)*count/amount) if amount else 0
+ if amount_special<amount and count>1: special=mini(special,count-1)
+ if rec.get("shown_count",0)==count and rec.get("shown_special",0)==special: return
+ rec.shown_special=special
  rec.shown_count=count
  var old=rec.node.get_node_or_null("Contents")
  if old: old.free()
  if not count: return
  var parent=w.group(rec.node,Vector3.ZERO)
  parent.name="Contents"
- contents(w,parent,rec.id,count)
+ contents(w,parent,rec.id,count,special)
  # Each visible stack is solid only for as long as it exists.
  var body=StaticBody3D.new()
  body.collision_layer=2

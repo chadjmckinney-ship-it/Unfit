@@ -1,6 +1,7 @@
 extends RefCounted
 # Times are real seconds. Active playtime stays independent of sleeping and travel.
 const DAY=1800.
+const DECAY=3.*DAY
 const SUNSET=1200.
 const NIGHT=DAY-SUNSET
 

@@ -13,6 +13,7 @@ const STORAGE={"chest":16,"large_chest":24,"cupboard":24,"log_rack":24,"stone_pi
 const LEGACY_SLOTS={"log_rack":2,"stone_pile":2,"large_chest":32,
  "outpost_cabinet":40,"outpost_rack":48,"outpost_bin":48}
 const BULK={"log_rack":"timber","stone_pile":"stone","outpost_rack":"timber","outpost_bin":"stone"}
+const SPECIAL={"timber":"cinderwood","stone":"blackstone"}
 const CABINETS=["cupboard","outpost_cabinet"]
 const CHESTS=["chest","large_chest"]
 const Gear=preload("res://equipment.gd")
@@ -51,6 +52,8 @@ func setup(game):
   elif f.need.is_empty(): desc+=". Eat raw or cook at a heater or range."
   if f.id=="capfruit": desc+=" Juice requires 2 capfruits."
   define(f.id,f.name,"Drinks" if f.get("drink",false) else "Food",.25 if f.need.is_empty() else .5,20 if f.need.is_empty() else 10,desc)
+ define("cinderwood","Cinderwood","Materials",1.2,50,"Dark heartwood from Cinder logs and stumps. Store in a log rack.")
+ define("blackstone","Blackstone","Materials",1.8,50,"Dense volcanic stone from the Capwood. Store in a stone pile or bin.")
  define("resin","Amber resin","Materials",.25,30,"Collect the golden sap at the roots of Cinder trees.")
  define("alloy_ore","Alloy ore","Materials",1.,30,"Mine rusty seams in the Capwood. Smelt 3 ore with 2 timber at a Frontier Field Forge.")
  define("hardcap","Hardcap","Materials",.55,30,"Tough, red fruiting bodies gathered beneath the Cinder Canopy.")
@@ -80,13 +83,17 @@ static func fit_storage(box):
  if used(box.stock)>n:
   # A rack can have split stacks but still fit within the new material limit.
   if box.id not in BULK: return
-  var item=BULK[box.id]
-  var qty=total(box.stock,item)
-  if qty>bulk_capacity(box.id): return
-  var limit=LIMITS[MATERIALS.find(item)]
-  box.stock.fill(null)
-  for i in ceili(float(qty)/limit):
-   box.stock[i]=[item,mini(limit,qty-i*limit)]
+  var primary=BULK[box.id]
+  var limit=LIMITS[MATERIALS.find(primary)]
+  var packed=[]
+  for id in [primary,SPECIAL[primary]]:
+   var qty=total(box.stock,id)
+   for i in ceili(float(qty)/limit):
+    packed.append([id,mini(limit,qty-i*limit)])
+  if packed.size()>n: return
+  box.stock.assign(packed)
+  box.stock.resize(n)
+  return
  for i in range(n,box.stock.size()):
   if box.stock[i]: box.stock[box.stock.find(null)]=box.stock[i]
  box.stock.resize(n)
@@ -111,8 +118,8 @@ func equipped():
 func accepts(kind,id):
  if not defs.has(id) or id in ["relay","cutter"]: return false
  if kind in CABINETS: return defs[id].group in ["Food","Drinks"]
- if kind in CHESTS: return id not in ["timber","stone"]
- if kind in BULK: return id==BULK[kind]
+ if kind in CHESTS: return not SPECIAL.has(id) and not SPECIAL.values().has(id)
+ if kind in BULK: return id in [BULK[kind],SPECIAL[BULK[kind]]]
  return true
 
 static func total(list,id):
@@ -364,7 +371,7 @@ func bulk(box,take):
  var match_ids=counts(box.stock)
  var changed=false
  for i in src.size():
-  if not src[i] or (not take and not match_ids.has(src[i][0])): continue
+  if not src[i] or (not take and box.id not in BULK and not match_ids.has(src[i][0])): continue
   if transfer(box,take,i,-1,0,false): changed=true
  # Resize old containers and rebuild pile geometry only after iterating the slots.
  if changed: refresh_model(box)
@@ -454,7 +461,15 @@ func stash(id):
  for box in network(): amount+=total(box.stock,id)
  return amount
 
-# Put found things in the pack; what will not fit goes in a cargo bag at your feet
+# A mixed harvest is indivisible. Leave the source intact if either stack would overflow.
+func gather_pair(base,amount,extra,qty):
+ sync()
+ var next=slots.duplicate(true)
+ if insert(next,base,amount)>0 or insert(next,extra,qty)>0: return false
+ slots.assign(next)
+ publish()
+ return true
+
 func give(id,qty):
  sync()
  var extra=insert(slots,id,qty)
@@ -545,8 +560,10 @@ static func valid_slots(list,n,kind):
   if not s is Array or s.size()!=2 or not s[0] is String: return false
   var id=s[0]
   if not (s[1] is int or s[1] is float) or not is_finite(s[1]) or s[1]<1 or s[1]!=floor(s[1]): return false
-  if kind in BULK and id!=BULK[kind]: return false
-  if id in MATERIALS:
+  if kind in BULK and id not in [BULK[kind],SPECIAL[BULK[kind]]]: return false
+  if id in SPECIAL.values():
+   if kind in CABINETS or kind in CHESTS or s[1]>50: return false
+  elif id in MATERIALS:
    if kind in CABINETS or s[1]>LIMITS[MATERIALS.find(id)]: return false
   elif id=="arrow":
    if kind in CABINETS or s[1]>50: return false

@@ -9,6 +9,8 @@ var seed:int
 var material=ShaderMaterial.new()
 var meshes={}
 var picked={}
+var basalt=preload("res://blackstone.gd").new()
+var trunks=[]
 var ore=preload("res://alloy_deposits.gd").new()
 # Both the ambient haze and local spore clouds add to this meter.
 # Resist only incoming doses. Purging and save restoration are unmodified.
@@ -28,11 +30,13 @@ var announced=false
 func setup(w):
  habitat=Habitat.new(w.layout)
  seed=w.layout.stream(551777)
+ basalt.setup(w)
+ var forms=Forms.new()
+ for i in 4: trunks.append(w.surface_shape(forms.tree(i>=2,false,i%2,true)))
  if DisplayServer.get_name()=="headless": return
  material.shader=preload("res://capwood.gdshader")
  material.set_shader_parameter("strata",w.relief_texture())
  Atlas.bind_material(material,Atlas.BARK)
- var forms=Forms.new()
  for i in 4:
   for far in [false,true]: meshes[i+(4 if far else 0)]=forms.tree(i>=2,far,i%2)
  for id in ITEMS+["cup"]: meshes[id]=forms.cluster(id)
@@ -84,6 +88,47 @@ func restore(wild,data):
    set_taken(item,picked.has(item.key))
   for item in tile.get("deposits",[]):
    ore.set_mined(wild,item,picked.has(item.key))
+  apply_harvest(wild,tile)
+
+# Roll every original obstacle before removing harvested ones. Otherwise a
+# missing trunk could change where an alloy seam appears on the next visit.
+func apply_harvest(wild,tile):
+ for item in tile.get("blackstone",[]):
+  if not item.taken and (picked.has(item.key) or overlaps_build(item.pos)):
+   ore.set_mined(wild,item,true)
+ for tree in tile.trees:
+  if not tree.taken and picked.has(tree.key): fell(wild,tree,true)
+
+func overlaps_build(pos):
+ if not wearer: return false
+ for piece in wearer.g.builder.pieces:
+  if piece.pos.distance_squared_to(pos)<14.: return true
+ return false
+
+func fell(wild,tree,restoring=false):
+ if tree.taken or not is_instance_valid(tree.body): return
+ tree.taken=true
+ picked[tree.key]=true
+ tree.body.collision_layer=0
+ for group_mesh in tree.groups:
+  group_mesh.set_instance_transform(tree.slot,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*.0001),tree.pose.origin-Vector3.UP*35.))
+ var wood=wild.w.timber
+ if not picked.has(tree.key+"/clear"):
+  wood.stump(tree)
+  footprint(wild,tree,wood.stump_radius(tree))
+ else: footprint(wild,tree,0.)
+ if restoring: wood.resume_tree(tree)
+ else: wood.fell(tree)
+
+func footprint(wild,tree,radius):
+ if tree.blocker_idx>=0:
+  wild.w.blockers[tree.blocker_idx].y=radius
+ else:
+  var blocks=wild.tiles[tree.cell].blocks
+  blocks.erase(tree.block)
+  tree.block.y=radius
+  if radius>0.: blocks.append(tree.block)
+ wild.chunks_built+=1
 
 func set_taken(item,taken):
  item.taken=taken
@@ -105,7 +150,7 @@ func nearby(g,reach:float,scan=false):
    var id=Vector2i(x,y)
    var tile=wild.tiles.get(id,wild.rim_tiles.get(id))
    if not tile: continue
-   var candidates=tile.crops+tile.get("deposits",[]) if scan else tile.crops
+   var candidates=tile.crops+tile.get("deposits",[])+tile.get("blackstone",[])+tile.trees if scan else tile.crops
    for item in candidates:
     if item.taken: continue
     var diff=item.pos-g.pos
@@ -172,6 +217,8 @@ func scatter(wild,id,at,data,body,verts,cover,water):
  var site=wild.lookup(id)
  var batch={}
  var base=Vector3(at.x,0.,at.y)
+ data.trees=[]
+ var tree_at={}
  var spots=[]
  var stones=[]
  var width=wild.TILE
@@ -217,7 +264,21 @@ func scatter(wild,id,at,data,body,verts,cover,water):
    var pose=Transform3D(Basis(Vector3.UP,a).scaled_local(Vector3(size,size*stretch,size)),loc)
    var kind=rng.randi_range(0,1)+(2 if wet else 0)
    add(batch,kind,pose)
-   wild.obstacle(data,body,loc,(8. if wet else 11.)*size*stretch,1.61*size)
+   # Only the solid trunk stops movement. Roots, tendrils and caps are foliage.
+   var solid=StaticBody3D.new()
+   solid.transform=pose
+   solid.collision_mask=0
+   wild.w.SurfaceCollision.attach(solid,trunks[kind])
+   data.node.add_child(solid)
+   var block=Vector3(loc.x,1.61*size,loc.z)
+   var record={"key":wild.code(id)+"/tree"+str(i),"id":"cinderwood","kind":"tree","cell":id,
+    "pos":base+loc,"pose":pose,"scale":size,"height":(10. if wet else 13.)*size*stretch,
+    "body":solid,"duration":2.25,"taken":false,"variant":kind,"block":block,
+    "blocker_idx":data.blocks.size() if fringe else -1,"groups":[]}
+   data.blocks.append(block)
+   solid.set_meta("harvestable",record)
+   data.trees.append(record)
+   tree_at[loc]=record
    if rng.randf()>.19 or wet: continue
    q+=Vector2.from_angle(a)*size*2.11
    if absf(q.x)>=85. or absf(q.y)>=85.: continue
@@ -258,7 +319,12 @@ func scatter(wild,id,at,data,body,verts,cover,water):
     for xf in poses: bounds=bounds.expand(xf.origin)
     bounds=bounds.grow(26. if kind is int else 3.)
     groups[kind]=group(data.node,kind,poses,bounds)
-    if kind is int: group(data.node,kind+4,poses,bounds)
+    if kind is int:
+     var far=group(data.node,kind+4,poses,bounds)
+     for j in poses.size():
+      var tree=tree_at[poses[j].origin]
+      tree.groups=[groups[kind],far]
+      tree.slot=j
  for item in data.crops:
   item.group=groups.get(item.id)
   if picked.has(item.key): set_taken(item,true)

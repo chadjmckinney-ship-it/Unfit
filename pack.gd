@@ -365,8 +365,8 @@ func finish_drag(src,dst):
 func transfer(ref,j=-1):
  if ref[0]=="pack" and box.id in inv.CHESTS and stack(ref):
   var item=stack(ref)[0]
-  if item in ["timber","stone"]:
-   notify("Store timber in a log rack." if item=="timber" else "Store stone in a pile or stone bin.")
+  if not inv.accepts(box.id,item):
+   notify("Use a log rack for this wood." if item in ["timber","cinderwood"] else "Use a stone pile or bin.")
    return
  if inv.transfer(box,ref[0]=="box",ref[1],j):
   selected=[]
@@ -746,11 +746,14 @@ func draw_box():
  var info="%d / %d slots"%[inv.used(box.stock),box.stock.size()]
  if box.id in inv.BULK:
   var id=inv.BULK[box.id]
-  info="%d / %d %s"%[inv.total(box.stock,id),inv.bulk_capacity(box.id),id]
-  if inv.over_capacity(box): info+="    /    Withdraw only"
+  var extra=inv.SPECIAL[id]
+  var a=inv.total(box.stock,id)
+  var b=inv.total(box.stock,extra)
+  info="%d/%d   %d %s   %d %s"%[a+b,inv.bulk_capacity(box.id),a,id,b,extra]
+  if inv.over_capacity(box): info="%d / %d   Withdraw only"%[a+b,inv.bulk_capacity(box.id)]
  elif inv.over_capacity(box):
   info="Remove extra stacks    /    %d of %d"%[inv.used(box.stock),inv.STORAGE[box.id]]
- elif box.id in inv.CHESTS: info+="     /     No timber or stone"
+ elif box.id in inv.CHESTS: info+="     /     No wood or stone"
  elif box.id in inv.CABINETS: info+="     /     Food and drinks"
  tag(750,181,info,ICE)
  button(Rect2(1120,156,89,33),"Sort",["sort","box"])
@@ -760,7 +763,7 @@ func draw_box():
  for i in box.stock.size():
   tile(Rect2(751+(i%columns)*step,202+(i/columns)*height,step-6,height-6),["box",i])
  button(Rect2(750,581,166,43),"Take All",["bulk","take"])
- button(Rect2(928,581,279,43),"Deposit Matching",["bulk","store"])
+ button(Rect2(928,581,279,43),"Store Both Types" if box.id in inv.BULK else "Deposit Matching",["bulk","store"])
  tag(750,653,"E / TAB   CLOSE     •     SHIFT-CLICK   TRANSFER")
 
 func fitting_room():

@@ -32,19 +32,20 @@ func _init(world):
  material.set_shader_parameter("strata",world.relief_texture())
  Atlas.bind_material(material,Atlas.BASALT)
 
-func fill(flora,parent,count):
- if not meshes.has(count):
+func fill(flora,parent,count,special=0):
+ var key=Vector2i(count,special)
+ if not meshes.has(key):
   var st=SurfaceTool.new()
   st.begin(Mesh.PRIMITIVE_TRIANGLES)
   st.set_material(material)
-  for i in count: _stone(st,flora,i)
+  for i in count: _stone(st,flora,i,i>=count-special)
   st.index()
-  meshes[count]=st.commit()
+  meshes[key]=st.commit()
  var node=MeshInstance3D.new()
- node.mesh=meshes[count]
+ node.mesh=meshes[key]
  parent.add_child(node)
 
-func _stone(st,flora,i):
+func _stone(st,flora,i,black):
  var spec=LAYOUT[i]
  var rotation=Basis(Vector3.UP,deg_to_rad(spec[6]))
  var source=flora.stone(i%7)
@@ -55,6 +56,7 @@ func _stone(st,flora,i):
  var scale=size/bounds.size
  var center=Vector3(spec[0],spec[2]+spec[5]*.5,spec[1])*.001
  var color=Color(TONES[(i*3+i/7)%TONES.size()]).srgb_to_linear()
+ if black: color=Color(["313044","403b50","282837"][i%3]).srgb_to_linear()
  var offset=Vector2(i*.717,i*.353)
  for j in range(0,vertices.size(),3):
   var a=vertices[j]

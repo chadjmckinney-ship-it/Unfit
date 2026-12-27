@@ -107,7 +107,7 @@ func fan(p:Vector3,r:float,seed:float,kind=GILL):
    var size=.091+.035*cos(k+a)
    limb([drop-Vector3.UP*size,drop-Vector3.UP*size*.53,drop,drop+Vector3.UP*size*1.7],[.01,.78*size,size,.012],7,BEAD)
 
-func tree(garden:bool,distant:bool,variant:int):
+func tree(garden:bool,distant:bool,variant:int,trunk_only=false):
  start(garden,distant,variant)
  var lean=radial(phase)
  var top=Vector3.UP*(10. if wet else 13.)+lean*(2.73 if wet else 1.76)
@@ -115,7 +115,8 @@ func tree(garden:bool,distant:bool,variant:int):
  var bend=top*.58-lean*1.09
  var path=[Vector3.DOWN*2.,Vector3.ZERO,Vector3.UP*1.3-lean*.16,waist,bend,top*.8,top,top+Vector3.UP*.71]
  var widths=[2.1,1.63,1.34,1.05,1.,1.07,1.44,1.89]
- limb(path,widths,9 if far else 32)
+ limb(path,widths,12 if trunk_only else (9 if far else 32))
+ if trunk_only: return finish()
  if not far:
   for i in 7:
    var d=radial(i*TAU/7.+phase)

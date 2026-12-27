@@ -4,8 +4,11 @@ render_mode cull_disabled, diffuse_lambert_wrap;
 uniform sampler2D strata : repeat_enable, filter_linear_mipmap;
 uniform float daylight=1.;
 varying float variation;
+uniform float cut_y=-100.;
+varying float local_y;
 
 void vertex(){
+ local_y=VERTEX.y;
  variation=fract(dot(MODEL_MATRIX[0].xyz,vec3(.37,.43,.62)));
  if(UV2.x>3.5){
   VERTEX.x+=.04*max(VERTEX.y,0.)*sin(TIME*1.17+variation*6.283);
@@ -13,6 +16,7 @@ void vertex(){
 }
 
 void fragment(){
+ if(local_y<cut_y) discard;
  float garden=UV2.y;
  float type=UV2.x;
  float t=UV.y;

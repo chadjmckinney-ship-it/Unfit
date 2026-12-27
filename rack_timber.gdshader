@@ -2,6 +2,8 @@ shader_type spatial;
 render_mode diffuse_burley,specular_schlick_ggx;
 #include "res://landing_relief.gdshaderinc"
 
+uniform bool cinderwood=false;
+
 float hash(vec2 p) {
  vec3 t=fract(p.xyx*vec3(.1031,.11369,.13787));
  t+=dot(t,t.yzx+19.19);
@@ -67,6 +69,15 @@ void fragment(){
   if(fract(seed*.61)>.31){
    float scar=1.-smoothstep(.55,1.,d+.27*(fine-.5));
    wood=mix(wood,vec3(.18,.079,.033)*(.68+.28*cos(18.*d)+.22*fine)*smoothstep(.04,.36,d),scar);
+  }
+ }
+ if(cinderwood){
+  if(UV2.y>.5){
+   float r=length(UV);
+   wood*=mix(vec3(1.24,.42,.32),vec3(1.17,.84,.45),smoothstep(.54,.85,r));
+  }else{
+   float ridge=noise2(UV*vec2(24.,3.)+seed);
+   wood=wood*vec3(.91,.34,.65)+vec3(.16,.029,.009)*smoothstep(.63,.83,ridge);
   }
  }
  ALBEDO=wood;
