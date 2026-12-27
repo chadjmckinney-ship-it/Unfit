@@ -255,7 +255,7 @@ func follow(dt):
     hold("l",shown and up>0.,fist,"guard")
   c.BOW:
    var ready=c.arrows()>0 and c.cooldown<.19 and not c.blocking
-   var nock=forged.bend(c.tension,ready)
+   var nock=forged.bend(c.tension,ready,g.inventory.arrow_type())
    hold("l",shown,grip(Vector3.ZERO,Vector3.UP,Vector3(-.22,0.,1.)),"shaft")
    var pull=grip(nock,to.basis*Vector3(.09,1.,.13),to.basis*Vector3(.65,-.56,.63))
    pull.origin+=to.basis*Vector3(.17,-.36,.06)*smoothstep(.0,.21,c.cooldown)

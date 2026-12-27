@@ -14,7 +14,8 @@ const SLOT={
 # The bowstring and the maul swing need a completely bare off arm.
 const CLEAR_ARM=["canopy_bow","breaker_maul"]
 const TWO_HANDED=["sling","grader","canopy_bow","breaker_maul"]
-const AMMO={"sling":"stone","canopy_bow":"arrow"}
+# "arrow" is the alloy stack in existing saves.
+const ARROWS={"wooden_arrow":{"label":"Wooden","min":8,"max":22},"arrow":{"label":"Alloy","min":12,"max":32}}
 const STATS={
  "scout_hood":{"Damage reduction":3,"Spore resistance":20},
  "scout_vest":{"Damage reduction":20,"Spore resistance":15},
@@ -26,7 +27,7 @@ const STATS={
  "amber_legs":{"Damage reduction":8,"Knockback resist":6},
  "amber_boots":{"Damage reduction":4,"Knockback resist":8},
  "amber_shield":{"Damage reduction":4,"Block strength":95,"Block cost":6,"Parry window":0.25},
- "canopy_bow":{"Damage":32,"Stamina cost":7,"Attack delay":.48},
+ "canopy_bow":{"Damage":ARROWS.arrow.max,"Stamina cost":7,"Attack delay":.48},
  "alloy_spear":{"Damage":28,"Stamina cost":8,"Attack delay":.62},
  "cinder_hatchet":{"Damage":22,"Stamina cost":5,"Attack delay":.4},
  "breaker_maul":{"Damage":55,"Stamina cost":16,"Attack delay":1.1},
@@ -65,9 +66,13 @@ static func slot(id):
  if id=="relay": return "Relay"
  return SLOT.get(id,"")
 
+static func rating(inv,id):
+ if id=="canopy_bow": return STATS.canopy_bow.merged({"Damage":ARROWS[inv.arrow_type()].max},true)
+ return STATS.get(id,{})
+
 static func compare(inv,current,candidate):
- var a=STATS.get(current,{})
- var b=STATS.get(candidate,{})
+ var a=rating(inv,current)
+ var b=rating(inv,candidate)
  var result=[]
  for key in b.merged(a):
   # A tool has no attack interval or combat damage rating.

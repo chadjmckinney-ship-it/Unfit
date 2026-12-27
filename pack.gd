@@ -339,7 +339,9 @@ func finish_drag(src,dst):
   var id=stack(src)[0]
   var slot=dst[1] if dst[0]=="equip" else ("Ammo" if dst[0]=="ammo" else Gear.slot(dst[1]))
   if slot=="Ammo":
-   notify("The sling uses stone straight from your pack." if id=="stone" else "Ammunition follows the weapon in hand.")
+   if inv.worn("Ammo")=="stone": notify("The sling uses stone straight from your pack.")
+   elif src[0]=="pack" and id in Gear.ARROWS: choose_arrow(id)
+   else: notify("Drag wooden or alloy arrows here.")
   elif not inv.accepts_gear(slot,id):
    notify("Switch to a one-handed item first." if slot=="Off hand" and inv.off_hand_busy() else "That item does not fit this slot.")
   elif src[0] in ["pack","hot","gear"]: activate(src)
@@ -415,17 +417,27 @@ func click(ref,double_click):
   "rename": title.grab_focus(); title.select_all()
   "action": command(key)
   "hot": activate(ref)
+  "pick_arrow": choose_arrow(key)
+  "ammo":
+   selected=ref
   "equip":
    selected=[]
    if key=="Off hand" and inv.off_hand_busy(): notify("Both hands are busy. Switch weapons to use a guard.")
-   elif key=="Ammo": notify("Ammunition follows the weapon in hand.")
+   elif key=="Ammo": selected=["ammo",inv.arrow_type()]
    elif key=="Relay": notify("Recover the relay from the Strider.")
    else: notify("Drag compatible gear here or double-click it in your pack.")
-  "gear","pack","box","quest","ammo":
+  "gear","pack","box","quest":
    selected=ref if stack(ref) else []
    if double_click and selected:
     if ref[0]=="gear" and key!="cutter": command("Unequip")
     else: activate(ref)
+
+func choose_arrow(id):
+ if not inv.select_arrow(id):
+  notify("Craft more at the workbench or take some from storage.")
+  return
+ selected=["ammo",id] if tab in [0,4] and not box and inv.worn("Ammo")!="stone" else []
+ save(Gear.ARROWS[id].label+" arrows selected for the Canopy Bow")
 
 func activate(ref):
  var item=stack(ref)
@@ -433,6 +445,9 @@ func activate(ref):
  var id=item[0]
  if ref[0]=="box":
   transfer(ref)
+  return
+ if id in Gear.ARROWS:
+  choose_arrow(id)
   return
  if inv.defs[id].group in ["Materials","Special"] or g.food.is_ingredient(id): return
  if inv.use(id,ref[1] if ref[0]=="pack" else -1):
@@ -456,6 +471,7 @@ func actions(ref):
   if id!="cutter": list.append("Unequip")
   return list
  if ref[0]=="pack":
+  if id in Gear.ARROWS: list.append("Select")
   if id in inv.EQUIP: list.append("Equip")
   if id in g.food.pantry and not g.food.is_ingredient(id): list.append("Drink" if g.food.is_drink(id) else "Eat")
   if id=="capfruit": list.append("Press juice")
@@ -479,6 +495,7 @@ func command(action):
    left=0.
    binding=id
    return
+  "Select": choose_arrow(id); return
   "Eat","Drink","Equip","Use": activate(selected)
   "Press juice":
    if g.food.pantry.capfruit<g.food.def("juice").need.capfruit: notify("You need 2 capfruits in your pack.")
@@ -813,6 +830,8 @@ func equipment():
  var s=stack(selected)
  var focus=stack(pressed) if dragging else s
  var highlight=Gear.slot(focus[0]) if focus else ""
+ if focus and focus[0] in Gear.ARROWS and inv.worn("Ammo")!="stone": highlight="Ammo"
+ var choosing=selected and selected[0]=="ammo" and selected[1] in Gear.ARROWS
  var labels=Gear.WORN+Gear.HANDS+Gear.SUIT
  for i in labels.size():
   var slot=labels[i]
@@ -826,6 +845,8 @@ func equipment():
    if slot=="Ammo": ref=["ammo",id]
   regions.append([r,ref])
   var lit=slot==highlight or (r.has_point(pointer) and not dragging)
+  var switchable=slot=="Ammo" and id!="stone"
+  if switchable and choosing: lit=true
   var border=ICE if lit else EDGE
   if busy and lit: border=GOLD
   panel(r,Color("164442") if lit and not busy else (TILE if id!="" else Color("0a1f2c")),border)
@@ -839,11 +860,36 @@ func equipment():
   if busy:
    panel(r.grow(-1),Color("071924bd"))
    txt(r.position.x,r.position.y+41,"Paused",14,GOLD,hud.bold,71,HORIZONTAL_ALIGNMENT_CENTER)
-  txt(r.position.x,r.end.y-10,slot,13,ICE if lit else TEXT,hud.bold,71,HORIZONTAL_ALIGNMENT_CENTER)
+  if switchable:
+   var v=r.position+Vector2(57,74)
+   draw_colored_polygon(PackedVector2Array([v,v+Vector2(9,0),v+Vector2(4.5,5)]),ICE)
+  txt(r.position.x,r.end.y-10,slot,13,ICE if lit or switchable else TEXT,hud.bold,71,HORIZONTAL_ALIGNMENT_CENTER)
  draw_line(Vector2(750,385),Vector2(1205,385),EDGE)
- if not s: summary()
+ if choosing: arrow_picker()
+ elif not s: summary()
  elif selected[0]=="pack" and s[0] in inv.EQUIP: comparison(s[0])
  else: details(s)
+
+func arrow_picker():
+ tag(751,414,"CANOPY BOW   /   AMMUNITION",ICE)
+ txt(1044,414,"IN PACK",14,DIM,hud.mono,158,HORIZONTAL_ALIGNMENT_RIGHT)
+ var y=432
+ for id in Gear.ARROWS:
+  var r=Rect2(750,y,456,79)
+  var count=inv.total(inv.slots,id)
+  var active=inv.arrow_type()==id
+  var hover=r.has_point(pointer) and count>0
+  regions.append([r,["pick_arrow",id]])
+  panel(r,Color("164442") if active else (Color("205062") if hover else TILE),ICE if active or hover else EDGE)
+  icon(id,Vector2(791,y+39),1.12)
+  txt(836,y+32,inv.defs[id].name+"s",19,TEXT,hud.bold)
+  txt(836,y+58,"%d damage at full draw"%Gear.ARROWS[id].max,15,DIM)
+  txt(1060,y+32,"×%d"%count,19,TEXT if count else RED,hud.bold,127,HORIZONTAL_ALIGNMENT_RIGHT)
+  var status="Empty" if not count else ("Selected" if active else "Select")
+  txt(1060,y+58,status,15,ICE if active or hover else DIM,hud.bold,127,HORIZONTAL_ALIGNMENT_RIGHT)
+  y+=88
+ txt(751,634,"Click a row to choose which arrows the bow uses.",16,TEXT)
+ txt(751,657,"When you run out, switch here or craft more.",15,DIM)
 
 func summary():
  if preview_mode():
@@ -881,7 +927,8 @@ func comparison(id):
  tag(750,414,slot.to_upper()+"   /   COMPARE",ICE)
  if id in Gear.TWO_HANDED: tag(750,444,"TWO HANDS",GOLD)
  if id in Gear.CLEAR_ARM and inv.worn("Off hand")!="": tag(750,468,"Stows shield",GOLD)
- elif Gear.AMMO.has(id): tag(750,468,"Uses "+inv.defs[Gear.AMMO[id]].name.to_lower(),DIM)
+ elif id=="canopy_bow": tag(750,468,Gear.ARROWS[inv.arrow_type()].label+" arrows",DIM)
+ elif id=="sling": tag(750,468,"Uses stone",DIM)
  for col in 2:
   var item=current if col==0 else id
   var x=993+col*150
@@ -924,7 +971,7 @@ func details(s):
   if drink:
    var effect="Refreshes " if drink.id==id else "Replaces "
    info+="\n"+effect+g.food.def(drink.id).name+"  /  "+hud.clock(ceili(drink.left))+" left"
- if selected[0]=="ammo": info="The bow uses one arrow per shot directly from your pack." if selected[1]=="arrow" else "The sling uses one stone per shot directly from your pack."
+ if selected[0]=="ammo": info="The sling uses one stone per shot directly from your pack."
  if Gear.slot(id)=="Off hand" and inv.off_hand_busy(): info="Blocking paused while both hands are busy. "+d.desc
  draw_multiline_string(hud.regular,Vector2(751,507),info,HORIZONTAL_ALIGNMENT_LEFT,445,17,4,DIM)
  tag(751,590,"%.2f kg each     /     %d per stack"%[d.kg,d.limit])

@@ -171,6 +171,21 @@ for j in range(3):
         tube([Y*h,Y*(h-.004)+d*.013,Y*(h-.012)+d*(.035-i*.0019)],
              [.007,.007,.006],LEATHER,'b24136' if i%2 else '91312d',.0015,sides=6,ref=Y)
 
+# A fire-hardened point cut from the shaft, split-wood flights and pale bark ties.
+# Match the alloy nock and tip so the draw mechanics stay identical.
+name='wooden_arrow'
+tube([Y*y for y in [-.846,-.843,-.16,-.064,-.045,-.022,0]],
+     [.001,.0075,.0075,.009,.008,.005,.0002],WOOD,'da9951',sides=12)
+for y in [-.834,-.68,-.661,-.24,-.112]:
+    tube([Y*(y+i) for i in [-.007,-.006,.006,.007]],
+         [.007,.009,.009,.007],WOOD,'764124',sides=12)
+for j in range(3):
+    d=X*np.cos(j*2*np.pi/3)+Z*np.sin(j*2*np.pi/3)
+    for i in range(12):
+        h=-.82+i*.012
+        tube([Y*h,Y*(h-.004)+d*.014,Y*(h-.018)+d*(.037-i*.002)],
+             [.006,.007,.006],WOOD,'fff2bc' if i%4 else 'c28c49',.0014,sides=6,ref=Y)
+
 name='bow_grip'
 tube([Y*y for y in [-.13,.13]],.022,WOOD,'ab6b3f')
 wrap(-.102,.102,.026,9)

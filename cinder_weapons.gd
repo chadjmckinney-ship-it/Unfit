@@ -15,7 +15,7 @@ static func mount(parent,id):
 
 var limbs=[]
 var strings=[]
-var arrow
+var arrows={}
 
 func setup(c):
  mount(c.models[c.ALLOY_SPEAR],"alloy_spear").basis=Basis(Vector3.RIGHT,-PI*.5)*Basis(Vector3.UP,1.29)
@@ -28,10 +28,10 @@ func setup(c):
   arm.position.y=side*.119
   limbs.append(arm)
   strings.append(c.arms.part(bow,"strand"))
- arrow=mount(bow,"arrow")
+ for id in c.Gear.ARROWS: arrows[id]=mount(bow,id)
  bend(0.,false)
 
-func bend(power,loaded):
+func bend(power,loaded,id="arrow"):
  var nock=Vector3(.033,.093,TIP.z+.48*power)
  for i in 2:
   var arm=limbs[i]
@@ -39,6 +39,6 @@ func bend(power,loaded):
   var d=arm.transform*TIP-nock
   strings[i].transform=Transform3D(Basis.looking_at(d.normalized(),Vector3.UP).scaled_local(Vector3(.49,.49,d.length())),nock)
  var direction=Vector3(.017,.038,-1).normalized()
- arrow.visible=loaded
- arrow.transform=Transform3D(Basis.looking_at(direction)*Basis(Vector3.RIGHT,-PI*.5),nock+direction*LENGTH)
+ for key in arrows: arrows[key].visible=loaded and key==id
+ arrows[id].transform=Transform3D(Basis.looking_at(direction)*Basis(Vector3.RIGHT,-PI*.5),nock+direction*LENGTH)
  return nock

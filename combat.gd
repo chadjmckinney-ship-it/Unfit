@@ -237,7 +237,11 @@ func attack():
  if cooldown>0. or blocking or g.creatures.working or dodging>0. or g.building: return false
  if held==BOW:
   if arrows()==0:
-   g.say("Craft arrows at the workbench. Keep them in your pack.",3.,"SUIT   /   BOW")
+   var hint="Craft arrows at the workbench. Keep them in your pack."
+   for id in Gear.ARROWS:
+    if g.inventory.total(g.inventory.slots,id)>0:
+     hint="Press Tab and click Ammo to switch to %s arrows."%Gear.ARROWS[id].label.to_lower()
+   g.say(hint,3.,"SUIT   /   BOW")
    return false
   drawing=true
   return true
@@ -264,7 +268,7 @@ func attack():
   return true
  return false
 
-func arrows(): return g.inventory.total(g.inventory.slots,"arrow")
+func arrows(): return g.inventory.total(g.inventory.slots,g.inventory.arrow_type())
 
 func cancel_draw():
  drawing=false
@@ -279,14 +283,16 @@ func loose():
  if g.stamina<stats["Stamina cost"]:
   g.say("Too tired to shoot.",2.,"SUIT   /   BOW")
   return false
- if not g.inventory.pay({"arrow":1},"",0,true): return false
+ var id=g.inventory.arrow_type()
+ var ammo=Gear.ARROWS[id]
+ if not g.inventory.pay({id:1},"",0,true): return false
  g.stamina-=stats["Stamina cost"]
  cooldown=stats["Attack delay"]
  var dir=-g.cam.global_basis.z
- var shaft=Forge.mount(self,"arrow")
+ var shaft=Forge.mount(self,id)
  shaft.position=to_local(g.cam.global_position)
  shaft.basis=Basis.looking_at(dir)*Basis(Vector3.RIGHT,-PI*.5)
- shots.append({"node":shaft,"by":"arrow","damage":roundi(lerpf(12.,stats.Damage,power)),
+ shots.append({"node":shaft,"by":"arrow","damage":roundi(lerpf(ammo.min,ammo.max,power)),
   "vel":dir*lerpf(22.,54.,power)+Vector3.UP*.85,"life":3.})
  g.creatures.sound("whiff")
  return true

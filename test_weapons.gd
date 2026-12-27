@@ -20,7 +20,19 @@ func verify(g):
   assert(f.guard_active()==(i in [f.HATCHET,f.ALLOY_SPEAR]))
   assert(preload("res://item_icons.gd").has(id))
  bench.select(ids.find("arrow"))
+ var stock=g.bag.duplicate()
  assert(bench.craft() and bench.craft() and f.arrows()==36)
+ assert(g.bag[0]==stock[0]-4 and g.bag[3]==stock[3]-2)
+ inv.give("timber",6)
+ var timber=g.bag[0]
+ var alloy=g.bag[3]
+ bench.select(ids.find("wooden_arrow"))
+ assert(bench.craft() and inv.total(inv.slots,"wooden_arrow")==12)
+ assert(g.bag[0]==timber-2 and g.bag[3]==alloy and f.arrows()==36)
+ assert(inv.valid_slots([["wooden_arrow",50]],1,"chest"))
+ assert(not inv.valid_slots([["wooden_arrow",51]],1,"pack"))
+ for id in inv.Gear.ARROWS: assert(preload("res://item_icons.gd").has(id))
+ bench.select(ids.find("arrow"))
  var pack=inv.slots.duplicate(true)
  for i in pack.size():
   if not inv.slots[i]: inv.slots[i]=["stone",50]
@@ -35,7 +47,30 @@ func verify(g):
  var path="user://weapon_test_%d_%d.json"%[OS.get_process_id(),Time.get_ticks_usec()]
  g.save_path=path
  assert(g.save_game())
+ var old=g.records.read_slot(path)
+ old.inventory.erase("chosen_arrow")
+ for i in old.inventory.slots.size():
+  var item=old.inventory.slots[i]
+  if item and item[0]=="wooden_arrow": old.inventory.slots[i]=null
+ assert(g.records.write_slot(path,old) and g.load_game())
+ inv=g.inventory
+ assert(inv.worn("Ammo")=="arrow" and g.combat.arrows()==36)
+ inv.give("wooden_arrow",12)
+ g.open_screen("pack")
+ g.pack.click(["ammo","arrow"],false)
+ assert(g.pack.selected==["ammo","arrow"])
+ g.pack.click(["pick_arrow","wooden_arrow"],false)
+ assert(g.pack.selected==["ammo","wooden_arrow"] and not inv.select_arrow("stone"))
+ g.resume_play()
+ assert(inv.use("breaker_maul") and inv.worn("Ammo")=="")
+ assert(inv.use("canopy_bow") and inv.worn("Ammo")=="wooden_arrow")
+ assert(g.save_game())
  assert(inv.use("breaker_maul") and g.load_game())
+ assert(g.inventory.worn("Ammo")=="wooden_arrow" and g.combat.arrows()==12)
+ assert(g.inventory.Gear.compare(g.inventory,"canopy_bow","alloy_spear").has(["Damage",22,28]))
+ g.open_screen("pack")
+ g.pack.finish_drag(["pack",g.inventory.slots.find(["arrow",36])],["ammo","wooden_arrow"])
+ g.resume_play()
  f=g.combat
  assert(g.combat.held==f.BOW and g.combat.arrows()==36)
  assert(DirAccess.remove_absolute(ProjectSettings.globalize_path(path))==OK)
@@ -99,6 +134,18 @@ func verify(g):
  f.cooldown=0.
  assert(inv.pay({"arrow":35},"",0,true))
  assert(not f.attack() and not f.loose())
+ assert(inv.total(inv.slots,"wooden_arrow")==12 and g.message.contains("Ammo"))
+ assert(inv.select_arrow("wooden_arrow") and f.attack())
+ f.tension=1.
+ assert(f.loose() and f.arrows()==11 and f.shots[0].damage==22)
+ for i in 20: f.fly(1./60.)
+ assert(f.shots.is_empty() and c.hp==146.,str(c.hp))
+ inv.give("arrow",12)
+ assert(inv.pay({"wooden_arrow":11},"",0,true))
+ f.cooldown=0.
+ assert(not f.attack() and not inv.select_arrow("wooden_arrow"))
+ assert(inv.total(inv.slots,"arrow")==12 and inv.select_arrow("arrow") and f.arrows()==12)
+ print("PASS Wooden and alloy arrows, inventory, damage, empty selection, switch, legacy and new saves")
  print("PASS Bow cancellation, full draw, single arrow payment, projectile hit and empty pack")
  await g.get_tree().create_timer(.35).timeout
 

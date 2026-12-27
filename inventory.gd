@@ -30,6 +30,7 @@ var drops=[]
 var weight=0.
 var message=""
 var snapshot=[]
+var chosen_arrow=""
 
 func setup(game):
  g=game
@@ -64,7 +65,8 @@ func setup(game):
  define("shell_plate","Shell plate","Materials",.6,20,"Living slate from a Shardback's back. Used to make a Shell Guard.")
  define("haunch","Raw haunch","Food",1.,20,"Cook at a heater or range, or offer to a winded Grimmaw.")
  for r in g.RECIPES:
-  if r.id=="arrow": define(r.id,"Arrow","Materials",.06,50,"Alloy-tipped ammunition for the Canopy Bow.")
+  if r.id in Gear.ARROWS:
+   define(r.id,Gear.ARROWS[r.id].label+" Arrow","Materials",.06,50,r.desc)
   else: define(r.id,r.name,"Gear",GEAR_KG.get(r.id,1.),1,r.desc)
  define("cutter","Suit cutter","Gear",0.,1,"Built into your suit. Hold the left mouse button to cut or mine.")
  define("relay","Long-range relay","Special",0.,1,"Recovered from the Strider. Powers waystations and your suit drive.")
@@ -191,6 +193,12 @@ func sync():
 
 func publish():
  var amounts=counts(slots)
+ # Pick the first ammunition acquired. Once set, never spend the other stack silently.
+ if chosen_arrow=="":
+  for id in Gear.ARROWS:
+   if amounts.has(id):
+    chosen_arrow=id
+    break
  for i in MATERIALS.size(): g.bag[i]=amounts.get(MATERIALS[i],0)
  for id in g.food.pantry: g.food.pantry[id]=amounts.get(id,0)
  weight=0.
@@ -201,9 +209,21 @@ func publish():
 func has_item(id):
  return id=="cutter" or g.has_gear(id) or total(slots,id)>0
 
+func arrow_type():
+ return chosen_arrow if chosen_arrow!="" else "wooden_arrow"
+
+func select_arrow(id):
+ if id not in Gear.ARROWS or total(slots,id)==0: return false
+ chosen_arrow=id
+ return true
+
 func worn(slot):
  if slot=="Main hand": return g.combat.WEAPONS[g.combat.held].id
- if slot=="Ammo": return Gear.AMMO.get(worn("Main hand"),"")
+ if slot=="Ammo":
+  match worn("Main hand"):
+   "canopy_bow": return arrow_type()
+   "sling": return "stone"
+   _: return ""
  if slot=="Relay": return "relay" if g.strider.relay else ""
  for id in EQUIP:
   if EQUIP[id]==slot and g.has_gear(id): return id
@@ -530,9 +550,10 @@ func serialize():
  var loose=[]
  for box in drops:
   if used(box.stock)>0: loose.append({"p":[box.pos.x,box.pos.y,box.pos.z],"stock":box.stock})
- return {"slots":slots,"hotbar":hotbar,"drops":loose}
+ return {"slots":slots,"hotbar":hotbar,"drops":loose,"chosen_arrow":chosen_arrow}
 
 func restore(data):
+ chosen_arrow=data.get("chosen_arrow","") if data else ""
  hotbar=DEFAULT_BAR.duplicate()
  slots=empty(capacity())
  snapshot=[]
@@ -568,7 +589,7 @@ static func valid_slots(list,n,kind):
    if kind in CABINETS or kind in CHESTS or s[1]>50: return false
   elif id in MATERIALS:
    if kind in CABINETS or s[1]>LIMITS[MATERIALS.find(id)]: return false
-  elif id=="arrow":
+  elif id in Gear.ARROWS:
    if kind in CABINETS or s[1]>50: return false
   elif id=="alloy_ore" or id in preload("res://capwood.gd").ITEMS:
    if kind in CABINETS or s[1]>30: return false
@@ -585,6 +606,8 @@ static func valid_save(d):
  if not d.has("inventory"): return true
  var v=d.inventory
  if not v is Dictionary or not v.get("hotbar") is Array or v.hotbar.size() not in [8,BAR_KEYS.size()]: return false
+ var choice=v.get("chosen_arrow","")
+ if not choice is String or (choice!="" and choice not in Gear.ARROWS): return false
  for id in v.hotbar:
   if not id is String: return false
   if id not in ["","cutter"] and id not in EQUIP and not Food.FOODS.any(func(f): return f.id==id): return false

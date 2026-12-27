@@ -55,7 +55,7 @@ func start():
   await preload("res://test_weapons.gd").new().verify(g)
   quit()
   return
- if args.has("--icons"):
+ if args.has("--icons") or args.has("--wood-icon"):
   await studio()
   quit()
   return
@@ -266,8 +266,9 @@ func studio():
   lamp.rotation=light[0]
   lamp.light_energy=light[1]
   lamp.light_color=light[2]
- for i in range(fight.BOW,fight.MAUL+2):
-  var id="arrow" if i>fight.MAUL else fight.WEAPONS[i].id
+ for i in range(fight.BOW,fight.MAUL+3):
+  var id=fight.WEAPONS[i].id if i<=fight.MAUL else ["arrow","wooden_arrow"][i-fight.MAUL-1]
+  if args.has("--wood-icon") and id!="wooden_arrow": continue
   var node=Node3D.new()
   vp.add_child(node)
   if id=="canopy_bow":

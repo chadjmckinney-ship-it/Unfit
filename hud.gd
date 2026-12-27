@@ -469,10 +469,11 @@ func creature_bars(g):
   draw_arc(Vector2(640,360),26,-PI*.85,-PI*.15,24,ICE if g.stamina>=g.combat.block_cost() else ORANGE,3.,true)
  if g.combat.held==g.combat.BOW and not g.building and not g.creatures.working and not g.strider.working:
   var ammo=g.combat.arrows()
-  rect(596,384,88,25,PANEL)
-  txt(Vector2(597,401),"%d ARROWS"%ammo,13,PALE if ammo else ORANGE,mono,HORIZONTAL_ALIGNMENT_CENTER,86)
+  var kind=g.combat.Gear.ARROWS[g.inventory.arrow_type()].label.to_upper()
+  rect(578,384,124,25,PANEL)
+  txt(Vector2(578,401),"%s  ×%d"%[kind,ammo],13,PALE if ammo else ORANGE,mono,HORIZONTAL_ALIGNMENT_CENTER,124)
   if g.combat.drawing:
-   rect(596,407,88*g.combat.tension,3,ICE if g.combat.tension>=1. else ORANGE)
+   rect(578,407,124*g.combat.tension,3,ICE if g.combat.tension>=1. else ORANGE)
  if g.combat.mark>0.:
   var tick=Color(ORANGE if g.combat.mark_big else PALE,g.combat.mark)
   var far=17. if g.combat.mark_big else 13.
