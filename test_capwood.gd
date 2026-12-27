@@ -91,10 +91,8 @@ static func verify(g):
   g.set_player_pos(sample.pos)
   var tile=wild.tiles[wild.cell(Vector2(sample.pos.x,sample.pos.z))]
   assert(tile.crops.any(func(c):return c.key==sample.key and c.taken and c.pos.is_equal_approx(sample.pos)))
- # A site pad, including the approach to the first station, stays clear.
- var pad=w.layout.station+Vector2(0,4)
- g.set_player_pos(w.ground(pad.x,pad.y))
- assert(w.clear_at(g.pos,.4))
+ # There is no forced path or station at the previous tutorial destination.
+ assert(w.layout.landmarks.is_empty() and not w.layout.on_pass(Vector2(680,0),8.,840.))
  g.set_player_pos(cloud)
  g.trip.tick()
  g.shelter.sheltered=false
@@ -124,5 +122,6 @@ static func verify(g):
  g.shelter.sheltered=false
  cap.tick(g,2.)
  assert(cap.density==0. and cap.concentration==0.)
+ preload("res://test_exploration.gd").verify_radio(g)
  assert(g.records.write_slot(g.save_path,original) and g.load_game())
  print("PASS Capwood seed balance, gathering, full packs, storage, spores, shelter, unload and save/reload")

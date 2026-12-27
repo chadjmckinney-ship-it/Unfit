@@ -385,7 +385,6 @@ func show_map(links=false):
  var preview=builder.preview_pos if building and builder.ghost_type=="core" and world.rescued else null
  open_screen("map")
  rescue.chart.preview=preview
- trip.driving=false
  rescue.chart.open(self,links)
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 
@@ -534,7 +533,9 @@ func _input(event):
    if building: return
    var item=inventory.hotbar[inventory.BAR_KEYS.find(key)]
    if inventory.use(item) and item not in food.pantry: save_game()
-  KEY_Q: scanner=8.
+  KEY_Q:
+   scanner=8.
+   if world.rescued and trip.powered(): trip.radio.listen()
   KEY_SPACE:
    if combat.ready_to_dodge():
     if player.is_on_floor(): combat.dodge(walk_input())
@@ -542,7 +543,7 @@ func _input(event):
     player.velocity.y=5.9
     stamina-=8
   KEY_B:
-   trip.driving=false
+   trip.end_drive()
    combat.cancel_draw()
    building=not building
    builder.set_ghost_visible(building)
@@ -577,10 +578,10 @@ func move_player(delta,move,sprint):
   speed=trip.DRIVE_SPEED
  elif sprint and inventory.weight<=inventory.max_kg() and stamina>1 and move.length()>.1:
   speed=7.6
-  stamina=max(0.,stamina-delta*(7. if strider.relay else 12.))
+  stamina=max(0.,stamina-delta*12.)
  else: stamina+=delta*15*food.recovery()*world.wilds.cap.recovery()
  stamina=min(stamina,food.max_stamina())
- if inventory.weight>inventory.max_kg() and combat.dodging<=0. and not trip.driving: speed*=.65
+ if inventory.weight>inventory.max_kg() and combat.dodging<=0.: speed*=.65
  var horiz=move.normalized()*speed if move.length()>.01 else Vector3.ZERO
  var prev_pos=player.position
  var was_on_floor=player.is_on_floor()
@@ -753,25 +754,26 @@ func append_cut_prompt():
  cutter_only=true
  if harvest_target and combat.held==0: prompt+="    /    HOLD LMB    "+cut_label()
 
-# The beacon only needs E until first contact; after that a heater beside it can be used.
+# Aim at the beacon to sample distress calls after the rescue.
 # In a small cabin everything is in reach, so the one you are looking at wins, then the closest
 func near_fixture():
  var best=""
  var score=-9.
  for id in ["workbench","heater","outpost_range","juice_press","beacon","core","bed"]:
-  if id=="beacon" and heard: continue
+  if id=="beacon" and heard and not world.rescued: continue
   var f=builder.nearest_piece(pos,id,2.5 if id=="bed" else (3.2 if id=="workbench" else 3.5))
   if not f: continue
   var to=f.pos-pos
   to.y=0.
   var s=aim.dot(to.normalized())-to.length()*.3
+  if id=="beacon" and world.rescued and s<-.1: continue
   if s>score:
    score=s
    best=id
  return best
 
 func can_rest():
- if trip.active_station() or builder.nearest_piece(pos,"bed",2.5): return true
+ if builder.nearest_piece(pos,"bed",2.5): return true
  if not heard: return false
  return builder.nearest_piece(pos,"beacon",3.5)!=null or (shelter.sheltered and builder.nearest_heat(pos,3.5)!=null)
 
@@ -780,6 +782,7 @@ func rest():
  if fmod(elapsed,Clock.DAY)<Clock.SUNSET:
   say("The sun is still up, and you’re not tired. Rest opens at sunset.",4.)
   return
+ trip.end_drive()
  elapsed=(floor(elapsed/Clock.DAY)+1.)*Clock.DAY
  warmth=100.
  creatures.clear_wild()
@@ -1046,6 +1049,9 @@ func interact():
   open_bench()
   return
  if fixture=="beacon":
+  if world.rescued:
+   trip.radio.listen()
+   return
   combat.cancel_draw()
   mode="contact"
   page=0
@@ -1092,9 +1098,7 @@ func climate(dt):
   if not night_seen:
    say("Temperature falling. Get under a roof with walls, place a heater, or return to the wreck for emergency heat.",7.)
    night_seen=true
-  if trip.active_station():
-   warmth=min(100.,warmth+dt*8.)
-  elif shelter.sheltered and shelter.warm_heater:
+  if shelter.sheltered and shelter.warm_heater:
    warmth=min(100.,warmth+dt*8.)
   elif shelter.sheltered:
    warmth=min(100.,warmth+dt*2.5)
@@ -1212,6 +1216,13 @@ func load_game():
  if data==null or data.has("fallen") or fallen!="": return false
  difficulty=data.get("difficulty","Normal")
  select_world(data.get("world_seed",""),int(data.get("generator",0)),true)
+ # The initial stream covers only the wreck. Restore outer footprints before
+ # spawning structures, harvested resources or a player saved far from home.
+ var journey=data.get("journey")
+ var radio=journey.get("distress") if journey is Dictionary else null
+ var sites=radio.get("sites",[]) if radio is Dictionary else []
+ world.wilds.distress.generate(world.wilds,sites,data.pieces,data.get("capwood"))
+ world.wilds.site_cache.clear()
  slot_name=data.get("slot_name","First Landing")
  played=data.get("played",data.elapsed)
  estimated_playtime=data.get("estimated_playtime",not data.has("played"))
@@ -1574,7 +1585,6 @@ func verify_grader():
  return h_final
 
 func verify_layouts():
- var exits={}
  var sample=BASIN.Wilds.new()
  for i in 128:
   var key="TEST-%d"%i
@@ -1583,10 +1593,16 @@ func verify_layouts():
   assert(layout.pod==copy.pod and layout.station==copy.station and layout.landmarks==copy.landmarks)
   assert(layout.pod.distance_to(world.WRECK)<world.TETHER-5.)
   assert(world.Landscape.route_dist(layout.pod)<1.)
-  assert(layout.landmarks.size()==3 and layout.leads.size()==2)
-  exits[layout.pass_axis]=true
+  assert(layout.generator==4 and layout.landmarks.is_empty())
+  assert(not layout.on_pass(Vector2(680,0),20.,900.))
   sample.layout=layout
-  assert(layout.generator==3 and sample.index_at(layout.station)==1)
+  sample.site_cache.clear()
+  sample.site_seed=layout.stream(59731)
+  preload("res://test_exploration.gd").verify_sites(sample,i)
+  for x in range(-10,11):
+   for y in range(-10,11):
+    var point=sample.site(Vector2i(x,y))
+    if point: assert(point.kind in [1,2,4])
   # Probe one metre inside each boundary in every compass direction
   # with ideal habitat, even if that seed has no such terrain there.
   for id in [2,3,4]:
@@ -1625,12 +1641,12 @@ func verify_layouts():
     if region==3: assert(s.w>0.)
     biomes[region]=true
   assert(biomes.size()==5)
-  for id in layout.landmarks:
-   assert(sample.cell(layout.landmarks[id].p)==id)
- assert(exits.size()==4)
+ var legacy=BASIN.Layout.new("TEST-1",3)
+ assert(legacy.landmarks.size()==3 and legacy.on_pass(legacy.station,12.,840.))
  sample.horizon.free()
  sample.free()
- print("PASS 128 V3 seeds, 3/6/10 km limits, five biomes, river profiles, lakes, Issa, station and leads")
+ print("PASS four survivor and Keeper pairs per seed, search areas, migration and stable coordinates")
+ print("PASS 128 V4 seeds, 3/6/10 km limits, five biomes, rivers, Issa and free exploration")
 
 func verify_basin():
  assert(world.MAP_SIZE==Vector2(30000,30000) and world.VALLEY_SIZE==Vector2(800,600))
@@ -1673,25 +1689,9 @@ func verify_basin():
  var legacy={"version":4,"elapsed":585.}
  Clock.upgrade(legacy)
  assert(legacy.played==585. and legacy.elapsed==Clock.DAY+Clock.SUNSET)
- var site=world.layout.station
- set_player_pos(world.ground(site.x-4.,site.y)+Vector3.UP*.06)
- trip.tick()
- # Dead without the relay, and so is the drive
- assert(not strider.relay and trip.interact() and trip.visited.is_empty() and not trip.can_jump())
- trip.toggle_drive()
- assert(not trip.driving)
- strider.relay=true
- trip.got_relay()
- assert(trip.drive_ready)
- trip.tick()
- assert(trip.interact() and trip.active_station() and trip.can_jump())
- var snapshot=records.read_slot(save_path)
- trip.restore(snapshot.journey)
- trip.tick()
- assert(trip.drive_ready and trip.active_station())
- assert(trip.travel(trip.HOME) and pos.distance_to(SPAWN)<1.)
+ preload("res://test_exploration.gd").verify(self)
  assert(world.wilds.tiles.size()<=49)
- print("PASS 30 km bounds, day migration, streaming, station save and return")
+ print("PASS 30 km bounds, day migration and streaming")
  await preload("res://test_travel.gd").verify(self)
  await preload("res://test_strider.gd").new().run(self)
  print("PASS Basin, Strider route, tether, Issa pickup, delivery and saved unlock")

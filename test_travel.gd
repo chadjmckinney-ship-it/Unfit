@@ -4,7 +4,7 @@ extends RefCounted
 static func verify(g):
  var b=g.builder
  var t=g.trip
- var kept={"elapsed":g.elapsed,"relay":t.relay,"pads":b.transit_pads.size(),"warmth":g.warmth}
+ var kept={"elapsed":g.elapsed,"pads":b.transit_pads.size(),"warmth":g.warmth}
  assert(kept.pads==0)
  var cost=func(id): return b.piece_def(id).cost
  for i in 6:
@@ -47,13 +47,11 @@ static func verify(g):
  assert(not t.step_pad() and g.mode=="play")
  assert(t.travel("pad:%d"%b.transit_pads.find(disk)) and near.call(disk) and not t.step_pad())
  # The nearest base wins, the map is only at a base, and jumping over a pad does nothing
- t.drive_ready=false
  var east=put.call("transit_pad",150.,50.)
  away.call(east)
  assert(not t.can_jump())
  g.set_player_pos(east.pos+Vector3.UP*.9)
  assert(not t.step_pad() and stand.call(east,0.) and near.call(second))
- t.drive_ready=t.powered()
  # Sprinting into the crystal or a tall downhill side is as good as stepping on
  await g.get_tree().physics_frame
  for go in [[east,Vector3(1.,0,-1.)],[east,Vector3(-1.,0,1.)]]:
@@ -80,7 +78,6 @@ static func verify(g):
  assert(t.base_key()=="" and t.pad_prompt()=="")
  g.elapsed=kept.elapsed
  g.warmth=kept.warmth
- t.relay=kept.relay
  g.set_player_pos(g.SPAWN)
  g.yaw=0.
  g.update_camera()

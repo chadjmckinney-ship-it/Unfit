@@ -74,7 +74,9 @@ func player_limit(p:Vector2)->Vector2:
 func build_limit(p:Vector2)->String:
  if not rescued and p.distance_to(WRECK)>TETHER-1.5: return "Outside the crash tether"
  if margin(p)<2.: return "Beyond the survey boundary"
- var site=wilds.lookup(Wilds.cell(p))
+ var encounter=wilds.distress.cells.get(Wilds.cell(p))
+ if encounter and p.distance_to(encounter.p)<(15. if encounter.keeper else 6.): return "Leave this area clear"
+ var site=wilds.site(Wilds.cell(p))
  if site and site.p.distance_to(p)<10.: return "Keep the survey site clear"
  if p.distance_to(ISSA_SITE)<5.: return "Keep the escape hatch clear"
  return ""

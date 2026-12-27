@@ -600,7 +600,7 @@ func controls():
  start_page("controls")
  heading("SYSTEM   /   KEYBOARD & MOUSE","Controls")
  var keys=["WASD  /  Mouse","Shift  /  Space  /  V","Left mouse","E  /  R","Tab  /  Shift-click","1–9, 0  /  Right mouse  + Space","Q  /  F  /  M","B  /  Tab  /  1–8","R or scroll  /  Alt","Left  /  Right mouse","F5  /  F11","Esc"]
- var desc=["Move and look","Sprint  /  Jump  /  Suit drive","Hold to cut or mine  /  Attack","Gather, use or cook  /  Rest","Open pack  /  Transfer stack","Use toolbar  /  Hold to block  + Dodge","Scan  /  Lamp  /  Map and travel","Build mode  /  Catalog  /  Piece","Rotate  /  Free placement","Place  /  Dismantle while building","Save game  /  Toggle fullscreen","Close current screen or pause"]
+ var desc=["Move and look","Sprint  /  Jump  /  Emergency overdrive","Hold to cut or mine  /  Attack","Gather, use or cook  /  Rest","Open pack  /  Transfer stack","Use toolbar  /  Hold to block  + Dodge","Scan  /  Lamp  /  Map and pins","Build mode  /  Catalog  /  Piece","Rotate  /  Free placement","Place  /  Dismantle while building","Save game  /  Toggle fullscreen","Close current screen or pause"]
  for i in keys.size():
   words(keys[i],292,197+i*29,251,17,ICE,game.hud.mono)
   words(desc[i],572,194+i*29,417,18)

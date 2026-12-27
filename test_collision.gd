@@ -552,10 +552,30 @@ static func verify_pads(g):
  assert(g.get_world_3d().direct_space_state.intersect_shape(stand).is_empty())
  b.remove_piece(disk)
 
+static func verify_encounters(g):
+ var row=g.world.group(g.world,Vector3(0,80,0))
+ var fixtures=[]
+ for r in 5:
+  var data={"node":row,"blocks":[]}
+  preload("res://distress_sites.gd").build(g.world.wilds,data,Vector2.ZERO,{"p":Vector2.ZERO,"region":maxi(1,r),"keeper":r>0})
+  data.encounter.position=Vector3(r*25.,0,0)
+  fixtures.append(data.encounter)
+ await g.get_tree().physics_frame
+ # Beside the antenna, between roots, between blades, through coral and between fins.
+ var gaps=[Vector3(.58,4.5,3),Vector3(1.1,1.2,6),Vector3(0,5.2,9),Vector3(0,6,9),Vector3(0,15,9)]
+ for i in 5:
+  var root=fixtures[i]
+  var hit=ray(g,root.to_global(Vector3(0,1.75,10)),Vector3.FORWARD*20.,1)
+  assert(hit and hit.collider.get_parent()==root,"Missing encounter collision %d"%i)
+  assert(ray(g,root.to_global(gaps[i]),Vector3.FORWARD*(2.95 if i==1 else 18.),1).is_empty(),"Blocked encounter gap %d"%i)
+ row.free()
+ print("PASS shelter and all four Keeper surfaces and open gaps")
+
 static func verify(g):
  assert(g.diagnostic and g.builder.pieces.is_empty())
  var w=g.world
  var b=g.builder
+ await verify_encounters(g)
  # Old wreck cylinders stopped the log at 5.58 m, above the right wing.
  var wing=ray(g,w.to_global(Vector3(-2.0674,8.,-5.00347)),Vector3.DOWN*10.,1)
  assert(wing and wing.position.y>.7 and wing.position.y<1.1)

@@ -69,7 +69,7 @@ func setup(game):
    define(r.id,Gear.ARROWS[r.id].label+" Arrow","Materials",.06,50,r.desc)
   else: define(r.id,r.name,"Gear",GEAR_KG.get(r.id,1.),1,r.desc)
  define("cutter","Suit cutter","Gear",0.,1,"Built into your suit. Hold the left mouse button to cut or mine.")
- define("relay","Long-range relay","Special",0.,1,"Recovered from the Strider. Powers waystations and your suit drive.")
+ define("relay","Long-range relay","Special",0.,1,"Recovered from the Strider. V activates overdrive for 3 minutes. One day to recharge. Q detects distant signals.")
 
 func define(id,title,group,kg,limit,desc):
  defs[id]={"id":id,"name":title,"group":group,"kg":kg,"limit":limit,"desc":desc,"icon":id}

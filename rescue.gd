@@ -120,13 +120,12 @@ func interact():
    game.say("Suit fixed. You’re free to roam. I added a Settlement Core to your plans. B, then Tab, then Stations.",10.,"ISSA   /   VELN ENGINEER")
   SAFE:
    if not game.strider.relay:
-    game.say("See the orange light walking the rim? That’s your long-range relay, stuck in something very large. Nothing out there runs without it. You can’t catch it. You can make it regret running.",9.,"ISSA   /   VELN ENGINEER")
+    game.say("See the orange light walking the rim? That’s your long-range relay, stuck in something very large. MARA needs it to hear distant signals. You can’t catch it. You can make it regret running.",9.,"ISSA   /   VELN ENGINEER")
     return true
    game.say("The survey says no one can live here. You brought me home on foot. I’m filing a correction.",7.,"ISSA   /   VELN ENGINEER")
    return true
  reset_state()
  if stage==SAFE:
-  game.trip.open_world()
   # Settle beside the player on a reachable floor, clear of walls.
   for i in 12:
    var away=Vector3.FORWARD.rotated(Vector3.UP,game.yaw+i*TAU/12.)
@@ -153,7 +152,22 @@ func objective():
 func draw_navigation(h):
  var col=TEAL if w.rescued or remaining()>18. else DISTRESS
  h.panel(909,161,346,37,col)
- var status=("DRIVE   /   ON" if game.trip.driving else "SUIT ONLINE") if w.rescued else "TETHER   %d / %d m"%[mini(int(w.TETHER),roundi(here().distance_to(w.WRECK))),int(w.TETHER)]
+ var t=game.trip
+ var status="SUIT ONLINE" if w.rescued else "TETHER   %d / %d m"%[mini(int(w.TETHER),roundi(here().distance_to(w.WRECK))),int(w.TETHER)]
+ if t.powered():
+  var fraction=1.
+  status="V   OVERDRIVE   READY"
+  if t.driving:
+   var left=t.active_until-game.elapsed
+   status="OVERDRIVE   "+h.clock(ceili(left))
+   fraction=left/t.DURATION
+   col=h.ORANGE if left<=15. else h.ICE
+  elif t.charge_left()>0.:
+   status="RECHARGING   "+h.clock(ceili(t.charge_left()))
+   fraction=1.-t.charge_left()/game.Clock.DAY
+   col=h.DIM
+  h.rect(926,191,215,3,Color("284857"))
+  h.rect(926,191,215*fraction,3,h.ICE if not t.driving else col)
  h.label(926,185,status,col)
  h.label(1168,185,"M  MAP",h.PALE)
  h.anchor_at(h.TOP,1.2)
@@ -167,6 +181,7 @@ func draw_navigation(h):
   aim_at=warm_target()
   marker="WRECK" if aim_at==game.WRECK_POS else "HEATER"
  elif stage==SAFE:
+  if chart.marks.compass(h,game.trip): return true
   var route=game.trip.route()
   if not route: return false
   aim_at=Vector3(route.p.x,game.pos.y,route.p.y)

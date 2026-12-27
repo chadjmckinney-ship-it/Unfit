@@ -187,7 +187,7 @@ func run(game):
  b.wear(5.)
  assert(b.state=="down")
  while not b.relay: assert(b.work(DT,true))
- assert(g.trip.powered() and g.trip.drive_ready and b.state=="down")
+ assert(g.trip.powered() and g.trip.charge_left()==0. and b.state=="down")
  # Let it go: it walks free, stays peaceful, and Grimmaws keep clear
  var spare=b.serialize()
  g.interact()
@@ -242,6 +242,5 @@ func run(game):
  g.yaw=keep.yaw
  g.pitch=keep.pitch
  g.set_player_pos(keep.pos)
- g.trip.drive_ready=b.relay
  g.update_camera()
  print("PASS Strider route, chase, cornered fight, relay, spare, kill, butcher and save")

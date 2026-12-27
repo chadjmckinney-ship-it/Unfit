@@ -71,7 +71,7 @@ func raw(p:Vector2)->float:
  var axis=basin.layout.pass_axis
  if basin.layout.key=="":
   if x>0.: h=lerpf(h,8.,smoothstep(270.,385.,x)*(1.-smoothstep(7.,32.,absf(z))))
- elif p.dot(axis)>0.:
+ elif basin.layout.generator<4 and p.dot(axis)>0.:
   h=lerpf(h,4.+4.*smoothstep(120.,300.,p.dot(axis)),1.-smoothstep(8.,34.,absf(p.cross(axis))))
  h=lerpf(h,4.,1.-smoothstep(7.,23.,p.distance_to(basin.ISSA_SITE)))
  if extent<86.: h=lerpf(basin.legacy_height(x,z),h,smoothstep(54.,86.,extent))
@@ -296,7 +296,7 @@ func populate(kind,mesh,tone,glow=0.,distance=0.,start=0.):
   basin.add_child(node)
 
 func open_ground(p:Vector2,margin:float)->bool:
- return p.length()>63.+margin and distance_left(p)>margin+9. and route_dist(p)>margin+6. and p.distance_to(basin.ISSA_SITE)>margin+10. and (p.dot(basin.layout.pass_axis)<0. or absf(p.cross(basin.layout.pass_axis))>margin+9.)
+ return p.length()>63.+margin and distance_left(p)>margin+9. and route_dist(p)>margin+6. and p.distance_to(basin.ISSA_SITE)>margin+10. and (basin.layout.generator>=4 or p.dot(basin.layout.pass_axis)<0. or absf(p.cross(basin.layout.pass_axis))>margin+9.)
 
 func pillar(p:Vector2,r:float,h:float):
  spires.append(p)

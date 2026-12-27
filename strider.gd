@@ -605,8 +605,7 @@ func take_relay():
  cut=1.
  relay=true
  t=25.
- g.trip.got_relay()
- g.say("That’s the relay. Your suit drive and every waystation out there can wake up now. And there’s a voice past the %s pass I couldn’t hear before."%w.layout.pass_name(),11.,"ISSA   /   VELN ENGINEER")
+ g.say("There’s our relay. Press Q for an SOS bearing. Check your field journal for calls. V gives three minutes of overdrive, once a day.",10.,"ISSA   /   VELN ENGINEER")
  g.save_game()
 
 # ---- how it looks ----

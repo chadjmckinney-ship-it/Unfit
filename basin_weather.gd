@@ -104,7 +104,7 @@ func sample(t:float):
  aurora=sky if roll(night,73)<.18 else 0.
  meteors=sky if roll(night,79)<.27 else 0.
  twilight=zone*(1.-smoothstep(0.,200.,absf(time-Clock.SUNSET)))
- dry=g.shelter.roof or g.shelter.warm_heater or g.pos.distance_to(g.WRECK_POS)<7.5 or g.trip.active_station()
+ dry=g.shelter.roof or g.shelter.warm_heater or g.pos.distance_to(g.WRECK_POS)<7.5
  sheltered=g.shelter.sheltered
  update_lightning(t)
 

@@ -1,7 +1,7 @@
 extends RefCounted
 # Generator 0 is the original fixed map. Never reinterpret an old save as a
 # new seed. Keep generator 1's stream names and placement order stable.
-const VERSION=3
+const VERSION=4
 const WRECK=Vector2(-5.9,-4.9)
 var generator=0
 var terrain
@@ -14,7 +14,6 @@ var pod=Vector2(98,-79)
 var pass_axis=Vector2.RIGHT
 var station=Vector2(676,0)
 var landmarks={}
-var leads=[]
 var phases=Vector2.ZERO
 var regions=[1,2,3,4]
 var warp=Vector2.ZERO
@@ -53,11 +52,12 @@ func _init(value="",revision=VERSION):
   # Each bearing follows an existing valley trail away from the wreck.
   pod=Vector2.from_angle([-.68,.41,1.76,1.76-PI,PI-.68][r.randi_range(0,4)])*r.randf_range(104.,131.)
   phases=Vector2(r.randf(),r.randf())*TAU
-  pass_axis=CARDINALS[r.randi_range(0,3)]
-  station=pass_axis*r.randf_range(660.,712.)
-  var side=pass_axis.orthogonal()*(1. if r.randf()<.5 else -1.)
-  depot=outpost(r,side)
-  cave=outpost(r,-side)
+  if generator<4:
+   pass_axis=CARDINALS[r.randi_range(0,3)]
+   station=pass_axis*r.randf_range(660.,712.)
+   var side=pass_axis.orthogonal()*(1. if r.randf()<.5 else -1.)
+   depot=outpost(r,side)
+   cave=outpost(r,-side)
   r.seed=stream(102)
   angle=r.randf()*TAU
   warp=Vector2(r.randf(),r.randf())*TAU
@@ -71,27 +71,26 @@ func _init(value="",revision=VERSION):
   channel_axis=Vector2.from_angle(r.randf()*TAU)
   channel_shift=r.randf_range(-550.,550.)
   channel_width=r.randf_range(26.,44.)
+ # Older worlds keep their level ground and vegetation exclusions beneath saved builds.
+ if generator>=4: return
  for point in [station,depot,cave]:
   var id=Vector2i((point/float(TILE)).round())
   var kind=[0,3,4][landmarks.size()]
   landmarks[id]={"p":point,"kind":kind}
-  if kind!=0: leads.append(id)
 
 func outpost(r,side):
  var tile=pass_axis*r.randi_range(6,9)+side*r.randi_range(2,4)
  return tile*TILE+Vector2(r.randf_range(-28.,28.),r.randf_range(-28.,28.))
 
-func pass_name():
- return ["east","south","west","north"][CARDINALS.find(pass_axis)]
-
 func bearing():
  return ["east","southeast","south","southwest","west","northwest","north","northeast"][posmod(roundi(pod.angle()/(PI*.25)),8)]
 
 func on_pass(p:Vector2,width:float,length:float)->bool:
+ if generator>=4: return false
  var along=p.dot(pass_axis)
  return along>0. and along<length and absf(p.cross(pass_axis))<width
 
-# Keep trees and boulders off the short rescue and exit paths.
+# Keep trees and boulders off the rescue path and legacy exits.
 func clear_lane(p:Vector2)->bool:
  return key=="" or (not on_pass(p,3.,55.) and (p.dot(pod)<0. or absf(p.cross(pod.normalized()))>3.))
 

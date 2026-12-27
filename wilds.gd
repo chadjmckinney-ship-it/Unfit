@@ -14,7 +14,7 @@ const RADIUS=3
 const NAMES=["Landfall Basin","The Capwood","Glass Flats","Drowned Shelf","The High Quiet"]
 const ZONES=[["Rain meadows","Sail groves"],["Cinder Canopy","Spore Gardens"],["Copper dunes","Mirror fields"],["Shell banks","Tidal pools"],["Blue moraine","Ice needles"]]
 const COLORS=[["28685f","598d77"],["523551","985565"],["cc925e","8bbccb"],["5e938a","225573"],["655979","b5d8e3"]]
-const SITES=["Waystation","Survey wreck","Array ruins","Settlement","Cave"]
+const SITES={1:"Survey wreck",2:"Array ruins",4:"Cave"}
 var layout
 var first_cell:Vector2i
 var site_seed:int
@@ -25,6 +25,7 @@ var detail=FastNoiseLite.new()
 var tiles={}
 var rim_tiles={}
 var site_cache={}
+var distress=preload("res://distress_layout.gd").new()
 var pending=[]
 var previews={}
 var sector=Vector2i(99999,99999)
@@ -50,6 +51,7 @@ func setup(basin):
  detail.seed=layout.stream(1034)
  detail.frequency=.008
  detail.fractal_octaves=2
+ distress.generate(self)
  surface.shader=preload("res://wilds.gdshader")
  w.Surfaces.bind_material(surface,w.Surfaces.SOIL)
  surface.set_shader_parameter("coastal",layout.generator>=2)
@@ -141,10 +143,12 @@ func zone_at(p:Vector2)->int:
 func generic_zone(p:Vector2)->int:
  return 1 if macro.get_noise_2d(p.x+3210.,p.y-7410.)+detail.get_noise_2d(p.x,p.y)*.22>0 else 0
 
+# Terrain and scattering use the original footprint, even for removed legacy buildings.
 func lookup(id):
+ if distress.cells.has(id): return distress.cells[id]
  if not site_cache.has(id):
   if site_cache.size()>384: site_cache.clear()
-  site_cache[id]=site(id)
+  site_cache[id]=footprint(id)
  return site_cache[id]
 
 func pool_at(p:Vector2,forest:float,garden:float)->float:
@@ -179,7 +183,7 @@ func raw(p:Vector2)->float:
     var m=macro.get_noise_2d(q.x-4100.,q.y+7650.)
     var plateau=macro.get_noise_2d(q.x,q.y)*70.+detail.get_noise_2d(q.x,q.y)*7.+38.*m*m
     h=lerpf(plateau,h,smoothstep(24.,46.,d))
- # A low, wide pass from the valley leads to the first waystation.
+ # Preserve the original valley floor for legacy structures.
  var along=p.dot(layout.pass_axis)
  var pass_width=1.-(1.-smoothstep(10.,76.,absf(p.cross(layout.pass_axis))))*smoothstep(310.,430.,along)
  if along>720.: pass_width=maxf(pass_width,smoothstep(720.,840.,along))
@@ -189,8 +193,9 @@ func natural_height(p:Vector2,edge:float,h:float)->float:
  var point=lookup(cell(p))
  if point:
   var d=p.distance_to(point.p)
-  if d<50. and point.p!=layout.station:
+  if d<50. and (layout.generator>=4 or point.p!=layout.station):
    h=lerpf(layout.terrain.sample(point.p).x,h,smoothstep(24.,50.,d))
+ if layout.generator>=4: return lerpf(8.,h,smoothstep(0.,190.,edge))
  var along=p.dot(layout.pass_axis)
  var pass_blend=1.-smoothstep(10.,82.,absf(p.cross(layout.pass_axis)))
  pass_blend*=smoothstep(310.,430.,along)*(1.-smoothstep(745.,902.,along))
@@ -320,7 +325,6 @@ func generate(id):
     geo=Vector4(64.,0.,layout.water(p),0.)
     tint=Color(COLORS[b][0]).lerp(Color(COLORS[b][1]),tone)
    tint=tint.lerp(Color("72576a"),1.-smoothstep(0.,65.,maxf(absf(p.x),absf(p.y))-430.))
-   if layout.on_pass(p,8.,840.): tint=tint.lerp(Color("e9a658"),(1.-smoothstep(1.,8.,absf(p.cross(layout.pass_axis))))*.88)
    var garden=cap.habitat.garden(p,geo) if forest>0. else 0.
    var pool=pool_at(p,forest,garden)
    var water=wetness(p,maxf(geo.z,pool))
@@ -363,8 +367,14 @@ func generate(id):
  cap.basalt.scatter(self,id,at,data)
  cap.understory(self,id,at,data)
  cap.apply_harvest(self,data)
+ if distress.cells.has(id):
+  preload("res://distress_sites.gd").build(self,data,at,distress.cells[id])
 
 func site(id:Vector2i):
+ var point=lookup(id)
+ return point if point and SITES.has(point.kind) else {}
+
+func footprint(id:Vector2i):
  if layout.landmarks.has(id): return layout.landmarks[id]
  if absi(id.x)<=3 and absi(id.y)<=3: return {}
  # A reproducible site per five-by-five group, outside the tutorial biome.
@@ -382,7 +392,9 @@ func site(id:Vector2i):
   for dir in [Vector2.RIGHT,Vector2.LEFT,Vector2.DOWN,Vector2.UP]:
    if layout.terrain.sample(p+dir*32.).z>.1: return {}
  if index_at(p)==0: return {}
- return {"p":p,"kind":posmod(q.x+q.y*2,5) if layout.key=="" else r.randi_range(0,4)}
+ var kind=posmod(q.x+q.y*2,5) if layout.key=="" else r.randi_range(0,4)
+ if layout.generator>=4 and not SITES.has(kind): return {}
+ return {"p":p,"kind":kind}
 
 static func code(id:Vector2i):
  return "%d,%d"%[id.x,id.y]
@@ -507,7 +519,7 @@ func scenery(id,at,data,body,verts):
   group.visibility_range_end=135. if key[1]==tint_for_brush(region) or (layout.terrain and key[2]==.1) else 435.
   group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
   data.node.add_child(group)
- if point: build_site(data,body,at,point)
+ if point and SITES.has(point.kind): build_site(data,body,at,point)
 
 func tint_for_brush(region):
  return ["54b384","e49377","ffe7a8","68ead6","c3d4f2"][region]
@@ -524,21 +536,8 @@ func build_site(data,body,at,point):
  w.taper(site_root,Vector3.UP*.46,1.96,2.11,.11,accent,.9,8)
  w.taper(site_root,Vector3.UP*1.36,.61,.96,1.78,"445772")
  w.orb(site_root,Vector3.UP*2.61,Vector3.ONE*1.45,accent,1.65)
- w.rod(site_root,Vector3.UP*3.,Vector3.UP*39.,.063,accent,1.8)
  obstacle(data,body,foot,3.,1.)
  match kind:
-  0:
-   for i in 5:
-    # Align the gap between pillars with the trail from the wreck.
-    var a=i*TAU/5.-(layout.pass_axis.angle() if point.p==layout.station else 0.)
-    var pos=Vector3.RIGHT.rotated(Vector3.UP,a)*6.8
-    w.taper(site_root,pos+Vector3.UP*3.9,.6,1.2,12.,base)
-    w.taper(site_root,pos+Vector3.UP*8.25,.97,.97,.35,accent,1.3)
-    w.box(site_root,pos+Vector3.UP*8.95,Vector3(5.,.72,7.9),"b8824c").rotation.y=a
-    obstacle(data,body,foot+pos,9.,1.)
-   w.taper(site_root,Vector3.UP*9.5,2.,7.,1.8,"384860")
-   for i in 4:
-    w.taper(site_root,Vector3.UP*(11.+i*1.44),.87,.97,.38,accent,1.7,8)
   1:
    var frame=w.group(site_root,Vector3(0,1.,-7.))
    frame.rotation.z=.37
@@ -562,29 +561,6 @@ func build_site(data,body,at,point):
     hoop.inner_radius=4.1+i*1.7
     hoop.outer_radius=hoop.inner_radius+.39
     w.part(site_root,hoop,Vector3.UP*(10.+i*2.1),Vector3.ONE,accent,.73).rotation.z=i*.16
-  3:
-   # A town of survey shelters around a heated public depot.
-   for i in 7:
-    var a=i*TAU/7.+.34
-    var offset=Vector3.RIGHT.rotated(Vector3.UP,a)*(14. if i%2 else 18.)
-    var hut=w.group(site_root,offset)
-    hut.rotation.y=a-PI/2.
-    var height=4.+(i%3)*1.7
-    w.taper(hut,Vector3.UP*(height*.5-1.),3.5,4.1,height+2.,"63516a",0.,8)
-    w.taper(hut,Vector3.UP*(height+.6),2.6,4.67,1.5,"365763",0.,8)
-    w.taper(hut,Vector3.UP*(height-.5),3.66,3.75,.52,accent,.74,8)
-    w.box(hut,Vector3(0,1.4,3.8),Vector3(2.2,3.,.39),"1e3546")
-    w.box(hut,Vector3(0,2.91,3.99),Vector3(2.31,.27,.33),accent,1.1)
-    w.rod(hut,Vector3.UP*height,Vector3.UP*(height+3.+i),.097,"24315b")
-    w.orb(hut,Vector3.UP*(height+3.+i),Vector3.ONE*.6,accent,1.7)
-    obstacle(data,body,foot+offset,height+1.,3.85)
-   for i in 3:
-    var a=i*TAU/3.
-    var off=Vector3.RIGHT.rotated(Vector3.UP,a)*6.
-    w.taper(site_root,off+Vector3.UP*2.6,.16,.27,6.5,base)
-    w.orb(site_root,off+Vector3.UP*5.8,Vector3(1.5,2.,1.5),accent,1.)
-    w.lamp(site_root,off+Vector3.UP*4.1,accent,1.1,8.)
-   w.taper(site_root,Vector3.UP*5.7,1.,7.,1.6,"bf774e")
   4:
    # Open south-facing basalt grotto. Walk through the mouth to the core.
    for j in range(-3,6):

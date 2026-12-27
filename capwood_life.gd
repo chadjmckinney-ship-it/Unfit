@@ -110,7 +110,7 @@ func haze(p):
 func allowed(p,kind):
  return not h.warded(p,LIKE[kind],3.) and not h.heater_near(p,HEARTH+3.) and g.world.margin(Vector2(p.x,p.z))>6.
 # Ground that calls a fight off once you are standing on it
-func haven(): return h.warded(g.pos,LIKE.cinderling) or h.heater_near(g.pos,HEARTH)!=null or g.trip.active_station()
+func haven(): return h.warded(g.pos,LIKE.cinderling) or h.heater_near(g.pos,HEARTH)!=null
 # Somewhere empty that you can't see from where you stand
 func spot(kind,near,far):
  var p=Vector3(rng.randf_range(near,far),0,0).rotated(Vector3.UP,rng.randf()*TAU)+g.pos

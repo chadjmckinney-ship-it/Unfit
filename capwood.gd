@@ -65,7 +65,7 @@ func tick(g,dt):
  garden=f.y
  var mist=habitat.banks.get_noise_2d(p.x+115.,p.y+337.)
  concentration=density*garden*smoothstep(-.09,.32,mist)
- if g.shelter.sheltered or g.trip.active_station(): concentration=0.
+ if g.shelter.sheltered: concentration=0.
  exposure+=dt*lerpf(-.043,.048,concentration)
  if exposure>.16 and not announced:
   announced=true

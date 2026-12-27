@@ -1,6 +1,5 @@
 extends RefCounted
 const Wilds=preload("res://wilds.gd")
-const HOME="Home"
 const ATLAS_CELL=125.
 const DRIVE_SPEED=10.5
 var g
@@ -9,12 +8,21 @@ var visited={}
 var scanned={}
 var last=Vector2(999999,999999)
 var focus={}
-var nearest={}
-var direction=Vector2.ZERO
-var has_pin=false
-var driving=false
-var relay=HOME
-var drive_ready=false
+var radio=preload("res://distress_radio.gd").new()
+var pending_signal=false
+var signals={}
+# A radio survey can reveal terrain. Only a visit unlocks names.
+var discoveries={}
+var local_names={}
+var last_visit=Vector2.INF
+var pins=[]
+const PIN_ICONS=["Camp","Ore","Food","Danger","Star"]
+const PIN_LIMIT=20
+const DURATION=180.
+var active_until=0.
+var ready_at=0.
+var driving:bool:
+ get: return g!=null and g.elapsed<active_until and powered()
 var area=-1
 # A pad works once per visit. Stand clear of it before it works again.
 var armed=false
@@ -23,18 +31,40 @@ var since_herd=Vector2.ZERO
 
 func setup(game):
  g=game
+ radio.setup(g)
  reveal(Vector2.ZERO,420.)
 
-# Stations and the suit drive run off the long-range relay, and the Strider has it
 func powered(): return g.strider.relay
-func got_relay():
- drive_ready=true
- if g.world.rescued: open_world()
+
+func charge_left():
+ return maxf(0.,ready_at-g.elapsed)
+
+func end_drive():
+ if g.elapsed>=active_until: return
+ active_until=0.
+ ready_at=g.elapsed+g.Clock.DAY
+
+func toggle_drive():
+ if not powered():
+  g.say("Recover the relay on the Strider’s back to unlock emergency overdrive.",5.)
+ elif driving:
+  end_drive()
+  g.say("Overdrive stopped. Recharging for one day.",4.)
+ elif charge_left()>0.:
+  g.say("Overdrive recharging. "+g.hud.clock(ceili(charge_left()))+" remaining.",3.)
+ elif g.combat.blocking or g.combat.drawing or g.combat.swing>0. or g.combat.dodging>0.:
+  g.say("Lower your weapon to engage overdrive.",3.)
+ else:
+  active_until=g.elapsed+DURATION
+  ready_at=active_until+g.Clock.DAY
+  g.say("Overdrive engaged. Three minutes of enhanced mobility. Please remember that your skeleton remains entirely human.",7.)
+
+# Pre-Strider saves may have linked a station before the relay was a quest item.
 func had_network(data):
  if not data is Dictionary or not data.get("visited",[]) is Array: return false
  for code in data.get("visited",[]):
   if not code is String: continue
-  var point=g.world.wilds.site(Wilds.decode(code))
+  var point=g.world.wilds.footprint(Wilds.decode(code))
   if point and point.kind in [0,3]: return true
  return false
 
@@ -50,27 +80,64 @@ func reveal(p:Vector2,radius:float):
    if p.distance_to((Vector2(c)+Vector2.ONE*.5)*ATLAS_CELL)<radius+40.:
     scanned[c]=true
 
+func discover(p):
+ if p.distance_squared_to(last_visit)<1.: return
+ last_visit=p
+ var region=g.world.wilds.index_at(p)
+ if region==0:
+  for name in g.world.land.places:
+   if p.distance_to(g.world.land.places[name])<=65.: local_names[name]=true
+ if not discoveries.has(region): discoveries[region]=[]
+ for anchor in discoveries[region]:
+  if p.distance_squared_to(anchor)<1000000.: return
+ discoveries[region].append(p)
+
 func serialize():
- return {"map":scanned.keys().map(func(id):return Wilds.code(id)),"known":known.keys(),"visited":visited.keys(),"relay":relay,"pin":[direction.x,direction.y] if has_pin else []}
+ var charted=[]
+ for points in discoveries.values():
+  for p in points: charted.append([p.x,p.y])
+ var marks=[]
+ for pin in pins:
+  marks.append([pin.p.x,pin.p.y,pin.title,pin.icon,pin.show])
+ return {"map":scanned.keys().map(func(id):return Wilds.code(id)),"known":known.keys(),
+  "distress":radio.serialize(),"charted":charted,"landscapes":local_names.keys(),
+  "visited":visited.keys(),"signals":signals.keys(),"pins":marks,
+  "active_until":active_until,"ready_at":ready_at}
+
+func add_pin(p,title,icon,show):
+ pins.append({"p":g.world.confine(p),"title":title.strip_edges().left(PIN_LIMIT),"icon":icon,"show":show})
 
 func restore(data):
  scanned.clear()
  known.clear()
  visited.clear()
- drive_ready=powered()
- driving=false
- has_pin=false
+ pending_signal=false
+ signals.clear()
+ discoveries.clear()
+ local_names.clear()
+ last_visit=Vector2.INF
+ pins.clear()
+ active_until=0.
+ ready_at=0.
  area=-1
  armed=false
  came_from=null
  focus={}
- nearest={}
- relay=HOME
  last=Vector2(999999,999999)
  since_herd=here()
  reveal(Vector2.ZERO,420.)
  if data is Dictionary:
-  for key in ["map","known","visited"]:
+  var charted=data.get("charted",[])
+  if charted is Array:
+   for coords in charted:
+    if not g.records.numbers(coords) or coords.size()!=2: continue
+    var anchor=Vector2(coords[0],coords[1])
+    if g.world.margin(anchor)>=0.: discover(anchor)
+  var local=data.get("landscapes",[])
+  if local is Array:
+   for name in local:
+    if name is String and g.world.land.places.has(name): local_names[name]=true
+  for key in ["map","signals","known","visited"]:
    var rows=data.get(key,[])
    if not rows is Array: continue
    for s in rows:
@@ -81,31 +148,41 @@ func restore(data):
      continue
     var point=g.world.wilds.site(id)
     if not point or Wilds.code(id)!=s: continue
-    known[s]=point
-    if key=="visited":
-     visited[s]=true
-     if point.kind in [0,3]: drive_ready=true
-  var pin=data.get("pin",[])
-  if g.records.numbers(pin) and pin.size()==2:
-   direction=g.world.confine(Vector2(pin[0],pin[1]))
-   has_pin=true
-  var saved=data.get("relay",HOME)
-  if saved is String and visited.has(saved) and known[saved].kind in [0,3]: relay=saved
- if g.world.rescued:
-  open_world(not data is Dictionary)
+    if key=="signals" or (key=="known" and not data.has("signals")):
+     signals[s]=point
+    else:
+     signals.erase(s)
+     known[s]=point
+     if key=="visited":
+      visited[s]=true
+      if not data.has("charted"): discover(point.p)
+  if powered():
+   var deadline=data.get("active_until",0.)
+   if g.records.is_number(deadline) and deadline>g.elapsed:
+    active_until=minf(deadline,g.elapsed+DURATION)
+    ready_at=active_until+g.Clock.DAY
+   else:
+    var ready=data.get("ready_at",0.)
+    if g.records.is_number(ready): ready_at=clampf(ready,0.,g.elapsed+g.Clock.DAY)
+  var marks=data.get("pins",[])
+  if marks is Array:
+   for row in marks:
+    if not row is Array or row.size()!=5 or not g.records.numbers([row[0],row[1],row[3]]): continue
+    if not row[2] is String or row[2].strip_edges()=="" or not row[4] is bool: continue
+    if row[3]!=floor(row[3]) or row[3]<0 or row[3]>=PIN_ICONS.size(): continue
+    add_pin(Vector2(row[0],row[1]),row[2],int(row[3]),row[4])
+  # Migrate a manual pin, but discard the old automatic station destination.
+  var old=data.get("pin",[])
+  if not data.has("pins") and g.records.numbers(old) and old.size()==2:
+   var p=Vector2(old[0],old[1])
+   if not p.is_equal_approx(g.world.layout.station): add_pin(p,"Pin",4,true)
 
-func open_world(place_pin=true):
- var first=g.world.wilds.first_cell
- known[Wilds.code(first)]=g.world.wilds.site(first)
- if powered() and place_pin and visited.is_empty() and not has_pin: set_pin(g.world.layout.station)
-
-func set_pin(p):
- direction=g.world.confine(p)
- has_pin=true
+ radio.restore(data.get("distress") if data is Dictionary else null)
 
 func tick():
- if not g.world.rescued: return
  var p=here()
+ discover(p)
+ if not g.world.rescued: return
  var moved=p.distance_to(last)
  if moved>=50.:
   last=p
@@ -119,62 +196,47 @@ func tick():
    if fmod(g.elapsed,g.Clock.DAY)<g.Clock.SUNSET-26. and not g.creatures.all.any(func(c):return not c.pet and c.state!="dead" and c.position.distance_to(g.pos)<100.):
     g.creatures.clear_wild(false)
     g.creatures.spawn_herd()
- if has_pin and p.distance_to(direction)<8.: has_pin=false
+ survey(p)
+
+func survey(p):
  focus={}
- nearest={}
  var id=Wilds.cell(p)
- var best=480. if g.scanner>0 else 290.
- for x in range(-3,4):
-  for y in range(-3,4):
+ var reach=65.
+ if powered(): reach=480. if g.scanner>0. else 290.
+ var cells=ceili(reach/Wilds.TILE)
+ var detected=false
+ for x in range(-cells,cells+1):
+  for y in range(-cells,cells+1):
    var k=id+Vector2i(x,y)
-   var s=g.world.wilds.lookup(k)
+   var s=g.world.wilds.site(k)
    if not s: continue
    var dist=s.p.distance_to(p)
-   if dist>(480. if g.scanner>0 else 290.): continue
+   if dist>reach: continue
    var key=Wilds.code(k)
-   known[key]=s
-   if dist<best and not visited.has(key):
-    best=dist
-    nearest=s
-   if dist<4.9:
-    focus={"key":key,"site":s}
- if driving and (g.building or g.combat.blocking): driving=false
-
-func active_station():
- return focus and focus.site.kind in [0,3] and visited.has(focus.key)
-
-func home_pad():
- return g.world.rescued and here().distance_to(g.world.WRECK)<16.
+   if dist<=65.:
+    signals.erase(key)
+    known[key]=s
+    if dist<4.9: focus={"key":key,"site":s}
+   elif not known.has(key) and not signals.has(key):
+    signals[key]=s
+    detected=true
+ if detected: pending_signal=true
+ if pending_signal and g.message_time<=0.:
+  pending_signal=false
+  if not signals.is_empty(): g.say("I marked an unidentified signal on your map. Get closer for a reading.",5.)
 
 func prompt():
- if not focus: return ""
- if visited.has(focus.key):
-  if focus.site.kind in [0,3]: return "E    Waystation travel    /    R    Rest until morning"
-  return ""
- if focus.site.kind in [0,3] and not powered(): return "Dead station    /    It needs your long-range relay"
- return ["E    Link waystation and suit drive","E    Recover survey cargo","E    Download regional scan","E    Check in at the settlement","E    Survey the cave core"][focus.site.kind]
+ var contact=radio.prompt()
+ if contact!="": return contact
+ if not focus or visited.has(focus.key): return ""
+ return {1:"E    Recover survey cargo",2:"E    Download regional scan",4:"E    Survey the cave core"}[focus.site.kind]
 
 func interact():
+ if radio.interact(): return true
  if prompt()=="": return false
- if visited.has(focus.key):
-  relay=focus.key
-  g.show_map(true)
-  return true
  var point=focus.site
- if point.kind in [0,3] and not powered():
-  g.say("No power. This runs off your ship’s long-range relay. The Strider in the Basin is still wearing it.",6.)
-  return true
  visited[focus.key]=true
  match point.kind:
-  0,3:
-   drive_ready=true
-   relay=focus.key
-   if focus.key==Wilds.code(g.world.wilds.first_cell):
-    for id in g.world.layout.leads: known[Wilds.code(id)]=g.world.wilds.site(id)
-   if point.kind==3:
-    g.food.pantry.broth+=2
-    g.say("The settlement depot is on the network. They left two servings of broth. Rest here after dark.",7.)
-   else: g.say("Waystation linked. V toggles your suit drive. Press E here to travel, or R after sunset to sleep.",8.)
   1:
    g.bag[0]+=8
    g.bag[1]+=6
@@ -191,20 +253,15 @@ func interact():
     for y in range(-14,15):
      var k=id+Vector2i(x,y)
      var s=g.world.wilds.site(k)
-     if s and s.p.distance_to(point.p)<2400.: known[Wilds.code(k)]=s
-   g.say("Survey restored. I’ve mapped nearby stations, ruins and wrecks.",6.)
+     var key=Wilds.code(k)
+     if s and not known.has(key) and s.p.distance_to(point.p)<2400.: signals[key]=s
+   g.say("Survey restored. I’ve mapped the surrounding terrain and marked potential signals.",6.)
  g.save_game()
  return true
 
-func toggle_drive():
- if not drive_ready:
-  g.say("The suit drive needs your long-range relay. It’s the orange light on the Strider’s back.",5.)
-  return
- driving=not driving
- g.say("Suit drive engaged. V to walk." if driving else "Suit drive disengaged.",2.5)
-
 func pad_record(key):
  if not (key is String) or not key.begins_with("pad:"): return null
+ if not key.substr(4).is_valid_int(): return null
  var idx=int(key.substr(4))
  if idx<0 or idx>=g.builder.transit_pads.size(): return null
  return g.builder.transit_pads[idx]
@@ -212,7 +269,8 @@ func pad_record(key):
 # Three crystals make a base portal, which opens the map. One crystal takes you straight to the nearest base.
 func is_base(rec): return g.builder.transit_model.PADS[rec.id].base
 func at_base():
- return stations().size()>1 and g.builder.transit_pads.any(func(rec): return is_base(rec) and rec.pos.distance_to(g.pos)<3.)
+ var rec=pad_near(0.)
+ return rec and is_base(rec)
 
 func base_key(p=here()):
  var best=""
@@ -280,37 +338,20 @@ func pad_prompt():
 
 func stations():
  var keys=[]
- if drive_ready or g.builder.transit_pads.is_empty():
-  keys.append(HOME)
-  for key in visited:
-   if known[key].kind in [0,3]: keys.append(key)
- for i in g.builder.transit_pads.size():
-  keys.append("pad:%d"%i)
+ for i in g.builder.transit_pads.size(): keys.append("pad:%d"%i)
  return keys
 
-func station_label(key):
- if key==HOME: return "Crash site"
- var rec=pad_record(key)
- if rec: return rec.title
- return ("Depot " if known[key].kind==3 else "Station ")+key
-
-func min_jump_dist(key):
- return 5. if key is String and key.begins_with("pad:") else 16.
-
+func station_label(key): return pad_record(key).title
+func min_jump_dist(_key): return 5.
 func pad(key):
  var rec=pad_record(key)
- if rec: return Vector2(rec.pos.x,rec.pos.z)
- if key==HOME or not known.has(key): return Vector2(g.SPAWN.x,g.SPAWN.z)
- return known[key].p+Vector2(0.,4.)
+ return Vector2(rec.pos.x,rec.pos.z)
 
 func pad_height(key):
  var rec=pad_record(key)
- if rec: return rec.pos.y+g.builder.transit_model.PADS[rec.id].stand
- var p=pad(key)
- return g.world.height(p.x,p.y)+.15
+ return rec.pos.y+g.builder.transit_model.PADS[rec.id].stand+.15
 
-func can_jump():
- return at_base() or (drive_ready and (active_station() or home_pad()))
+func can_jump(): return at_base() and g.builder.transit_pads.size()>1
 
 func travel(key):
  if not can_jump() or key not in stations(): return false
@@ -323,47 +364,55 @@ func hop(key):
  var p=pad(key)
  # A linked hop covers known ground. It advances world time, never real playtime.
  var seconds=ceil(p.distance_to(here())/DRIVE_SPEED)
+ end_drive()
  g.elapsed+=seconds
  g.food.tick(seconds)
  g.creatures.clear_wild()
  g.creatures.herd_day=-1
  for s in g.combat.shots: s.node.queue_free()
  g.combat.shots.clear()
- relay=key
- driving=false
- has_pin=false
  g.resume_play()
- recover()
+ var rec=pad_record(key)
+ arrive(Vector3(p.x,pad_height(key),p.y),rec)
  g.climate(0.)
  g.find_target()
  g.say("Link complete. Travel time "+g.hud.clock(seconds)+".",4.)
  g.save_game()
 
+# Recovery never depends on a station or a temporary pad index.
 func recover():
- var p=pad(relay)
- driving=false
+ end_drive()
+ # A player may have built over the original landing. Check the actual body
+ # in the current physics frame before moving back from a distant region.
+ var spawn=g.world.ground(g.SPAWN.x,g.SPAWN.z)+Vector3.UP*.15
+ var origin=spawn
+ for i in 129:
+  var d=Vector2.from_angle(i*2.399963)*sqrt(i)*1.1
+  var at=g.world.ground(origin.x+d.x,origin.z+d.y)+Vector3.UP*.15
+  if not g.player.test_move(Transform3D(Basis.IDENTITY,at+g.position),Vector3.UP*.01,null,.001,true):
+   spawn=at
+   break
+ arrive(spawn,null)
+
+func arrive(at,rec):
  focus={}
- nearest={}
- g.set_player_pos(Vector3(p.x,pad_height(relay),p.y))
+ g.set_player_pos(at)
  g.strider.calm()
  g.combat.shove=Vector3.ZERO
  armed=false
  g.yaw=0.
  # Face the open side of a pad, so running on doesn't take you into its crystals
- var rec=pad_record(relay)
  if rec:
   var way=g.builder.transit_model.PADS[rec.id].way.rotated(Vector3.UP,rec.rot_y)
   g.yaw=atan2(-way.x,-way.z)
  g.pitch=0.
  g.update_camera()
- since_herd=p
+ since_herd=here()
  area=-1
  tick()
 
 func route():
- if has_pin: return {"p":direction,"label":"PIN"}
  if not powered() and here().length()<900.: return {"p":Vector2(g.strider.p.x,g.strider.p.z),"label":"STRIDER"}
- if nearest: return {"p":nearest.p,"label":["RELAY","WRECK","ARRAY","DEPOT","CAVE"][nearest.kind]}
  return {}
 
 func objective():
@@ -371,11 +420,10 @@ func objective():
  if not powered() and p.length()<900.:
   if g.strider.low(): return ["Cut the relay free","Hold E at the Strider’s shoulder"]
   return ["Run down the Strider","It has your relay   /   Orange light"]
- if visited.is_empty() and p.length()<1100.: return [g.world.layout.pass_name().capitalize()+" pass","Link the Capwood waystation   /   E"]
  var id=g.world.wilds.index_at(p)
  var land=g.world.land
  var sub=land.LABELS[land.dominant(land.weights(p))] if id==0 else Wilds.ZONES[id][g.world.wilds.zone_at(p)]
- return [Wilds.NAMES[id],sub+("   /   V   Walk" if driving else "   /   V   Drive" if drive_ready else "   /   Q   Scan")]
+ return [Wilds.NAMES[id],sub+"   /   Q   Scan"]
 
 func distance_text(d):
  return "%.1f km"%(d/1000.) if d>=1000. else "%d m"%ceili(d)

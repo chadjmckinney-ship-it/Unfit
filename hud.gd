@@ -310,6 +310,13 @@ func _draw():
   anchor_at(TOP,1.2)
   rect(504,24,272,34,PANEL)
   label(521,46,"SCANNING   /   %d s   •   %d m"%[ceili(g.scanner),int(srange)])
+ if g.trip.radio.listening>g.elapsed and g.trip.radio.bearing!="":
+  anchor_at(TOP,1.0)
+  var line="SOS   /   "+g.trip.radio.layout().BAND[g.trip.radio.received].to_upper()+"    "+g.trip.radio.bearing
+  var heading=g.trip.radio.layout().bearing(Vector2(g.aim.x,g.aim.z)).to_upper()
+  rect(498,109,284,48,PANEL)
+  txt(Vector2(498,129),line,16,ORANGE,mono,HORIZONTAL_ALIGNMENT_CENTER,284)
+  txt(Vector2(498,149),"FACING   "+heading,14,PALE,mono,HORIZONTAL_ALIGNMENT_CENTER,284)
  # Compass marker to nearest beacon, workbench, or foundation
  var anchor=g.builder.nearest_piece(g.pos,"core",999.)
  if not anchor: anchor=g.builder.nearest_piece(g.pos,"beacon",999.0)
@@ -405,7 +412,7 @@ func toolbar(g):
   txt(Vector2(1003,685),"Q Scan   B Build   F Light",14,PALE,mono)
  if inv.weight>inv.max_kg():
   rect(right,603,side_width,28,PANEL)
-  label(right+12,623,"HEAVY PACK" if compact else "HEAVY PACK   /   WALK ONLY",ORANGE)
+  label(right+12,623,"HEAVY PACK" if compact else "HEAVY PACK   /   SLOWED",ORANGE)
  anchor_at(BOTTOM)
  for i in inv.hotbar.size():
   var id=inv.hotbar[i]

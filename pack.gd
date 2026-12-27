@@ -412,6 +412,12 @@ func click(ref,double_click):
    var changed=inv.bulk(box,key=="take")
    selected=[]
    save("Transferred what fits" if changed else "No matching stacks or room")
+  "distress": g.trip.radio.select(key)
+  "search_area":
+   var area=g.trip.radio.layout().area(key)
+   close()
+   g.show_map()
+   g.rescue.chart.view=area.center
   "recipe": focus_recipe=key
   "page": change_page(key)
   "rename": title.grab_focus(); title.select_all()
@@ -1037,15 +1043,21 @@ func recipes():
  txt(752,633,"Press E at a workbench to craft.",17,DIM)
 
 func journal():
+ if g.trip.radio.journal(self): return
  tag(751,130,"LANDFALL   /   FIELD JOURNAL",ICE)
  var objective=g.rescue.objective()
  txt(751,181,objective[0],24,TEXT,hud.bold,445)
  draw_multiline_string(hud.regular,Vector2(752,217),objective[1],HORIZONTAL_ALIGNMENT_LEFT,429,18,3,DIM)
- var steps=[["Find Issa",g.rescue.known()],["Bring her to warmth",g.world.rescued],["Recover the long-range relay",g.strider.relay],["Link a waystation",not g.trip.visited.is_empty()]]
+ var steps=[["Find Issa",g.rescue.known()],["Bring her to warmth",g.world.rescued],["Recover the long-range relay",g.strider.relay]]
  for i in steps.size():
   var y=310+i*54
   draw_circle(Vector2(766,y-5),6,ICE if steps[i][1] else EDGE)
   txt(790,y,steps[i][0],18,TEXT if steps[i][1] else DIM,hud.bold)
+ if g.trip.powered():
+  tag(751,465,"V   /   EMERGENCY OVERDRIVE",ICE)
+  txt(752,501,"3 minutes of speed. One day to recharge.",17,TEXT)
+  txt(752,527,"Attacking or blocking ends it early.",17,DIM)
+  txt(752,553,"Q scans for signals. M opens your map.",17,DIM)
  tag(751,596,"QUEST ITEMS   /   PROTECTED")
  txt(751,634,"Long-range relay online" if g.strider.relay else "No relay installed",17,ICE if g.strider.relay else DIM)
 

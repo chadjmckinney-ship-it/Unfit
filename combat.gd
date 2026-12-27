@@ -133,6 +133,7 @@ func tick(dt):
 
 # Tapping the block over and over is not a parry: the guard has to have been down a moment
 func guard(dt):
+ if blocking: g.trip.end_drive()
  if blocking and not was_blocking: guard_age=0. if lowered>.35 else 99.
  elif blocking: guard_age+=dt
  lowered=0. if blocking else lowered+dt
@@ -243,11 +244,13 @@ func attack():
      hint="Press Tab and click Ammo to switch to %s arrows."%Gear.ARROWS[id].label.to_lower()
    g.say(hint,3.,"SUIT   /   BOW")
    return false
+  g.trip.end_drive()
   drawing=true
   return true
  if held in MELEE:
   var stats=Gear.STATS[WEAPONS[held].id]
   if g.stamina<stats["Stamina cost"]: return false
+  g.trip.end_drive()
   g.stamina-=stats["Stamina cost"]
   cooldown=stats["Attack delay"]
   swing=1.
@@ -258,6 +261,7 @@ func attack():
    cooldown=.9
    g.say("The sling needs stone. Mine a boulder with the cutter.",3.,"SUIT   /   TOOLS")
    return false
+  g.trip.end_drive()
   g.bag[1]-=1
   cooldown=Gear.STATS.sling["Attack delay"]
   swing=1.
@@ -374,6 +378,7 @@ func down():
  g.recoveries+=1
  g.food.active=[]
  g.food.drinks.clear()
+ g.trip.end_drive()
  g.elapsed=(floor(g.elapsed/g.Clock.DAY)+1.)*g.Clock.DAY
  g.warmth=80.
  health=30.

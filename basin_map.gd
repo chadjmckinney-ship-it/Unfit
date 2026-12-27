@@ -75,6 +75,7 @@ func draw_map(h,r):
  for i in range(-3,4): h.rect(29,360+i*100,840,1,Color("dcffff19"))
  h.draw_polyline(rim,Color("93c4bc"),1.7,true)
  for place in w.land.places:
+  if not r.game.trip.local_names.has(place): continue
   var p=ORIGIN+w.land.places[place]
   var text=place.to_upper()
   var width=h.mono.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x
@@ -156,13 +157,17 @@ var preview=null
 const Settlement=preload("res://settlement.gd")
 var labels={}
 var list=preload("res://pad_list.gd").new()
+var marks=preload("res://map_pins.gd").new()
 var drag=false
 var anchor=Vector2.ZERO
 var start=Vector2.ZERO
 var cursor=Vector2.ZERO
 var pan=Vector2.ZERO
 
-func open(g,links):
+func open(g,_links):
+ g.trip.discover(g.trip.here())
+ marks.reset()
+ marks.top=0
  zoom=0
  view=g.trip.here()
  drag=false
@@ -188,6 +193,7 @@ func button_rect(i):
 
 func handle(g,event):
  var t=g.trip
+ if event is InputEventKey and marks.key(t,event): return
  var was=list.key()
  if event is InputEventKey and t.can_jump() and list.press(t,event):
   follow(t,was)
@@ -201,7 +207,6 @@ func handle(g,event):
    KEY_MINUS,KEY_KP_SUBTRACT: zoom=mini(zoom+1,4)
    KEY_EQUAL,KEY_KP_ADD: zoom=maxi(zoom-1,0)
    KEY_HOME,KEY_C: view=t.here()
-   KEY_BACKSPACE: t.has_pin=false
   atlas=null
   return
  if not (event is InputEventMouseButton or event is InputEventMouseMotion): return
@@ -210,6 +215,7 @@ func handle(g,event):
  if event is InputEventMouseMotion:
   if drag: pan=cursor-anchor
   return
+ if g.world.rescued and not drag and marks.handle(self,t,event,cursor): return
  if t.can_jump() and not drag and list.click(t,event,cursor):
   follow(t,was)
   return
@@ -230,7 +236,14 @@ func handle(g,event):
   else:
    var p=view+(anchor-PIVOT)/scale_factor()
    var closest=14.
-   for s in t.known.values():
+   if BOUNDS.has_point(anchor):
+    for i in range(t.pins.size()-1,-1,-1):
+     var pin=t.pins[i]
+     if screen(pin.p).distance_to(anchor)<14.:
+      marks.edit(t,pin.p,i)
+      pan=Vector2.ZERO
+      return
+   for s in t.known.values()+t.signals.values():
     var d=screen(s.p).distance_to(anchor)
     if d<closest:
      closest=d
@@ -249,14 +262,12 @@ func handle(g,event):
      p=loc
      picked_pad=i
    if picked_pad>=0 and t.can_jump(): list.pick("pad:%d"%picked_pad)
-   t.set_pin(p)
+   elif g.world.margin(p)>=0.: marks.edit(t,p)
   pan=Vector2.ZERO
   atlas=null
   return
  if not event.pressed or drag: return
- if event.button_index==MOUSE_BUTTON_RIGHT:
-  t.has_pin=false
- elif event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+ if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
   zoom=clampi(zoom+(1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1),0,4)
  elif event.button_index==MOUSE_BUTTON_LEFT:
   if BOUNDS.has_point(cursor):
@@ -276,32 +287,19 @@ func bake(t):
  var world=t.g.world
  labels.clear()
  if zoom>=2:
-  # Pick label anchors within the actual generated provinces, away from
-  # boundaries and other labels, instead of sampling the original map.
-  var scores={}
-  var candidates={}
-  var radius=42./scale_factor()
-  for y in range(-9,10):
-   for x in range(-9,10):
-    var point=Vector2(x,y)*1560.
-    var region=world.wilds.index_at(point)
-    if world.margin(point)<radius or not BOUNDS.grow(-61).has_point(screen(point)): continue
-    var score=0.
-    for axis in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
-     if world.wilds.index_at(point+axis*radius)==region: score+=1.
-    score-=point.distance_to(view)/SCALES[zoom]
-    if not candidates.has(region): candidates[region]=[]
-    candidates[region].append([score,point])
+  # Label only visited ground. A nearby radio signal cannot name a whole biome.
   var placed=[]
-  for id in range(5):
-   for option in candidates.get(id,[]):
-    var point=option[1]
-    var offset=screen(point)-Vector2(0,35 if id==0 else 0)
-    if placed.any(func(at):return absf(at.x-offset.x)<128. and absf(at.y-offset.y)<36.): continue
-    if option[0]>scores.get(id,-INF):
-     scores[id]=option[0]
-     labels[id]=point
-   if labels.has(id): placed.append(screen(labels[id])-Vector2(0,35 if id==0 else 0))
+  for region in t.discoveries:
+   var best=INF
+   for point in t.discoveries[region]:
+    var pos=screen(point)-Vector2(0,35)
+    if not BOUNDS.grow(-65).has_point(pos): continue
+    if placed.any(func(at):return absf(at.x-pos.x)<144. and absf(at.y-pos.y)<29.): continue
+    var d=point.distance_squared_to(view)
+    if d<best:
+     best=d
+     labels[region]=point
+   if labels.has(region): placed.append(screen(labels[region])-Vector2(0,35))
  var elevation=PackedFloat32Array()
  elevation.resize(360)
  for j in 270:
@@ -326,7 +324,6 @@ func bake(t):
      tint=tint.lerp(Color("56afab")*(.95+light),garden*.89)
      var pool=world.wilds.pool_at(p,world.layout.terrain.blend(p,s).x,garden)
      if pool>.0: tint=tint.lerp(Color("4589c5"),world.wilds.wetness(p,pool))
-    if explored and world.layout.on_pass(p,6.,world.layout.station.length()+4.): tint=GOLD
     image.set_pixel(i,j,tint)
     continue
    var region=world.wilds.index_at(p)
@@ -337,7 +334,6 @@ func bake(t):
     if region==0: c=world.land.chart(p,c)
     if region==1: c=c.lerp(Color("56afab"),world.wilds.cap.field(world.wilds,p).y)
     if fposmod(altitude,6.)<.85: c*=.82
-    if world.layout.on_pass(p,6.,world.layout.station.length()+4.): c=GOLD
     if world.wilds.water_at(p)>.5: c=Color("40cbe1")
    else:
     c=Color("07182b").lerp(c,.44 if zoom>=2 else .21)
@@ -391,16 +387,11 @@ func atlas_map(h,r):
   for region in labels:
    var p=screen(labels[region])
    if not BOUNDS.grow(-52).has_point(p): continue
-   var label_at=p-Vector2(80,30 if region==0 else -4)
+   var label_at=p-Vector2(80,30)
    var caption=Wilds.NAMES[region].to_upper()
    h.txt(label_at+Vector2(1,1),caption,13,INK,h.mono,HORIZONTAL_ALIGNMENT_CENTER,160)
    h.txt(label_at,caption,13,h.PALE,h.mono,HORIZONTAL_ALIGNMENT_CENTER,160)
- if t.has_pin:
-  var dest=screen(t.direction)
-  var origin=screen(t.here())
-  if origin.distance_to(dest)<5200.:
-   h.draw_dashed_line(origin,dest,GOLD,1.65,6.,true)
-  h.draw_arc(dest,12.,0.,TAU,32,GOLD,2.,true)
+ t.radio.draw_search(self,h)
  draw_cores(h,r.game)
  var walker=r.game.strider
  if walker.alive() and r.w.rescued:
@@ -409,8 +400,9 @@ func atlas_map(h,r):
    var tone=h.ORANGE if not walker.relay else h.ICE
    h.draw_arc(at,11.,0.,TAU,24,tone,2.,true)
    h.draw_circle(at,5.,tone)
-   h.rect(at.x-62,at.y-37,124,21,INK)
-   h.txt(at-Vector2(62,22),"YOUR RELAY" if not walker.relay else "STRIDER",14,tone,h.mono,HORIZONTAL_ALIGNMENT_CENTER,124)
+   var corner=(at-Vector2(62,37)).clamp(BOUNDS.position,BOUNDS.end-Vector2(124,21))
+   h.rect(corner.x,corner.y,124,21,INK)
+   h.txt(corner+Vector2(0,15),"YOUR RELAY" if not walker.relay else "STRIDER",14,tone,h.mono,HORIZONTAL_ALIGNMENT_CENTER,124)
  var wreck=screen(r.w.WRECK)
  if BOUNDS.has_point(wreck):
   pin(h,wreck,h.PALE)
@@ -430,12 +422,13 @@ func atlas_map(h,r):
  var side=aim.orthogonal()
  h.draw_circle(pos,12.,INK)
  h.draw_colored_polygon(PackedVector2Array([pos+aim*14.,pos-aim*8.+side*7.,pos-aim*4.,pos-aim*8.-side*7.]),h.ICE)
+ marks.draw_world(h,self,t)
  for a in [Rect2(-3000,-3000,3049,6000),Rect2(849,-3000,3000,6000),Rect2(0,-3000,849,3060),Rect2(0,660,849,3000)]:
   h.draw_rect(a,Color("061320"))
  h.draw_rect(BOUNDS,Color("376075"),false,1.)
  h.label(50,42,"KHEPRI IX    /    %d × %d km    /    N ↑"%[Wilds.WIDTH_KM,Wilds.WIDTH_KM],h.ICE)
  if r.w.layout.key!="": h.label(606,42,"V%d   /   "%r.w.layout.generator+r.w.layout.key,h.DIM)
- h.label(50,691,"Drag to pan    /    Click to pin    /    Right-click to clear    /    Wheel to zoom",h.DIM)
+ h.label(50,691,"Drag to pan   /   Click to add or edit a pin   /   Wheel to zoom",h.DIM)
  h.rect(65,606,interval+27,40,INK)
  h.rect(75,636,interval,2,h.PALE)
  h.label(75,629,t.distance_text(spacing),h.PALE)
@@ -447,20 +440,21 @@ func atlas_map(h,r):
   var b=button_rect(i)
   h.draw_rect(b,Color("284857") if b.has_point(cursor) else Color("153041"))
   h.txt(b.position+Vector2(0,26),["Zoom +","Center","Zoom −"][i],16,h.PALE,h.bold,HORIZONTAL_ALIGNMENT_CENTER,100)
+ if marks.draft:
+  marks.draw_editor(h,t,cursor)
+  h.label(909,645,"ENTER   SAVE     /     ESC   CANCEL",h.ICE)
+  return
  if t.can_jump(): list.draw(h,t,cursor)
  else:
-  if r.w.wilds.index_at(location)==1:
-   h.label(909,240,"ROSE   Cinder     TEAL   Gardens",h.ICE)
-  else: h.label(909,240,"SURVEYED GROUND IN COLOR",h.ICE)
-  for i in 5:
-   pin(h,Vector2(918,260+i*23),MARKERS[i])
-   h.txt(Vector2(938,265+i*23),["Waystation    /    Rest and travel","Survey wreck    /    Supplies","Array ruins    /    Reveal terrain","Settlement    /    Depot and travel","Cave    /    Flux crystals"][i],16,h.PALE)
-  h.label(909,390,"PIN    /    "+t.distance_text(t.here().distance_to(t.direction)) if t.has_pin else "NO WAYPOINT SET",GOLD)
-  h.rect(909,404,314,1,Color("274657"))
-  h.label(909,430,"WAYSTATION NETWORK",h.ICE)
-  h.txt(Vector2(909,465),"Step on a base portal to travel.",17,h.PALE)
-  h.txt(Vector2(909,493),"You can also travel from linked",17,h.DIM)
-  h.txt(Vector2(909,518),"waystations, or the wreck on M.",17,h.DIM)
+  h.label(909,242,"ROSE   Cinder     TEAL   Gardens" if r.w.wilds.index_at(location)==1 else "SURVEYED GROUND IN COLOR",h.ICE)
+  for i in 4:
+   var x=923+(i%2)*164
+   var y=266+int(i/2)*29
+   if i==0: h.txt(Vector2(x-5,y+6),"?",18,GOLD,h.bold)
+   else: pin(h,Vector2(x,y),MARKERS[[0,1,2,4][i]])
+   h.txt(Vector2(x+16,y+5),["Signal","Survey wreck","Array ruins","Cave"][i],16,h.PALE)
+  h.rect(909,316,320,1,Color("274657"))
+  marks.draw_list(h,t,cursor)
  if preview!=null or not r.game.builder.cores.is_empty():
   var note="CORE PREVIEW   /   100 m" if preview!=null else "SETTLEMENT CORES   /   "+str(r.game.builder.cores.size())
   h.label(909,593,note,GOLD if preview!=null else h.ICE)
