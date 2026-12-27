@@ -8,6 +8,7 @@ static func verify(g):
  var w=g.world
  var p=w.ground(7.,7.)
  verify_planks(g,p)
+ verify_styles(g,p)
  var c=b.place_piece("core",p,0.)
  c.title="Haven"
  Core.refresh(b)
@@ -64,6 +65,38 @@ static func verify(g):
   g.fallen=""
   assert(not g.load_game())
  print("PASS settlement, linked coverage, field limits, upgrades, refunds, difficulty and both Hardcore deaths")
+
+# Every building style must make a house, including styles added later.
+static func verify_styles(g,p):
+ var b=g.builder
+ var walls=[]
+ var roofs=[]
+ var others=[]
+ for d in b.PIECES:
+  if d.cat!="structure": continue
+  var part=["half","gable","slope","eave"].any(func(word):return word in d.id)
+  if part or d.subcategory not in ["Walls","Doors","Windows","Roofs"]: others.append(d.id)
+  elif d.subcategory=="Roofs": roofs.append(d.id)
+  else: walls.append(d.id)
+ for id in ["wall","plank_wall","doorway","window","outpost_wall","outpost_doorway","outpost_window"]: assert(id in walls)
+ for id in ["roof","roof_ridge","roof_outer","roof_inner","outpost_roof","outpost_roof_ridge","outpost_roof_outer","outpost_roof_inner"]: assert(id in roofs)
+ var start=b.pieces.size()
+ var room=func(wall,roof):
+  var placed=[]
+  for r in 4:
+   var way=Vector3.BACK.rotated(Vector3.UP,r*PI*.5)
+   placed.append(b.place_piece(wall,p+way,r*PI*.5))
+  placed.append(b.place_piece(roof,p+Vector3.UP*2.5,0.))
+  var housed=Core.covered(b,p)
+  for rec in placed: b.remove_piece(rec)
+  return housed
+ for id in walls: assert(room.call(id,"roof"),id+" is not counted as a wall")
+ for id in roofs: assert(room.call("wall",id),id+" is not counted as a roof")
+ for id in others:
+  assert(not room.call(id,"roof"),id+" should not count as a wall")
+  assert(not room.call("wall",id),id+" should not count as a roof")
+ assert(b.pieces.size()==start)
+ print("PASS houses in every building style: ",walls.size()," walls, ",roofs.size()," roofs")
 
 static func verify_planks(g,p):
  var b=g.builder

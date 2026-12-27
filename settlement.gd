@@ -5,6 +5,7 @@ const TIERS=["Basic","Advanced","Expanded","Metropolitan"]
 const COSTS=[[4,2,0,1,0,0],[8,4,0,2,1,0],[12,6,0,3,2,0]]
 const BUFFER={"fleetling":50,"grimmaw":100}
 const LOCAL=25.
+static var fits={}
 
 static func flat(p):
  return Vector2(p.x,p.z)
@@ -18,15 +19,35 @@ static func refund(rec,base):
   for i in total.size(): total[i]+=COSTS[step][i]
  return total
 
+# What a piece does for a room, in any building style: "wall", "roof" or "".
+# New styles only need the right subcategory in PIECES. Size comes from the
+# fitted collider, so half walls, gables and porch overhangs do not count.
+static func encloses(b,rec):
+ if fits.has(rec.id): return fits[rec.id]
+ var d=b.piece_def(rec.id)
+ var kind=""
+ if d.id==rec.id and d.cat=="structure" and d.subcategory in ["Walls","Doors","Windows","Roofs"]:
+  var box=AABB()
+  for col in rec.body.get_children():
+   if not col is CollisionShape3D: continue
+   var part=col.transform*col.shape.get_debug_mesh().get_aabb()
+   box=part if box.size==Vector3.ZERO else box.merge(part)
+  if d.subcategory=="Roofs":
+   if minf(box.size.x,box.size.z)>=1.8: kind="roof"
+  elif box.size.y>=2.2: kind="wall"
+ fits[rec.id]=kind
+ return kind
+
 # Check the bed, not the player. Use structural pieces only so a cluster
 # of stations or low furniture cannot masquerade as walls or roofing.
 static func covered(b,p):
  var roof=false
  var walls=0
  for rec in b.pieces:
-  if rec.id not in ["roof","roof_ridge","roof_inner","roof_outer","wall","plank_wall","window","doorway"]: continue
+  var kind=encloses(b,rec)
+  if kind=="": continue
   var local=(p-rec.pos).rotated(Vector3.UP,-rec.rot_y)
-  if rec.id.begins_with("roof"):
+  if kind=="roof":
    if local.y< -1. and local.y>= -5. and absf(local.x)<=1.05 and absf(local.z)<=1.05: roof=true
   elif local.y> -1. and local.y<1.6 and absf(local.x)<=1.1 and absf(local.z)<=6.5:
    var normal=Vector3.BACK.rotated(Vector3.UP,rec.rot_y)*signf(local.z)

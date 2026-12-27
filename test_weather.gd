@@ -1,4 +1,5 @@
 extends RefCounted
+const Air=preload("res://basin_air.gd")
 
 # Uses only the --verify landing and restores the previous play state.
 static func verify(g):
@@ -17,6 +18,7 @@ static func verify(g):
    first[id]=t
   elif id==5: cold_rain=t
  assert(first.size()==7 and cold_rain>0.)
+ verify_roofs(g)
  g.set_player_pos(g.world.ground(0.,35.))
  s.released=-1.
  s.sample(first[5])
@@ -71,3 +73,28 @@ static func verify(g):
  g.shelter=g.builder.shelter_state(g.pos)
  s.tick(0.)
  print("PASS 7 forecasts, clear opening, smooth fronts, heat, shelter, insulation and Basin boundary")
+
+# Rain lands on every deck and roof, including building styles added later.
+static func verify_roofs(g):
+ var b=g.builder
+ var air=Air.new()
+ air.g=g
+ var p=g.world.ground(0.,35.)
+ air.anchor=Vector2i(floori(p.x),floori(p.z))
+ var over=0
+ for d in b.PIECES:
+  if d.cat!="structure": continue
+  var covers=d.subcategory in ["Foundations","Floors","Roofs","Stairs"]
+  for turn in [0.,.7,PI]:
+   var rec=b.place_piece(d.id,p+Vector3.UP*2.5,turn)
+   air.roof_index()
+   var at=p+Vector3(0,0,.4).rotated(Vector3.UP,turn)
+   var h=air.surface(Vector2(at.x,at.z))-p.y
+   if covers: assert(h>1.9 and h<5.2,"Rain falls through "+d.id)
+   else: assert(h<1.,"Rain stops on "+d.id)
+   var out=p+Vector3(0,0,2.4).rotated(Vector3.UP,turn)
+   assert(is_equal_approx(air.surface(Vector2(out.x,out.z)),g.world.height(out.x,out.z)),"Rain stops beside "+d.id)
+   b.remove_piece(rec)
+  if covers: over+=1
+ air.free()
+ print("PASS rain lands on all ",over," deck and roof pieces")

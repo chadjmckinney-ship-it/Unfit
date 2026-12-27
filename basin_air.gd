@@ -11,6 +11,8 @@ var revision=-1
 var piece_count=-1
 var had_rain=false
 var ceiling={}
+const COVER=["Foundations","Floors","Roofs","Stairs"]
+var lids={}
 var crowns=[]
 
 func setup(game):
@@ -48,27 +50,57 @@ func setup(game):
    node.material_override=shared[pair[0]]
    break
 
+# What rain lands on, in any building style: the fitted collider of every piece
+# in these catalogue groups. Null for walls, furniture and stations.
+func lid(rec):
+ if lids.has(rec.id): return lids[rec.id]
+ var d=g.builder.piece_def(rec.id)
+ var out=null
+ if d.id==rec.id and d.get("subcategory","") in COVER:
+  var faces=PackedVector3Array()
+  for col in rec.body.get_children():
+   if not col is CollisionShape3D: continue
+   var part=col.shape
+   if part is BoxShape3D:
+    var box=BoxMesh.new()
+    box.size=part.size
+    faces.append_array(col.transform*box.get_faces())
+   elif part is ConcavePolygonShape3D: faces.append_array(col.transform*part.get_faces())
+  if not faces.is_empty():
+   var bounds=AABB(faces[0],Vector3.ZERO)
+   for v in faces: bounds=bounds.expand(v)
+   var mesh=TriangleMesh.new()
+   mesh.create_from_faces(faces)
+   out={"mesh":mesh,"low":bounds.position,"high":bounds.end}
+ lids[rec.id]=out
+ return out
+
 func roof_index():
  ceiling.clear()
  for rec in g.builder.pieces:
-  if rec.id not in ["roof","floor","foundation","stairs"]: continue
   var pt=Vector2i(floori(rec.pos.x),floori(rec.pos.z))
   if (pt-anchor).length()>30.: continue
-  for x in range(-2,3):
-   for z in range(-2,3):
-    var k=pt+Vector2i(x,z)
+  var top=lid(rec)
+  if top==null: continue
+  # Only the metre squares under its turned footprint
+  var wide=Vector2(maxf(-top.low.x,top.high.x),maxf(-top.low.z,top.high.z))
+  var turn=Vector2(absf(cos(rec.rot_y)),absf(sin(rec.rot_y)))
+  var reach=Vector2(wide.dot(turn),wide.dot(Vector2(turn.y,turn.x)))
+  for x in range(floori(rec.pos.x-reach.x),floori(rec.pos.x+reach.x)+1):
+   for z in range(floori(rec.pos.z-reach.y),floori(rec.pos.z+reach.y)+1):
+    var k=Vector2i(x,z)
     if not ceiling.has(k): ceiling[k]=[]
     ceiling[k].append(rec)
 
 func surface(p):
  var high=g.world.height(p.x,p.y)
  for rec in ceiling.get(Vector2i(floori(p.x),floori(p.y)),[]):
-  var local=Vector3(p.x-rec.pos.x,0,p.y-rec.pos.z).rotated(Vector3.UP,-rec.rot_y)
-  if absf(local.x)>1.06 or absf(local.z)>1.06: continue
-  var y=rec.pos.y
-  if rec.id=="roof": y+=.73-local.z*.625
-  if rec.id=="stairs": y+=1.25-local.z*1.25
-  high=maxf(high,y)
+  var top=lids[rec.id]
+  if rec.pos.y+top.high.y<=high: continue
+  var local=Vector3(p.x-rec.pos.x,top.high.y+1.,p.y-rec.pos.z).rotated(Vector3.UP,-rec.rot_y)
+  if local.x<top.low.x or local.x>top.high.x or local.z<top.low.z or local.z>top.high.z: continue
+  var hit=top.mesh.intersect_ray(local,Vector3.DOWN)
+  if hit: high=maxf(high,rec.pos.y+hit.position.y)
  return high
 
 # Wrap the grid as we walk so only newly visible rows need height queries.
