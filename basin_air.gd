@@ -53,6 +53,9 @@ func setup(game):
 # What rain lands on, in any building style: the fitted collider of every piece
 # in these catalogue groups. Null for walls, furniture and stations.
 func lid(rec):
+ # The run and rise vary with local terrain and can change after grading.
+ if rec.has("step_cover"): return rec.step_cover
+ if rec.has("deck_cover"): return rec.deck_cover
  if lids.has(rec.id): return lids[rec.id]
  var d=g.builder.piece_def(rec.id)
  var out=null
@@ -95,10 +98,18 @@ func roof_index():
 func surface(p):
  var high=g.world.height(p.x,p.y)
  for rec in ceiling.get(Vector2i(floori(p.x),floori(p.y)),[]):
-  var top=lids[rec.id]
+  var top=lid(rec)
   if rec.pos.y+top.high.y<=high: continue
   var local=Vector3(p.x-rec.pos.x,top.high.y+1.,p.y-rec.pos.z).rotated(Vector3.UP,-rec.rot_y)
   if local.x<top.low.x or local.x>top.high.x or local.z<top.low.z or local.z>top.high.z: continue
+  if rec.has("deck_cover"):
+   high=rec.pos.y
+   continue
+  if rec.has("step_cover"):
+   var tread=g.builder.stone_steps.TREAD
+   var index=floorf(minf(local.z,top.high.z-.001)/tread)
+   high=maxf(high,rec.pos.y-(index+.5)*top.rise)
+   continue
   var hit=top.mesh.intersect_ray(local,Vector3.DOWN)
   if hit: high=maxf(high,rec.pos.y+hit.position.y)
  return high

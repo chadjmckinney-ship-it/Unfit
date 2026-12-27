@@ -46,6 +46,8 @@ const PIECES = [
 	{"id": "slope_wall", "name": "Sloped Wall L",    "short": "SLOPE L","cat": "structure", "subcategory": "Walls", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
 	{"id": "slope_wall_r","name": "Sloped Wall R",   "short": "SLOPE R","cat": "structure", "subcategory": "Walls", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
 	{"id": "stairs",     "name": "Timber Stairs",    "short": "STAIR", "cat": "structure", "subcategory": "Stairs", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["deck_center", "surface_center"], "snap_rot": PI * 0.5},
+	{"id": "stone_steps", "name": "Stone Steps", "short": "STEPS 1M", "cat": "structure", "subcategory": "Stairs", "cost": [0, 2, 0, 0, 0, 0], "snaps": ["stone_edge"], "snap_rot": TAU, "description": "1 m wide. Aim at a foundation edge to fit flagstone steps to the ground beneath a doorway."},
+	{"id": "wide_stone_steps", "name": "Wide Stone Steps", "short": "STEPS 2M", "cat": "structure", "subcategory": "Stairs", "cost": [0, 4, 0, 0, 0, 0], "snaps": ["stone_edge"], "snap_rot": TAU, "description": "2 m wide. Aim at a foundation edge to fit a full-width stone entrance to the terrain."},
 	{"id": "outpost_wall",       "name": "Outpost Wall",       "short": "OUT WALL",   "cat": "structure", "subcategory": "Walls",    "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
 	{"id": "outpost_doorway",    "name": "Outpost Doorway",    "short": "OUT DOOR",   "cat": "structure", "subcategory": "Doors",    "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
 	{"id": "outpost_window",     "name": "Outpost Window",     "short": "OUT WIN",    "cat": "structure", "subcategory": "Windows",  "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
@@ -104,6 +106,7 @@ var ghost_bad_mat = StandardMaterial3D.new()
 var furniture = preload("res://cabin_furniture.gd").new()
 var forge_model = preload("res://forge_model.gd").new()
 var masonry = preload("res://foundation.gd").new()
+var stone_steps = preload("res://stone_steps.gd").new()
 var loading_pieces = false
 var forges = []
 var pbr_mats = {}
@@ -201,6 +204,8 @@ func _init_pbr():
 	pbr_mats["wall_log_a"]  = _make_wood_mat("9c7b70", "5f4843", "ba9788", 0, 0.32)
 	pbr_mats["wall_log_b"]  = _make_wood_mat("a78576", "674f47", "c5a290", 0, 0.32)
 	pbr_mats["wall_log_c"]  = _make_wood_mat("8e7069", "55413f", "ab8a7e", 0, 0.34)
+	pbr_mats["wall_sill"]   = _make_wood_mat("705048", "412e28", "947064", 2, 0.42)
+	pbr_mats["threshold"]   = _make_wood_mat("846257", "533b31", "ae8871", 2, 0.38)
 	pbr_mats["log_c"]       = _make_wood_mat("7d5d55", "4a3432", "9e7b6e", 0, 0.34)
 	pbr_mats["log_dark"]    = _make_wood_mat("664b46", "3c2a29", "85665e", 0, 0.34)
 	pbr_mats["log_trim"]    = _make_wood_mat("a6836e", "6b5042", "c7a38b", 0, 0.28)
@@ -323,26 +328,153 @@ func _add_prism(tris, a, b, c, thick_vec):
 		tris.append([edge[0], edge[1], edge[2]])
 		tris.append([edge[0], edge[2], edge[3]])
 
-func _add_log_ends(parent, count, y0, step, r_base):
-	# Smart saddle-notched corner stubs toggled by refresh_wall_ends() so straight walls stay seamless
-	for pair in [["EndL", -1.0], ["EndR", 1.0]]:
-		var eg = Node3D.new()
-		eg.name = pair[0]
-		parent.add_child(eg)
-		var ev = Node3D.new()
-		ev.name = "Even"
-		eg.add_child(ev)
-		var od = Node3D.new()
-		od.name = "Odd"
-		eg.add_child(od)
-		var side = pair[1]
+# Every wall, including half walls, shares a 25 cm course and the same
+# five-log palette. Only the lower half of the first log meets the sill.
+const LOG_PITCH = WALL_H / 10.0
+const LOG_TONES = [0, 1, 2, 0, 2]
+
+# Project logical coordinates once. Grain then follows the whole run, even
+# when the floating origin shifts or the next panel faces the other way.
+func _log_axis_is_z(axis):
+	# At 45 degrees, perpendicular walls still take opposite corner courses.
+	if absf(absf(axis.x) - absf(axis.z)) < .0002:
+		return axis.x * axis.z < 0.
+	return absf(axis.z) > absf(axis.x)
+
+func _wall_grain(panel, mesh, x):
+	var axis = panel.basis.x
+	var direction = signf(axis.z if _log_axis_is_z(axis) else axis.x)
+	var offset = (panel.position.dot(axis) + x) * direction
+	mesh.set_instance_shader_parameter("wall_grain", Vector2(offset, direction))
+
+func _course(panel, parent, i, x, length, end = false):
+	var y = (i + 0.5) * LOG_PITCH
+	var radius = 0.134 + 0.003 * sin(float(i % 5) * 1.9)
+	var turn = Vector3(0, 0, PI * 0.5)
+	var tone = WALL_LOG_TONES[LOG_TONES[i % 5]]
+	var log_mesh = _pcyl(parent, Vector3(x, y, 0), radius, radius, length, tone, 16, turn)
+	_wall_grain(panel, log_mesh, x)
+	log_mesh.name = "Log%d%s" % [i, "L" if x < 0 else "R" if x > 0 else ""]
+	if end:
+		_pcyl(parent, Vector3(signf(x) * 1.233, y, 0), radius * .90, radius * .90, .010, "wood_cut", 12, turn)
+
+# A hewn beam with small variations in the bevel along the grain. The bottom
+# beds just below the flagstones, leaving no daylight at their chipped edges.
+func _hewn(parent, x, length, threshold = false):
+	var half = length * .5
+	var depth = .157 if threshold else .143
+	var height = .028 if threshold else .126
+	var runs = 6 if length > 1. else 3
+	var tris = []
+	var last = []
+	for i in range(runs + 1):
+		var pos_x = lerpf(-half, half, float(i) / runs)
+		var cut = (.007 if threshold else .016) + .003 * sin(i * 3.7 + length)
+		var top = height - .0025 * absf(sin(i * 1.7))
+		var section = []
+		for corner in [Vector2(-.009, -depth + cut), Vector2(-.009, depth - cut),
+				Vector2(.003, depth), Vector2(top - cut, depth), Vector2(top, depth - cut),
+				Vector2(top, -depth + cut), Vector2(top - cut, -depth), Vector2(.003, -depth)]:
+			section.append(Vector3(pos_x, corner.x, corner.y))
+		for j in 8:
+			var k = (j + 1) % 8
+			if i > 0:
+				tris.append([last[j], section[k], section[j]])
+				tris.append([last[j], last[k], section[k]])
+			if i == 0 or i == runs:
+				var center = Vector3(pos_x, top * .5, 0)
+				tris.append([center, section[j], section[k]] if i == runs else [center, section[k], section[j]])
+		last = section
+	var beam = _pmesh(parent, tris, "threshold" if threshold else "wall_sill", true)
+	beam.position.x = x
+	_wall_grain(parent if threshold else parent.get_parent(), beam, x)
+	return beam
+
+func _log_panel(parent, id):
+	var count = 5 if id == "half_wall" else 10
+	var sill = world.group(parent, Vector3.ZERO)
+	sill.name = "Sill"
+	sill.visible = false
+	if id == "doorway":
+		for side in [-1, 1]:
+			_hewn(sill, side * .75, .50)
+	else:
+		_hewn(sill, 0., GRID)
+	for i in count:
+		var opening = 0.0
+		if id == "doorway" and i < 9: opening = .5
+		if id == "window" and i >= 4 and i < 8: opening = .55
+		if opening > 0.:
+			for side in [-1, 1]:
+				_course(parent, parent, i, side * (.5 + opening * .5), 1. - opening)
+		else:
+			_course(parent, parent, i, 0., GRID)
+	# Recessed backing covers the ends of the floor boards and joists.
+	if id == "doorway":
+		for side in [-1, 1]:
+			_pbox(parent, Vector3(.75 * side, 1.25, 0), Vector3(.5, 2.48, .09), "chink")
+		_pbox(parent, Vector3(0, 2.32, 0), Vector3(1., .30, .09), "chink")
+		_hewn(parent, 0., 1.06, true).name = "Threshold"
+	elif id == "window":
+		_pbox(parent, Vector3(0, .5, 0), Vector3(2., .98, .09), "chink")
+		_pbox(parent, Vector3(0, 2.25, 0), Vector3(2., .48, .09), "chink")
+		for side in [-1, 1]:
+			_pbox(parent, Vector3(side * .775, 1.5, 0), Vector3(.45, 1.04, .09), "chink")
+	else:
+		var height = count * LOG_PITCH
+		_pbox(parent, Vector3(0, height * .5, 0), Vector3(GRID, height - .02, .09), "chink")
+	for side in [-1, 1]:
+		var ends = world.group(parent, Vector3.ZERO)
+		ends.name = "EndL" if side < 0 else "EndR"
 		for i in count:
-			var cy = y0 + i * step
-			var r = r_base + 0.004 * sin(float(i) * 1.9)
-			var dst = ev if i % 2 == 0 else od
-			_pcyl(dst, Vector3(side * 1.11, cy, 0), r, r * 0.98, 0.24, WALL_LOG_TONES[i % WALL_LOG_TONES.size()], 12, Vector3(0, 0, PI * 0.5))
-			_pcyl(dst, Vector3(side * 1.233, cy, 0), r * 0.90, r * 0.90, 0.010, "wood_cut", 10, Vector3(0, 0, PI * 0.5))
-		od.visible = false
+			var stub = world.group(ends, Vector3.ZERO)
+			stub.visible = i % 2 == 0
+			_course(parent, stub, i, side * 1.11, .24, true)
+
+func _on_stone(p, yaw):
+	var normal = Basis(Vector3.UP, yaw).z
+	for side in [-1., 1.]:
+		var base = masonry.lookup(p + normal * side)
+		if base and absf(sin(2. * (base.rot_y - yaw))) < .004:
+			return true
+	return false
+
+func _refresh_log_panel(rec):
+	var axis = Basis(Vector3.UP, rec.rot_y).x
+	var count = 5 if rec.id == "half_wall" else 10
+	var on_stone = _on_stone(rec.pos, rec.rot_y)
+	rec.node.get_node("Sill").visible = on_stone
+	# Count from the foot of this stack so a second five-log panel
+	# alternates its corner tails just like the upper half of a full wall.
+	var phase = int(_log_axis_is_z(axis))
+	var down = rec.pos
+	var neighbors = [[], []]
+	for other in pieces:
+		if other.id not in STRAIGHT_WALLS or other == rec: continue
+		if absf(cos(other.rot_y - rec.rot_y)) < .999: continue
+		var delta = other.pos - rec.pos
+		var flat = Vector3(delta.x, 0, delta.z)
+		var side = 0 if flat.dot(axis) < 0 else 1
+		if flat.distance_to(axis * (-GRID if side == 0 else GRID)) < JOINT_TOLERANCE:
+			var h = WALL_H * .5 if other.id.ends_with("half_wall") else WALL_H
+			neighbors[side].append(Vector2(delta.y, delta.y + h))
+		elif flat.length() < JOINT_TOLERANCE and other.id in LOG_WALLS:
+			if other.pos.y < down.y: down = other.pos
+	phase += roundi((rec.pos.y - down.y) / (WALL_H * .5))
+	for side in 2:
+		var ends = rec.node.get_node("EndL" if side == 0 else "EndR")
+		var exposed = false
+		for i in count:
+			var visible_tail = (i + phase) % 2 == 0
+			if visible_tail:
+				var y = (i + .5) * LOG_PITCH
+				for span in neighbors[side]:
+					if y > span.x and y < span.y:
+						visible_tail = false
+						break
+			ends.get_child(i).visible = visible_tail
+			exposed = exposed or visible_tail
+		ends.visible = exposed
 
 # Only a change in this column can affect the boards below its gable.
 # Walk down from the cap so stacks and reversed panels stay aligned.
@@ -373,29 +505,7 @@ func refresh_wall_ends():
 		if not is_instance_valid(rec.node):
 			continue
 		if rec.id in LOG_WALLS:
-			var basis = Basis(Vector3.UP, rec.rot_y)
-			var wall_dir = basis.x
-			var use_odd = absf(sin(rec.rot_y)) > 0.707
-			for pair in [["EndL", -2.0], ["EndR", 2.0]]:
-				var eg = rec.node.get_node_or_null(pair[0])
-				if not eg:
-					continue
-				var neighbor_pos = rec.pos + wall_dir * pair[1]
-				var has_collinear = false
-				for other in pieces:
-					if other == rec or other.id not in STRAIGHT_WALLS:
-						continue
-					if other.pos.distance_to(neighbor_pos) < 0.25:
-						var odir = Basis(Vector3.UP, other.rot_y).x
-						if absf(wall_dir.dot(odir)) > 0.90:
-							has_collinear = true
-							break
-				eg.visible = not has_collinear
-				if eg.visible:
-					var ev = eg.get_node_or_null("Even")
-					var od = eg.get_node_or_null("Odd")
-					if ev: ev.visible = not use_odd
-					if od: od.visible = use_odd
+			_refresh_log_panel(rec)
 		elif rec.id in ["roof", "outpost_roof"]:
 			var rp = rec.node.get_node_or_null("RidgePole")
 			if rp:
@@ -427,6 +537,8 @@ func refresh_wall_ends():
 func setup(basin):
 	world = basin
 	world.terrain_graded.connect(masonry.graded)
+	masonry.setup(world)
+	world.terrain_graded.connect(_grade_steps)
 	add_child(ghost_root)
 	ghost_root.visible = false
 	for pair in [[ghost_ok_mat, Color("56ffea", 0.45), Color("56ffea")], [ghost_bad_mat, Color("ff5c47", 0.45), Color("ff5c47")]]:
@@ -790,6 +902,9 @@ func _hull_corner(parent, inner, variant):
 		_prod(parent, (toe if inner else peak) + drop, corner + drop, 0.065, "outpost_timber")
 
 func build_visuals(parent, id, is_ghost = false):
+	if id in stone_steps.WIDTH:
+		stone_steps.create(masonry, parent, id, is_ghost)
+		return
 	if id == "foundation":
 		masonry.create(world, parent, is_ghost)
 		return
@@ -808,6 +923,8 @@ func build_visuals(parent, id, is_ghost = false):
 		return
 	_init_pbr()
 	var variant = _finish_seed(parent.position) if id in HULL_ROOFS else 0
+	if id in LOG_WALLS:
+		_log_panel(parent, id)
 	if id in OUTPOST_FRAMES:
 		_outpost_frame(parent, id, is_ghost)
 	match id:
@@ -832,54 +949,16 @@ func build_visuals(parent, id, is_ghost = false):
 			var boards = world.group(parent, Vector3.ZERO)
 			boards.name = "Boards"
 			_gable_boards(boards, height)
-		"wall":
-			# Concept A: tightly stacked smooth peeled plum-mahogany logs, thin recessed chink seams, smart corner saddle-notches
-			_pbox(parent, Vector3(0, 0.07, 0), Vector3(2.00, 0.14, 0.24), "stone_dark")
-			_pbox(parent, Vector3(0, 1.30, 0), Vector3(2.00, 2.26, 0.09), "chink")
-			for i in 10:
-				var cy = 0.24 + i * 0.236
-				var r = 0.128 + 0.004 * sin(float(i) * 1.9)
-				_pcyl(parent, Vector3(0, cy, 0), r, r * 0.98, 2.00, WALL_LOG_TONES[i % WALL_LOG_TONES.size()], 12, Vector3(0, 0, PI * 0.5))
-			_add_log_ends(parent, 10, 0.24, 0.236, 0.128)
 		"doorway":
-			# Concept A log doorway with aligned peeled-log side courses, framed timber jambs, lintel & warm lantern
 			for side in [-1, 1]:
-				_pbox(parent, Vector3(side * 0.75, 0.07, 0), Vector3(0.50, 0.14, 0.24), "stone_dark")
-				_pbox(parent, Vector3(side * 0.75, 1.14, 0), Vector3(0.50, 2.02, 0.09), "chink")
-				for i in 9:
-					var cy = 0.24 + i * 0.236
-					var r = 0.126 + 0.004 * sin(float(i) * 1.9)
-					_pcyl(parent, Vector3(side * 0.75, cy, 0), r, r * 0.98, 0.50, WALL_LOG_TONES[i % WALL_LOG_TONES.size()], 12, Vector3(0, 0, PI * 0.5))
-				_pbox(parent, Vector3(side * 0.52, 1.09, 0), Vector3(0.09, 2.18, 0.27), "wood_trim")
-			_pbox(parent, Vector3(0, 0.015, 0), Vector3(1.06, 0.03, 0.28), "stone_light")
-			_pbox(parent, Vector3(0, 2.32, 0), Vector3(2.00, 0.22, 0.09), "chink")
+				_pbox(parent, Vector3(side * 0.52, 1.09, 0), Vector3(0.09, 2.18, 0.30), "wood_trim")
 			_pbox(parent, Vector3(0, 2.18, 0), Vector3(1.16, 0.10, 0.28), "wood_trim")
-			_pcyl(parent, Vector3(0, 2.364, 0), 0.128, 0.126, 2.00, WALL_LOG_TONES[2], 12, Vector3(0, 0, PI * 0.5))
-			_add_log_ends(parent, 10, 0.24, 0.236, 0.126)
 			for fz in [-0.17, 0.17]:
 				_pbox(parent, Vector3(0.66, 1.92, fz), Vector3(0.09, 0.16, 0.07), "bronze")
 				_pbox(parent, Vector3(0.66, 1.92, fz * 1.14), Vector3(0.055, 0.10, 0.05), "glow_warm")
 		"window":
-			# Concept A log window wall: course-aligned horizontal logs, square framed 2x2 paned window & sill
-			_pbox(parent, Vector3(0, 0.07, 0), Vector3(2.00, 0.14, 0.24), "stone_dark")
-			_pbox(parent, Vector3(0, 0.56, 0), Vector3(2.00, 0.84, 0.09), "chink")
-			for i in 4:
-				var cy = 0.24 + i * 0.236
-				var r = 0.126 + 0.004 * sin(float(i) * 1.9)
-				_pcyl(parent, Vector3(0, cy, 0), r, r * 0.98, 2.00, WALL_LOG_TONES[i % WALL_LOG_TONES.size()], 12, Vector3(0, 0, PI * 0.5))
-			_pbox(parent, Vector3(0, 2.24, 0), Vector3(2.00, 0.42, 0.09), "chink")
-			for i in [8, 9]:
-				var cy = 0.24 + i * 0.236
-				var r = 0.126 + 0.004 * sin(float(i) * 1.9)
-				_pcyl(parent, Vector3(0, cy, 0), r, r * 0.98, 2.00, WALL_LOG_TONES[i % WALL_LOG_TONES.size()], 12, Vector3(0, 0, PI * 0.5))
 			for side in [-1, 1]:
-				_pbox(parent, Vector3(side * 0.775, 1.52, 0), Vector3(0.45, 0.92, 0.09), "chink")
-				for i in [4, 5, 6, 7]:
-					var cy = 0.24 + i * 0.236
-					var r = 0.126 + 0.004 * sin(float(i) * 1.9)
-					_pcyl(parent, Vector3(side * 0.775, cy, 0), r, r * 0.98, 0.45, WALL_LOG_TONES[i % WALL_LOG_TONES.size()], 12, Vector3(0, 0, PI * 0.5))
-				_pbox(parent, Vector3(side * 0.55, 1.52, 0), Vector3(0.08, 0.98, 0.27), "wood_trim")
-			_add_log_ends(parent, 10, 0.24, 0.236, 0.126)
+				_pbox(parent, Vector3(side * 0.55, 1.52, 0), Vector3(0.08, 0.98, 0.29), "wood_trim")
 			_pbox(parent, Vector3(0, 1.04, 0), Vector3(1.24, 0.09, 0.30), "wood_trim")
 			_pbox(parent, Vector3(0, 2.00, 0), Vector3(1.24, 0.09, 0.27), "wood_trim")
 			_pbox(parent, Vector3(0, 1.52, 0), Vector3(0.045, 0.90, 0.12), "wood_dark")
@@ -898,15 +977,6 @@ func build_visuals(parent, id, is_ghost = false):
 			_pcyl(parent, Vector3(0, 0.128, 0), 0.128, 0.128, len_x, "wall_log_b", 12, Vector3(0, 0, PI * 0.5))
 			for sx in [-len_x * 0.5 - 0.002, len_x * 0.5 + 0.002]:
 				_pcyl(parent, Vector3(sx, 0.128, 0), 0.114, 0.114, 0.006, "wood_cut", 10, Vector3(0, 0, PI * 0.5))
-		"half_wall":
-			# 2m x 1.25m course-aligned peeled-log knee-wall with thin chink seam & smart corner ends
-			_pbox(parent, Vector3(0, 0.07, 0), Vector3(2.00, 0.14, 0.24), "stone_dark")
-			_pbox(parent, Vector3(0, 0.66, 0), Vector3(2.00, 1.02, 0.09), "chink")
-			for i in 5:
-				var cy = 0.24 + i * 0.236
-				var r = 0.124 + 0.004 * sin(float(i) * 1.9)
-				_pcyl(parent, Vector3(0, cy, 0), r, r * 0.98, 2.00, WALL_LOG_TONES[i % WALL_LOG_TONES.size()], 12, Vector3(0, 0, PI * 0.5))
-			_add_log_ends(parent, 5, 0.24, 0.236, 0.124)
 		"roof":
 			# Concept A: broad vertical weathered timber roof boards running down the slope, horizontal mid-purlin log, round rafter tails & exact-aligned log ridge pole
 			var slope_ang = atan2(1.25, 2.0)
@@ -1448,6 +1518,10 @@ const SurfaceCollision = preload("res://surface_collision.gd")
 var fitted_shapes = {}
 
 func build_colliders(body, id):
+	if id in stone_steps.WIDTH:
+		# Each flight gets its own terrain-fitted solid when placed.
+		body.add_child(CollisionShape3D.new())
+		return
 	if id in OUTPOST_FRAMES:
 		for key in ["BraceL", "BraceR"]:
 			var brace = body.get_parent().get_node(key)
@@ -1494,6 +1568,9 @@ func local_sockets(id):
 	var s = []
 	match id:
 		"foundation", "floor":
+			if id == "foundation":
+				for i in 4:
+					s.append({"pos": masonry.EDGES[i] * masonry.OUTER, "rot": i * PI * 0.5, "kind": "stone_edge"})
 			for off in [Vector3(GRID, 0, 0), Vector3(-GRID, 0, 0), Vector3(0, 0, GRID), Vector3(0, 0, -GRID)]:
 				s.append({"pos": off, "rot": 0.0, "kind": "deck_center"})
 			s.append({"pos": Vector3.ZERO, "rot": 0.0, "kind": "surface_center"})
@@ -1626,6 +1703,12 @@ func update_preview(cam, player_pos, bag, free_place = false):
 				if not (s.kind in d.snaps):
 					continue
 				var dist = s.world_pos.distance_to(hit_pos)
+				if s.kind == "stone_edge":
+					var outward = Basis(Vector3.UP, s.world_rot).z
+					if masonry.lookup(p.pos + outward * GRID): continue
+					# Aiming low on a raised foundation still targets its upper lip.
+					var delta = hit_pos - s.world_pos
+					dist = Vector3(delta.x, maxf(delta.y, 0.), delta.z).length() if delta.y >= -2.5 else INF
 				if dist < best_dist:
 					best_dist = dist
 					best_sock = s
@@ -1652,6 +1735,10 @@ func update_preview(cam, player_pos, bag, free_place = false):
 	ghost_root.rotation = Vector3(0, preview_rot, 0)
 	if d.id == "foundation":
 		masonry.preview(ghost_piece, preview_pos, preview_rot)
+	elif d.id in LOG_WALLS:
+		ghost_piece.get_node("Sill").visible = _on_stone(preview_pos, preview_rot)
+	elif d.id in stone_steps.WIDTH:
+		stone_steps.preview(masonry, ghost_piece, d.id, preview_pos, preview_rot, preview_snapped)
 	if d.id in OUTPOST_FRAMES:
 		var axis = ghost_root.basis.x
 		ghost_piece.get_node("JointL").visible = not _sync_outpost_joint(preview_pos - axis, true)
@@ -1690,14 +1777,26 @@ func validate_placement(d, p, rot_y, player_pos, bag):
 	preview_reason = world.build_limit(Vector2(p.x,p.z))
 	if preview_reason != "":
 		return false
+	if d.id in stone_steps.WIDTH:
+		if not preview_snapped:
+			preview_reason = "Aim at a stone foundation edge"
+			return false
+		preview_reason = stone_steps.check(self, d.id, p, rot_y, player_pos)
+		return preview_reason.is_empty()
 	if d.id == "foundation":
 		if p.y - world.height(p.x, p.z) > 2.2:
 			preview_reason = "Too high above ground"
 			return false
 		var local = (player_pos - p).rotated(Vector3.UP, -rot_y)
-		if local.y < -0.02 and maxf(absf(local.x), absf(local.z)) < 1.30:
+		if local.y < -0.02 and maxf(absf(local.x), absf(local.z)) < masonry.OUTER + .30:
 			preview_reason = "Step clear of the foundation"
 			return false
+		for rec in pieces:
+			if rec.id not in stone_steps.WIDTH: continue
+			var out = Basis(Vector3.UP, rec.rot_y).z
+			if p.distance_to(rec.pos + out * (GRID - masonry.OUTER)) < JOINT_TOLERANCE:
+				preview_reason = "Dismantle the steps on this edge first"
+				return false
 		if not world.clear_for_build(p, 1.35):
 			preview_reason = "Blocked by wreck or obstacle"
 			return false
@@ -1792,12 +1891,21 @@ func place_piece(id, p, rot_y):
 	claims_dirty = true
 	if id == "foundation":
 		masonry.add(rec, loading_pieces)
+		if not loading_pieces: _refresh_sills(rec.pos)
+		if not loading_pieces: sync_grass_decks()
+	elif id in stone_steps.WIDTH:
+		stone_steps.fit(masonry, rec)
 		if not loading_pieces: sync_grass_decks()
 	if id in PLANK_WALLS or id in GABLES:
 		_align_planks(rec)
-	if id in STRAIGHT_WALLS or id in ["roof", "outpost_roof", "slope_wall", "slope_wall_r", "outpost_slope_l", "outpost_slope_r"]:
+	if not loading_pieces and (id in STRAIGHT_WALLS or id in ["roof", "outpost_roof", "slope_wall", "slope_wall_r", "outpost_slope_l", "outpost_slope_r"]):
 		refresh_wall_ends()
 	return rec
+
+func _refresh_sills(center):
+	for wall in pieces:
+		if wall.id in LOG_WALLS and absf(wall.pos.distance_to(center) - 1.) < JOINT_TOLERANCE:
+			wall.node.get_node("Sill").visible = _on_stone(wall.pos, wall.rot_y)
 
 func remove_piece(rec):
 	if not rec or not (rec in pieces):
@@ -1820,6 +1928,9 @@ func remove_piece(rec):
 		rec.node.queue_free()
 	if rec.id == "foundation":
 		masonry.remove(rec)
+		_refresh_sills(rec.pos)
+		sync_grass_decks()
+	elif rec.id in stone_steps.WIDTH:
 		sync_grass_decks()
 	if rec.id in PLANK_WALLS or rec.id in GABLES:
 		_align_planks(rec)
@@ -1840,6 +1951,14 @@ func clear_all():
 	claims_dirty = true
 	sync_grass_decks()
 
+func _grade_steps(area):
+	var changed = false
+	for rec in pieces:
+		if rec.id in stone_steps.WIDTH and area.grow(stone_steps.MAX_RUN + 1.).has_point(Vector2(rec.pos.x, rec.pos.z)):
+			stone_steps.fit(masonry, rec)
+			changed = true
+	if changed: sync_grass_decks()
+
 func sync_grass_decks():
 	if not world or not world.has_method("set_grass_decks"):
 		return
@@ -1847,6 +1966,12 @@ func sync_grass_decks():
 	for rec in pieces:
 		if rec.id == "foundation":
 			decks.append(Vector4(rec.pos.x, rec.pos.z, cos(rec.rot_y), sin(rec.rot_y)))
+		elif rec.id in stone_steps.WIDTH:
+			var axis = Basis(Vector3.UP, rec.rot_y).z
+			var count = ceili(rec.run / GRID)
+			for i in count:
+				var center = rec.pos + axis * rec.run * (i + 0.5) / count
+				decks.append(Vector4(center.x, center.z, axis.z, axis.x))
 	world.set_grass_decks(decks)
 
 func count_of(id):
@@ -1930,6 +2055,16 @@ func deserialize(arr):
 				rec.tier = int(row.get("tier",0))
 	loading_pieces = false
 	masonry.rebuild_all()
+	# Old saves anchored the top tread to the wall line. Move only
+	# those flights, after all foundations are indexed, regardless of order.
+	for rec in pieces:
+		if rec.id not in stone_steps.WIDTH: continue
+		var out = Basis(Vector3.UP, rec.rot_y).z
+		var base = masonry.lookup(rec.pos - out)
+		if base and absf(sin(2. * (base.rot_y - rec.rot_y))) < .004:
+			rec.pos = base.pos + out * masonry.OUTER
+			rec.node.position = rec.pos
+			stone_steps.fit(masonry, rec)
 	sync_grass_decks()
 	refresh_wall_ends()
 

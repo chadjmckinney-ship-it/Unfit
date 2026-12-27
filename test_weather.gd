@@ -92,8 +92,24 @@ static func verify_roofs(g):
    var h=air.surface(Vector2(at.x,at.z))-p.y
    if covers: assert(h>1.9 and h<5.2,"Rain falls through "+d.id)
    else: assert(h<1.,"Rain stops on "+d.id)
-   var out=p+Vector3(0,0,2.4).rotated(Vector3.UP,turn)
+   var outside=2.4
+   if d.id=="foundation":
+    var rim=p+Vector3(0,0,1.18).rotated(Vector3.UP,turn)
+    assert(is_equal_approx(air.surface(Vector2(rim.x,rim.z)),rec.pos.y))
+    outside=1.22
+   if d.id in b.stone_steps.WIDTH:
+    # Check every tread and the first clear point past the variable toe.
+    var tread=b.stone_steps.TREAD
+    for i in roundi(rec.run/tread):
+     var q=p+Vector3(0,0,(i+.5)*tread).rotated(Vector3.UP,turn)
+     var y=rec.pos.y-(i+.5)*rec.step_cover.rise
+     assert(is_equal_approx(air.surface(Vector2(q.x,q.z)),maxf(y,g.world.height(q.x,q.z))))
+    outside=rec.run+.08
+   var out=p+Vector3(0,0,outside).rotated(Vector3.UP,turn)
    assert(is_equal_approx(air.surface(Vector2(out.x,out.z)),g.world.height(out.x,out.z)),"Rain stops beside "+d.id)
+   # Removal queues the body until frame end. The exposure test probes
+   # this same spot immediately, before those temporary solids are freed.
+   rec.body.collision_layer=0
    b.remove_piece(rec)
   if covers: over+=1
  air.free()

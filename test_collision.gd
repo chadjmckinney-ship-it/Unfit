@@ -84,6 +84,9 @@ static func verify_foundations(g):
  var angle=.37
  var first=b.place_piece("foundation",p,angle)
  var alone=first.node.get_node("Masonry").mesh.get_faces()
+ var bounds=first.node.get_node("Masonry").mesh.get_aabb()
+ assert(absf(bounds.size.x-2.4)<.035 and absf(bounds.size.z-2.4)<.035)
+ assert(is_equal_approx(first.deck_cover.high.x,1.2))
  b.place_piece("foundation",p+Basis(Vector3.UP,angle).x*2.,angle+PI*.5)
  for reload in [false,true]:
   if reload: b.deserialize(b.serialize())
@@ -91,15 +94,19 @@ static func verify_foundations(g):
   await g.get_tree().physics_frame
   first=b.pieces[0]
   assert(first.joined==2 and b.pieces[1].joined==8)
+  assert(absf(first.deck_cover.high.x-1.)<.002 and absf(first.deck_cover.low.x+1.2)<.002)
+  assert(absf(b.pieces[1].deck_cover.low.z+1.)<.002)
   var depth=first.body.get_child(0).shape.size.y
   assert(depth>1. and across(g,first,0.,-.73).collider==first.body)
-  assert(across(g,first,-1.09,-.73).is_empty() and across(g,first,0.,-depth-.05).is_empty())
+  assert(across(g,first,-1.18,-.73).collider==first.body)
+  assert(across(g,first,-1.22,-.73).is_empty() and across(g,first,0.,-depth-.05).is_empty())
   for x in [.99,1.,1.01]:
    var hit=ray(g,first.node.to_global(Vector3(x,.2,0.)),Vector3.DOWN*.5)
    assert(hit and absf(hit.position.y-p.y)<.001 and hit.normal.y>.999)
  var refund=b.remove_piece(b.pieces[1])
  assert(refund==[0,4,0,0,0,0] and first.joined==0)
  assert(first.node.get_node("Masonry").mesh.get_faces()==alone)
+ assert(is_equal_approx(first.deck_cover.high.x,1.2))
  var courses=first.courses
  var spot=Vector2i(0,7)
  assert(not g.world.terrain_edits.has(spot))
@@ -113,6 +120,164 @@ static func verify_foundations(g):
  await g.get_tree().process_frame
  await g.get_tree().physics_frame
  print("PASS stone cost, rotated foundation joints, solid sides, grading, refund and reload")
+
+static func verify_border(g):
+ var b=g.builder
+ var center=Vector3(0.,.75,7.)
+ var angle=-.98
+ var axes=Basis(Vector3.UP,angle)
+ var middle=b.place_piece("foundation",center,angle)
+ for x in [-1,0,1]:
+  for z in [-1,0,1]:
+   if x==0 and z==0: continue
+   b.place_piece("foundation",center+axes*Vector3(x*2.,0,z*2.),angle+(x-z)*PI*.5)
+ assert(middle.joined==15)
+ var col=middle.body.get_child(0)
+ assert(absf(col.shape.size.x-2.)<.003 and absf(col.shape.size.z-2.)<.003)
+ b.deserialize(b.serialize())
+ middle=b.pieces.front()
+ assert(middle.joined==15)
+ await g.get_tree().process_frame
+ await g.get_tree().physics_frame
+ for dir in b.masonry.EDGES:
+  for r in [3.18,3.22]:
+   var at=middle.node.to_global(dir*r+Vector3.UP*.2)
+   assert(ray(g,at,Vector3.DOWN*.4).is_empty()==(r>3.2))
+ b.remove_piece(middle)
+ await g.get_tree().process_frame
+ await g.get_tree().physics_frame
+ for dir in b.masonry.EDGES:
+  for r in [.78,.82]:
+   var at=b.to_global(center+axes*dir*r+Vector3.UP*.2)
+   assert(ray(g,at,Vector3.DOWN*.4).is_empty()==(r<.8))
+ var restored=b.place_piece("foundation",center,angle)
+ assert(restored.joined==15)
+ b.clear_all()
+ await g.get_tree().process_frame
+ await g.get_tree().physics_frame
+ print("PASS 6.4 m exterior on a rotated 3 by 3 grid, open center, rejoin and reload")
+
+static func verify_steps(g):
+ var b=g.builder
+ var camera=g.cam.global_transform
+ var prev=g.pos
+ var selection=b.selected
+ var angle=.37
+ var axis=Basis(Vector3.UP,angle)
+ var p=Vector3(0.,.85,7.)
+ var origin=p+axis.z*1.2
+ var supply=[0,4,0,0,0,0]
+ for id in ["stone_steps","wide_stone_steps"]:
+  var d=b.piece_def(id)
+  var width=1. if id=="stone_steps" else 2.
+  assert(d.cost==[0,int(2*width),0,0,0,0] and d.subcategory=="Stairs")
+  b.place_piece("foundation",p,angle)
+  b.place_piece("doorway",p+axis.z,angle+PI)
+  b.select_piece(b.PIECES.find(d))
+  await g.get_tree().process_frame
+  await g.get_tree().physics_frame
+  var eye=origin+axis.z*3.+Vector3.UP*.6
+  g.cam.look_at_from_position(g.to_global(eye),g.to_global(origin-Vector3.UP*.23))
+  var ok=b.update_preview(g.cam,eye,supply)
+  assert(ok and b.preview_snapped,b.preview_reason)
+  assert(b.preview_pos.distance_to(origin)<.002 and Basis(Vector3.UP,b.preview_rot).z.dot(axis.z)>.999)
+  assert(not b.validate_placement(d,origin,angle,eye,[0,1,0,0,0,0]))
+  assert(not b.validate_placement(d,origin,angle,origin+axis.z*.4-Vector3.UP*.3,supply))
+  var flight=b.place_piece(id,b.preview_pos,b.preview_rot)
+  var faces=flight.node.get_node("StoneSteps").mesh.get_faces()
+  assert(faces==b.ghost_piece.get_node("StoneSteps").mesh.get_faces())
+  assert(not b.validate_placement(d,origin,angle,eye,supply))
+  for reload in [false,true]:
+   if reload: b.deserialize(b.serialize())
+   await g.get_tree().process_frame
+   await g.get_tree().physics_frame
+   flight=b.pieces.back()
+   assert(flight.id==id and flight.run>1.)
+   assert(flight.node.get_node("StoneSteps").mesh.get_faces()==faces)
+   var z=flight.run-.18
+   var from=flight.node.to_global(Vector3(width*.5-.05,.1,z))
+   var low=ray(g,from,Vector3.DOWN*2.)
+   assert(low and low.collider==flight.body and low.position.y<p.y-.45 and low.normal.y>.8)
+   assert(ray(g,from+axis.x*.1,Vector3.DOWN*2.).is_empty())
+   assert(ray(g,from+axis.z*.25,Vector3.DOWN*2.).is_empty())
+   var side=flight.node.to_global(Vector3(-width,-.59,.22))
+   assert(ray(g,side,axis.x*width).collider==flight.body)
+   assert(ray(g,side+axis.z*(z-.22)+Vector3.UP*.3,axis.x*width).is_empty())
+  var start=origin+axis.z*(flight.run+.6)
+  g.set_player_pos(g.world.ground(start.x,start.z)+Vector3.UP*.035)
+  for i in 12: g.move_player(1./60.,Vector3.ZERO,false)
+  for i in 75:
+   g.move_player(1./60.,-axis.z,false)
+   if (g.pos-origin).dot(axis.z)<-.55: break
+  assert((g.pos-origin).dot(axis.z)<-.5 and absf(g.pos.y-p.y)<.045,"Stone steps ascent "+str(g.pos))
+  for i in 75:
+   g.move_player(1./60.,axis.z,false)
+   if (g.pos-origin).dot(axis.z)>flight.run+.46: break
+  assert((g.pos-origin).dot(axis.z)>flight.run+.4 and g.pos.y<p.y-.6,"Stone steps descent "+str(g.pos))
+  var refund=b.remove_piece(flight)
+  assert(refund==d.cost)
+  var old=p+axis.z
+  b.place_piece(id,old,angle)
+  var saved=b.serialize()
+  saved.reverse()
+  b.deserialize(saved)
+  assert(b.pieces.front().pos.distance_to(origin)<.002)
+  b.deserialize(b.serialize())
+  assert(b.pieces.front().pos.distance_to(origin)<.002)
+  b.clear_all()
+  await g.get_tree().process_frame
+  await g.get_tree().physics_frame
+ b.select_piece(selection)
+ b.set_ghost_visible(false)
+ g.set_player_pos(prev)
+ g.cam.global_transform=camera
+ print("PASS both stone entrances, preview, costs, low ends, rotated doorway walk, reload and refund")
+
+static func verify_log_walls(g):
+ var b=g.builder
+ var yaw=PI*.25
+ var axes=Basis(Vector3.UP,yaw)
+ var p=Vector3(0.,.9,7.)
+ var edge=p+axes.z
+ var up=Vector3.UP*b.WALL_H
+ var door=b.place_piece("doorway",edge,yaw)
+ assert(not door.node.get_node("Sill").visible)
+ var stone=b.place_piece("foundation",p,yaw)
+ assert(door.node.get_node("Sill").visible and door.node.has_node("Threshold"))
+ b.place_piece("floor",p+up,yaw)
+ var full=b.place_piece("wall",edge+up,yaw+PI)
+ var next=edge+axes.x*2.
+ var low=b.place_piece("half_wall",next+up,yaw)
+ var high=b.place_piece("half_wall",next+up*1.5,yaw+PI)
+ var side=b.place_piece("window",p+axes.x,yaw+PI*.5)
+ assert(side.node.get_node("Sill").visible)
+ assert(b._log_axis_is_z(axes.x)!=b._log_axis_is_z(axes.z))
+ assert(not full.node.get_node("EndL").visible and not low.node.get_node("EndL").visible and not high.node.get_node("EndR").visible)
+ assert(low.node.get_node("EndR").get_child(0).visible!=high.node.get_node("EndL").get_child(0).visible)
+ for rec in [full,low,high]: assert(not rec.node.get_node("Sill").visible)
+ for i in 10:
+  var log_mesh=full.node.get_node("Log%d"%i)
+  var half=low if i<5 else high
+  var same=half.node.get_node("Log%d"%(i%5))
+  assert(absf(log_mesh.global_position.y-same.global_position.y)<.001)
+  assert(log_mesh.material_override==same.material_override)
+  assert(is_equal_approx(log_mesh.mesh.top_radius,same.mesh.top_radius))
+ assert(is_equal_approx(full.node.get_node("Log0").global_position.y-door.node.get_node("Log9").global_position.y,b.LOG_PITCH))
+ b.remove_piece(stone)
+ assert(not door.node.get_node("Sill").visible and not side.node.get_node("Sill").visible)
+ b.place_piece("foundation",p,yaw+PI*.5)
+ b.deserialize(b.serialize())
+ await g.get_tree().process_frame
+ await g.get_tree().physics_frame
+ door=b.pieces[0]
+ assert(door.node.get_node("Sill").visible and not b.pieces[2].node.get_node("Sill").visible)
+ assert(across(g,door,.73,.075).collider==door.body and across(g,door,0.,.08).is_empty())
+ var upper=b.pieces[2]
+ assert(across(g,upper,0.,.04).collider==upper.body)
+ b.clear_all()
+ await g.get_tree().process_frame
+ await g.get_tree().physics_frame
+ print("PASS timber sills, aligned log courses, reversed half walls, corner tails, doorway and reload")
 
 static func verify(g):
  assert(g.diagnostic and g.builder.pieces.is_empty())
@@ -216,4 +381,7 @@ static func verify(g):
  await g.get_tree().process_frame
  await g.get_tree().physics_frame
  await verify_foundations(g)
+ await verify_border(g)
+ await verify_steps(g)
+ await verify_log_walls(g)
  print("PASS wreck, pod, spires, tree forms, ",row.size()," build pieces, roof valleys, storage contents and interaction")

@@ -8,6 +8,7 @@ uniform vec3 light_col : source_color = vec3(0.52, 0.39, 0.35);
 // 2 = auto-longest-axis plank/beam, 3 = cut log end-grain growth rings
 uniform int axis_mode = 0;
 uniform bool furniture_uv = false;
+instance uniform vec2 wall_grain = vec2(0.0);
 uniform float bump_strength = 0.30;
 
 varying vec3 v_local;
@@ -102,6 +103,18 @@ void vertex() {
 	v_local = VERTEX * v_size;
 	vec3 wp = MODEL_MATRIX[3].xyz;
 	v_seed = fract(sin(dot(floor(wp * 20.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453) * 19.0;
+	// Sample one run of grain across collinear wall modules, even when
+	// a neighboring panel is reversed or split into two half walls.
+	if (wall_grain.y != 0.0) {
+		if (axis_mode == 0) {
+			v_local.y = wall_grain.x - v_local.y * wall_grain.y;
+		} else {
+			v_local.x = wall_grain.x + v_local.x * wall_grain.y;
+			v_local.z *= wall_grain.y;
+			v_size.x = 2.0;
+		}
+		v_seed = hash21(vec2(floor(wp.y * 4.0), 19.0)) * 19.0;
+	}
 	// Assembled furniture has board-local coordinates and a stable seed per part.
 	if (furniture_uv) {
 		v_local = vec3(UV * vec2(1.55, 1.2), 0.0);
