@@ -2,7 +2,14 @@ extends Node3D
 # The player's side of a fight: health, blocking, dodging, parrying, spear and sling. g is landing.gd.
 
 const BASE_HEALTH=60.
-const WEAPONS=[{"id":"cutter","name":"Cutter"},{"id":"spear","name":"Spear"},{"id":"sling","name":"Sling"},{"id":"grader","name":"Grader"}]
+const WEAPONS=[{"id":"cutter","name":"Cutter"},{"id":"spear","name":"Spear"},{"id":"sling","name":"Sling"},{"id":"grader","name":"Grader"},
+ {"id":"canopy_bow","name":"Canopy Bow"},{"id":"alloy_spear","name":"Alloy Spear"},
+ {"id":"cinder_hatchet","name":"Cinder Hatchet"},{"id":"breaker_maul","name":"Breaker Maul"}]
+enum { BOW=4, ALLOY_SPEAR, HATCHET, MAUL }
+const Forge=preload("res://cinder_weapons.gd")
+const DRAW_TIME=.8
+var drawing=false
+var tension=0.
 const REACH=3.2
 const Gear=preload("res://equipment.gd")
 const SPEAR_DAMAGE=Gear.STATS.spear.Damage
@@ -10,6 +17,11 @@ const SPEAR_COST=Gear.STATS.spear["Stamina cost"]
 # The thrust takes SWING seconds and connects at STRIKE
 const SWING=.46
 const STRIKE=.15
+const MELEE={
+ 1:{"reach":REACH,"swing":SWING,"hit":STRIKE,"by":"spear"},
+ ALLOY_SPEAR:{"reach":3.5,"swing":SWING,"hit":STRIKE,"by":"spear"},
+ HATCHET:{"reach":2.1,"swing":.36,"hit":.16,"by":"hatchet"},
+ MAUL:{"reach":2.65,"swing":.96,"hit":.48,"by":"maul"}}
 const BLOCK_COST=Gear.BASE["Block cost"]
 # A Shardback shell on the off arm: cheaper blocks that stop more
 const GUARD_COST=Gear.STATS.shell_guard["Block cost"]
@@ -73,12 +85,17 @@ func select(i):
 
 func equip(id):
  for i in WEAPONS.size():
-  if WEAPONS[i].id==id: held=i
+  if WEAPONS[i].id==id and held!=i:
+   cancel_draw()
+   strike=-1.
+   swing=0.
+   held=i
+   return
 
 func tick(dt):
  cooldown=max(0.,cooldown-dt)
  if freeze>0.: freeze-=dt
- else: swing=max(0.,swing-dt/(SWING if held==1 else .28))
+ else: swing=max(0.,swing-dt/(MELEE[held].swing if held in MELEE else .28))
  if strike>=0.:
   strike-=dt
   if strike<0.: land()
@@ -98,7 +115,10 @@ func tick(dt):
  if not g.diagnostic:
   # Both hands are busy while you work a carcass; Grader uses RMB to cycle modes
   blocking=held!=3 and not g.building and not g.creatures.working and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-  if held>0 and held<3 and not g.building and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): attack()
+  if (held in MELEE or held==2) and not g.building and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): attack()
+ if drawing:
+  if blocking or g.building or g.creatures.working or held!=BOW: cancel_draw()
+  else: tension=minf(1.,tension+dt/DRAW_TIME)
  if dodging>0.: blocking=false
  guard(dt)
  fly(dt)
@@ -120,6 +140,7 @@ func dodge(way):
  dodging=DODGE_TIME
  dodge_wait=DODGE_TIME+.25
  strike=-1.
+ cancel_draw()
  kick=Vector3(-.03,0,-.09*signf(dodge_dir.dot(g.aim.cross(Vector3.UP))))
  return true
 
@@ -139,7 +160,14 @@ func scatter(dt):
 func felt(c,by):
  mark=1.
  mark_big=c.state=="dead"
- if by=="spear":
+ if by=="maul":
+  if c.state!="roll": c.push*=2.8
+  freeze=.095
+  kick=Vector3(-.045,0,.026)
+ elif by=="hatchet":
+  freeze=.032
+  kick=Vector3(.012,0,-.016)
+ elif by=="spear":
   freeze=.07
   kick=Vector3(.016,0,0)
  var from=g.pos+Vector3.UP*1.35
@@ -153,17 +181,38 @@ func pose(dt):
  view.rotation=Vector3(.04,.09,0)
  # How far the block is up. It only moves the picture: blocking and parrying count from the button.
  var up=arms.brace(dt)
- if held==1:
+ if held in [1,ALLOY_SPEAR]:
   # Draw back, drive through the middle of the view, recover
   var p=1.-swing if swing>0. else 0.
   var out=-.22*sin(clampf(p/.18,0.,1.)*PI*.5) if p<.18 else lerpf(-.22,1.,smoothstep(.18,.33,p))*(1.-smoothstep(.5,1.,p))
   var centre=clampf(out,0.,1.)
+  if held==ALLOY_SPEAR:
+   view.rotation=Vector3(.34,-.32,.02)
+   view.position=Vector3(.32,-.225,-.50)
   view.position=view.position.lerp(Vector3(.07,-.17,-.52),centre)
   view.position.z-=out*.5
   view.rotation=view.rotation.lerp(Vector3(.05,0,0),centre)
   view.position=view.position.lerp(Vector3(.12,-.12,-.75),up)
   # The spear swings straight up, then tips over across the body
   view.quaternion=view.quaternion.slerp(arms.UPRIGHT,arms.lift).slerp(arms.ACROSS,arms.tip)
+ elif held==BOW:
+  view.position=Vector3(-.30,-.21,-.64).lerp(Vector3(-.15,-.162,-.86),tension)
+  view.rotation=Vector3(-.04,.53,-.27).lerp(Vector3(.016,.37,-.16),tension)
+  view.rotation.z+=up*1.38
+  view.position.y+=up*.09
+ elif held in [HATCHET,MAUL]:
+  var heavy=held==MAUL
+  var p=1.-swing
+  var wind=sin(PI*.5*clampf(p/.31,0.,1.))*(1.-smoothstep(.31,.49,p))
+  var chop=smoothstep(.29,.54,p)*(1.-smoothstep(.57,1.,p))
+  view.position=Vector3(.33,-.35,-.59) if heavy else Vector3(.33,-.21,-.54)
+  var lift=Vector3(.13,.045,-.045) if heavy else Vector3(.09,.11,.12)
+  view.position+=lift*wind+Vector3(-.31,-.05,-.23)*chop
+  view.rotation=Vector3(-.58,.69,.072) if heavy else Vector3(-.33,.78,-.16)
+  var draw_back=Vector3(.26,-.22,-.08) if heavy else Vector3(.75,-.22,-.69)
+  view.rotation+=draw_back*wind+Vector3(-1.15,-.63,.86)*chop
+  view.position=view.position.lerp(Vector3(.19,-.135,-.58),up)
+  view.rotation=view.rotation.lerp(Vector3(-.14,-.32,1.18),up)
  elif held==2:
   view.position+=Vector3(-.08,.1,push*.18)
  elif held==3:
@@ -173,13 +222,20 @@ func pose(dt):
  arms.follow(dt)
 
 func attack():
- if cooldown>0. or blocking or g.creatures.working: return false
- if held==1:
-  if g.stamina<SPEAR_COST: return false
-  g.stamina-=SPEAR_COST
-  cooldown=Gear.STATS.spear["Attack delay"]
+ if cooldown>0. or blocking or g.creatures.working or dodging>0. or g.building: return false
+ if held==BOW:
+  if arrows()==0:
+   g.say("Craft arrows at the workbench. Keep them in your pack.",3.,"SUIT   /   BOW")
+   return false
+  drawing=true
+  return true
+ if held in MELEE:
+  var stats=Gear.STATS[WEAPONS[held].id]
+  if g.stamina<stats["Stamina cost"]: return false
+  g.stamina-=stats["Stamina cost"]
+  cooldown=stats["Attack delay"]
   swing=1.
-  strike=STRIKE
+  strike=MELEE[held].hit
   return true
  if held==2:
   if g.bag[1]<1:
@@ -192,18 +248,48 @@ func attack():
   var ball=g.world.orb(self,Vector3.ZERO,Vector3.ONE*.13,"9bb1bf")
   var dir=-g.cam.global_basis.z
   ball.position=to_local(g.cam.global_position)+dir*.5
-  shots.append({"node":ball,"vel":dir*34.+Vector3.UP*.8,"life":2.5})
+  shots.append({"node":ball,"by":"sling","damage":Gear.STATS.sling.Damage,"vel":dir*34.+Vector3.UP*.8,"life":2.5})
   return true
  return false
 
+func arrows(): return g.inventory.total(g.inventory.slots,"arrow")
+
+func cancel_draw():
+ drawing=false
+ tension=0.
+
+func loose():
+ if not drawing: return false
+ var power=tension
+ cancel_draw()
+ var stats=Gear.STATS.canopy_bow
+ if held!=BOW or g.mode!="play" or blocking or g.building or g.creatures.working or dodging>0.: return false
+ if g.stamina<stats["Stamina cost"]:
+  g.say("Too tired to shoot.",2.,"SUIT   /   BOW")
+  return false
+ if not g.inventory.pay({"arrow":1},"",0,true): return false
+ g.stamina-=stats["Stamina cost"]
+ cooldown=stats["Attack delay"]
+ var dir=-g.cam.global_basis.z
+ var shaft=Forge.mount(self,"arrow")
+ shaft.position=to_local(g.cam.global_position)
+ shaft.basis=Basis.looking_at(dir)*Basis(Vector3.RIGHT,-PI*.5)
+ shots.append({"node":shaft,"by":"arrow","damage":roundi(lerpf(12.,stats.Damage,power)),
+  "vel":dir*lerpf(22.,54.,power)+Vector3.UP*.85,"life":3.})
+ g.creatures.sound("whiff")
+ return true
+
 func land():
  strike=-1.
- var c=g.creatures.in_reach(REACH,.62)
- if c: g.creatures.hurt(c,SPEAR_DAMAGE,"spear")
+ if held not in MELEE: return null
+ var hit=MELEE[held]
+ var damage=Gear.STATS[WEAPONS[held].id].Damage
+ var c=g.creatures.in_reach(hit.reach,.62)
+ if c: g.creatures.hurt(c,damage,hit.by)
  else:
-  var at=g.strider.in_reach(REACH)
+  var at=g.strider.in_reach(hit.reach)
   if at!=null:
-   g.strider.hurt(SPEAR_DAMAGE,"spear",at+Vector3.UP*1.2)
+   g.strider.hurt(damage,hit.by,at+Vector3.UP*1.2)
    return g.strider
   g.creatures.sound("whiff")
  return c
@@ -219,11 +305,12 @@ func fly(dt):
   var wall=space.intersect_ray(PhysicsRayQueryParameters3D.create(to_global(from),to_global(to),3))
   if not wall.is_empty() and (not struck or from.distance_to(to_local(wall.position))<from.distance_to(struck.position+Vector3.UP*.7)-.7): s.life=0.
   elif struck:
-   g.creatures.hurt(struck,Gear.STATS.sling.Damage,"sling")
+   g.creatures.hurt(struck,s.damage,s.by)
    s.life=0.
   elif g.strider.on_path(from,to):
-   g.strider.hurt(Gear.STATS.sling.Damage,"sling",to)
+   g.strider.hurt(s.damage,s.by,to)
    s.life=0.
+  if s.by=="arrow": s.node.basis=Basis.looking_at(s.vel.normalized())*Basis(Vector3.RIGHT,-PI*.5)
   s.node.position=to
  for s in shots:
   if s.life<=0.: s.node.queue_free()
@@ -277,6 +364,7 @@ func down():
  blocking=false
  dodging=0.
  strike=-1.
+ cancel_draw()
  kick=Vector3.ZERO
  shove=Vector3.ZERO
  g.creatures.clear_wild()
@@ -289,6 +377,12 @@ func down():
 
 func serialize(): return {"health":health,"held":held,"taught":taught}
 func deserialize(d):
+ cancel_draw()
+ strike=-1.
+ swing=0.
+ cooldown=0.
+ for shot in shots: shot.node.queue_free()
+ shots.clear()
  held=0
  health=max_health()
  since_hit=99.

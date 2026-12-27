@@ -27,7 +27,12 @@ const RECIPES=[
  {"id":"shell_guard","group":"Armor","name":"Shell Guard","desc":"Off-arm shield. Blocks cost 5 stamina instead of 10 and stop 90% instead of 75%","cost":[0,0,2,0,0,1],"parts":{"shell_plate":4},"line":"It grew that to keep things like you out. You have strapped it to your arm and gone back for more."},
  {"id":"hide_cloak","group":"Armor","name":"Hide Cloak","desc":"Heavy insulation: 40% slower heat loss at night","cost":[0,0,2,0,0,4]},
  {"id":"scanner_mk2","group":"Tools","name":"Visor Scanner Mk II","desc":"Extends Q scan range from 32m to 55m","cost":[0,0,0,1,1,0]},
- {"id":"field_pack","group":"Armor","name":"Expedition Pack","desc":"16 extra pack slots and 100 kg more carrying capacity","cost":[0,0,4,1,0,4]}]
+ {"id":"field_pack","group":"Armor","name":"Expedition Pack","desc":"16 extra pack slots and 100 kg more carrying capacity","cost":[0,0,4,1,0,4]},
+ {"id":"canopy_bow","group":"Weapons","name":"Canopy Bow","desc":"Hold LMB to draw, release to shoot. 12–32 damage. RMB cancels.","cost":[4,0,0,0,0,0],"parts":{"hardcap":2,"spore_leather":2,"resin":2},"line":"You’ve persuaded a mushroom to store kinetic energy. I am updating the botany file."},
+ {"id":"alloy_spear","group":"Weapons","name":"Alloy Spear","desc":"28 damage, 8 stamina. A long thrust that keeps your shield available.","cost":[3,0,0,2,0,0],"parts":{"hardcap":1,"spore_leather":1},"line":"You kept the stick. You upgraded the point. I should have predicted that."},
+ {"id":"cinder_hatchet","group":"Weapons","name":"Cinder Hatchet","desc":"22 damage, 5 stamina. Quick one-handed chops at close range.","cost":[2,0,0,2,0,0],"parts":{"hardcap":2,"spore_leather":1},"line":"I see we’ve reached the part of survival where you want something with a better grip."},
+ {"id":"breaker_maul","group":"Weapons","name":"Breaker Maul","desc":"55 damage, 16 stamina. A slow two-handed strike with heavy knockback.","cost":[5,0,0,4,0,0],"parts":{"hardcap":3,"spore_leather":2},"line":"I calculated the force of that swing. Please keep it away from the reactor."},
+ {"id":"arrow","group":"Weapons","name":"Arrows ×12","quantity":12,"desc":"A dozen alloy-tipped arrows for the Canopy Bow. Fires from your pack.","cost":[2,0,0,1,0,0]}]
 const INTRO=[
  ["MARA   /   EMERGENCY LINK","Autumn Star broke apart on entry. One human life sign. I’m on your wrist now. Try to keep that arm."],
  ["SURVEY   /   KHEPRI  IX","Atmosphere breathable. Gravity 1.14 g. Category 9 deathworld. Permanent habitation deemed impossible."],
@@ -202,7 +207,7 @@ func cold_mult():
  return max(0.25,m)
 
 func can_craft(r):
- if inventory.has_item(r.id): return false
+ if not r.has("quantity") and inventory.has_item(r.id): return false
  var available=inventory.stock()
  for i in 6:
   if available[i]<r.cost[i]: return false
@@ -213,7 +218,7 @@ func can_craft(r):
 func craft_recipe(idx):
  if idx<0 or idx>=RECIPES.size(): return false
  var r=RECIPES[idx]
- if inventory.has_item(r.id):
+ if not r.has("quantity") and inventory.has_item(r.id):
   say(r.name+" is already crafted.",2.5,"WORKBENCH")
   return false
  if not can_craft(r):
@@ -324,6 +329,7 @@ func begin():
  say("An escape pod came down %s. Follow SOS and press E to pick up the survivor. You can build later."%world.layout.bearing(),8.)
 
 func pause_play():
+ combat.cancel_draw()
  mode="pause"
  beam.visible=false
  harvest_progress=0.
@@ -446,6 +452,12 @@ func _input(event):
   if event.button_index==MOUSE_BUTTON_LEFT:
    grader.apply(Input.is_key_pressed(KEY_SHIFT))
    return
+ if event is InputEventMouseButton and mode=="play" and not building and combat.held==combat.BOW:
+  if event.button_index==MOUSE_BUTTON_RIGHT and event.pressed: combat.cancel_draw()
+  if event.button_index==MOUSE_BUTTON_LEFT:
+   if event.pressed: combat.attack()
+   else: combat.loose()
+   return
  var primary=event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed
  var key=0
  if event is InputEventKey and event.pressed and not event.echo: key=event.keycode
@@ -519,6 +531,7 @@ func _input(event):
     stamina-=8
   KEY_B:
    trip.driving=false
+   combat.cancel_draw()
    building=not building
    builder.set_ghost_visible(building)
    if building:
@@ -748,6 +761,7 @@ func rest():
  save_game()
 
 func open_screen(which,box=null):
+ combat.cancel_draw()
  building=false
  builder.set_ghost_visible(false)
  beam.visible=false
@@ -986,6 +1000,7 @@ func interact():
   open_bench()
   return
  if fixture=="beacon":
+  combat.cancel_draw()
   mode="contact"
   page=0
   Input.mouse_mode=Input.MOUSE_MODE_VISIBLE

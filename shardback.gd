@@ -56,7 +56,10 @@ func setup(creatures):
 func herd(): return h.all.filter(func(c): return c.kind=="shardback" and c.state!="dead" and c.state!="gone")
 func fighting(): return herd().filter(func(c): return c.state in FIGHTING)
 # Until you have made something to fight with, it only complains
-func armed(): return g.inventory.has_item("spear") or g.inventory.has_item("sling")
+func armed():
+ for w in g.combat.WEAPONS:
+  if g.combat.Gear.STATS.get(w.id,{}).has("Damage") and g.inventory.has_item(w.id): return true
+ return false
 
 # ---- where they live ----
 

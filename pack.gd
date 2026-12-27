@@ -815,8 +815,8 @@ func details(s):
   if drink:
    var effect="Refreshes " if drink.id==id else "Replaces "
    info+="\n"+effect+g.food.def(drink.id).name+"  /  "+hud.clock(ceili(drink.left))+" left"
- if selected[0]=="ammo": info="The sling uses one stone per shot directly from your pack."
- if id=="shell_guard" and inv.off_hand_busy(): info="Paused while both hands are busy. Switch to the spear or cutter to use the guard again."
+ if selected[0]=="ammo": info="The bow uses one arrow per shot directly from your pack." if selected[1]=="arrow" else "The sling uses one stone per shot directly from your pack."
+ if id=="shell_guard" and inv.off_hand_busy(): info="Paused while both hands are busy. Switch to a one-handed weapon or cutter to use the guard again."
  draw_multiline_string(hud.regular,Vector2(751,507),info,HORIZONTAL_ALIGNMENT_LEFT,445,17,4,DIM)
  tag(751,590,"%.2f kg each     /     %d per stack"%[d.kg,d.limit])
  var choices=actions(selected)

@@ -17,7 +17,7 @@ const CABINETS=["cupboard","outpost_cabinet"]
 const CHESTS=["chest","large_chest"]
 const Gear=preload("res://equipment.gd")
 const EQUIP=Gear.SLOT
-const GEAR_KG={"cutter_mk2":.8,"scanner_mk2":.3,"hide_vest":3.,"hide_cloak":2.,"field_pack":1.,"shell_guard":2.5,"spear":1.5,"sling":.4,"grader":3.}
+const GEAR_KG={"canopy_bow":1.2,"alloy_spear":2.,"cinder_hatchet":1.4,"breaker_maul":5.,"cutter_mk2":.8,"scanner_mk2":.3,"hide_vest":3.,"hide_cloak":2.,"field_pack":1.,"shell_guard":2.5,"spear":1.5,"sling":.4,"grader":3.}
 var g
 var defs={}
 var slots=[]
@@ -55,7 +55,8 @@ func setup(game):
  define("shell_plate","Shell plate","Materials",.6,20,"Living slate from a Shardback's back. Used to make a Shell Guard.")
  define("haunch","Raw haunch","Food",1.,20,"Cook at a heater or range, or offer to a winded Grimmaw.")
  for r in g.RECIPES:
-  define(r.id,r.name,"Gear",GEAR_KG.get(r.id,1.),1,r.desc)
+  if r.id=="arrow": define(r.id,"Arrow","Materials",.06,50,"Alloy-tipped ammunition for the Canopy Bow.")
+  else: define(r.id,r.name,"Gear",GEAR_KG.get(r.id,1.),1,r.desc)
  define("cutter","Suit cutter","Gear",0.,1,"Built into your suit. Hold the left mouse button to cut or mine.")
  define("relay","Long-range relay","Special",0.,1,"Recovered from the Strider. Powers waystations and your suit drive.")
 
@@ -239,13 +240,17 @@ func unwear(id,destination=-1):
 # Workbench output can replace the held item even when crafting from linked
 # storage. Check space for the displaced item in the same payment transaction.
 func craft_gear(r):
+ var need=r.get("parts",{}).duplicate()
+ for i in r.cost.size():
+  if r.cost[i]>0: need[MATERIALS[i]]=r.cost[i]
+ if r.has("quantity"):
+  if pay(need,r.id,r.quantity): return true
+  g.say("Make room in your pack for the arrows.",3.,"WORKBENCH")
+  return false
  var slot=EQUIP[r.id]
  var old=worn(slot)
  var stow=not accepts_gear(slot,r.id)
  var output=r.id if stow else (old if old in EQUIP else "")
- var need=r.get("parts",{}).duplicate()
- for i in r.cost.size():
-  if r.cost[i]>0: need[MATERIALS[i]]=r.cost[i]
  if not pay(need,output,1 if output!="" else 0):
   g.say("Make room in your pack for the gear swap.",3.,"WORKBENCH")
   return false
@@ -527,6 +532,8 @@ static func valid_slots(list,n,kind):
   if kind in BULK and id!=BULK[kind]: return false
   if id in MATERIALS:
    if kind in CABINETS or s[1]>LIMITS[MATERIALS.find(id)]: return false
+  elif id=="arrow":
+   if kind in CABINETS or s[1]>50: return false
   elif id=="alloy_ore" or id in preload("res://capwood.gd").ITEMS:
    if kind in CABINETS or s[1]>30: return false
   elif id in EQUIP:

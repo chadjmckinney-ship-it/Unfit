@@ -6,10 +6,15 @@ const HANDS=["Main hand","Off hand","Ammo"]
 const SUIT=["Visor","Cutter mod","Relay"]
 const SLOT={"cutter_mk2":"Cutter mod","scanner_mk2":"Visor","hide_vest":"Body",
  "hide_cloak":"Cape","field_pack":"Pack","shell_guard":"Off hand",
+ "canopy_bow":"Main hand","alloy_spear":"Main hand","cinder_hatchet":"Main hand","breaker_maul":"Main hand",
  "spear":"Main hand","sling":"Main hand","grader":"Main hand"}
-const TWO_HANDED=["sling","grader"]
-const AMMO={"sling":"stone"}
+const TWO_HANDED=["sling","grader","canopy_bow","breaker_maul"]
+const AMMO={"sling":"stone","canopy_bow":"arrow"}
 const STATS={
+ "canopy_bow":{"Damage":32,"Stamina cost":7,"Attack delay":.48},
+ "alloy_spear":{"Damage":28,"Stamina cost":8,"Attack delay":.62},
+ "cinder_hatchet":{"Damage":22,"Stamina cost":5,"Attack delay":.4},
+ "breaker_maul":{"Damage":55,"Stamina cost":16,"Attack delay":1.1},
  "hide_vest":{"Damage reduction":20,"Cold protection":25},
  "hide_cloak":{"Cold protection":40},
  "scanner_mk2":{"Scan range":55},

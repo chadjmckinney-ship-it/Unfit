@@ -20,6 +20,7 @@ static var ACROSS=Basis(Vector3.UP,Vector3(-sin(.32),0.,cos(.32)),Vector3(cos(.3
 const REST=Vector3(-.20,-.66,-.58)
 # Work gloves are bulky
 const SIZE=1.12
+const WRIST_LIMIT=deg_to_rad(17.)
 const TORCH=Vector3(.225,-.175,-.44)
 const FORK=[Vector3(-.062055,.174,.002),Vector3(.06501,.18,.002)]
 # Where each grip's wrist is and which way it leaves the hand, for a right hand (printed by art/arms.py)
@@ -29,6 +30,7 @@ const POUCH=Vector3(.100,.085,.19)
 const SIGHT=Vector3(-.0085,-.200,-.60)
 static var looks=[]
 var c
+var forged
 var hands={}
 var arms={}
 var upper
@@ -92,6 +94,8 @@ func setup(combat):
  pebble=part(pouch,"pebble")
  for i in 2: strands.append(part(c.models[2],"strand"))
  part(c.models[3],"grader")
+ forged=c.Forge.new()
+ forged.setup(c)
 
 # A fist closed round a bar: where, which way the thumb points, and which way the forearm lies off the bar
 func grip(at,thumb,wrist):
@@ -111,12 +115,18 @@ func hold(side,on,at=Transform3D(),way="",straight=false,elbow=Vector3.ZERO):
  var flip=Vector3(s,1.,1.)
  var joint=WRISTS[way][0]*flip
  var wrist=at*joint
- # The forearm runs to a shoulder that stays with the camera; the shader bends the wrist to meet it
+ # The camera-space shoulder sets the preferred direction of the sleeve.
  var to_view=c.view.transform.affine_inverse()
  var reach=clampf(-(c.view.transform*wrist).z-.5,0.,1.)
  var shoulder=to_view*((RIGHT if side=="r" else LEFT)+Vector3(0.,.05,-.3)*reach+elbow)
  var z=(shoulder-wrist).normalized()
- if straight: z=(at.basis*(WRISTS[way][1]*flip)).normalized()
+ # The elbow can move. Keep the cuff close to the axis of the gripping
+ # hand rather than forcing the entire shoulder offset into the wrist.
+ var axis=(at.basis*(WRISTS[way][1]*flip)).normalized()
+ if straight: z=axis
+ else:
+  var angle=axis.angle_to(z)
+  if angle>WRIST_LIMIT: z=axis.slerp(z,WRIST_LIMIT/angle).normalized()
  var up=to_view.basis*(Vector3.UP if side=="r" else Vector3(.45,1.,.25))
  var x=up.cross(z).normalized()
  arms[side].transform=Transform3D(Basis(x,z.cross(x),z),wrist)
@@ -128,7 +138,7 @@ func hold(side,on,at=Transform3D(),way="",straight=false,elbow=Vector3.ZERO):
  hand.set_instance_shader_parameter("wrist",joint)
  hand.set_instance_shader_parameter("leaves",WRISTS[way][1]*flip)
  hand.set_instance_shader_parameter("toward",at.basis.inverse()*z)
- bent[side]=rad_to_deg((at.basis*(WRISTS[way][1]*flip)).angle_to(z))
+ bent[side]=rad_to_deg(axis.angle_to(z))
 
 func shift(node,p,turn=Vector3.ZERO):
  node.position=p
@@ -189,9 +199,9 @@ func follow(dt):
    hold("r",shown,m.transform*grip(Vector3(0,-.116,-.019),Vector3(0,.107,-.032),Vector3(.25,0.,1.)),"_x")
    # With a shell on the arm, that is what goes up in front of you
    var up=smoothstep(0.,1.,guard) if c.guard_active() else 0.
-   var fist=grip(to*REST.lerp(Vector3(.10,-.16,-.47),up),to.basis*Vector3(.12,1.,.1),to.basis*Vector3(-1.,-.25,.12))
+   var fist=grip(to*REST.lerp(Vector3(-.045,-.17,-.52),up),to.basis*Vector3(-.13,1.,.1),to.basis*Vector3(-1.,-.3,.45))
    hold("l",shown and up>0.,fist,"_x",false,to.basis*Vector3(-.02,.36,-.22)*up)
-  1:
+  1,c.ALLOY_SPEAR:
    shift(m,Vector3.ZERO)
    var across=to.basis*Vector3(.10,-1.,.25)
    var fist=roll(tip,across)
@@ -239,6 +249,23 @@ func follow(dt):
    m.transform=Transform3D(Basis(Vector3.RIGHT,.10),Vector3(0,.0,-.04))
    hold("r",shown,m.transform*grip(Vector3(0,0,.10),Vector3.FORWARD,Vector3.RIGHT.rotated(Vector3.BACK,deg_to_rad(THRUST))),"",false,Vector3(.10,.10+.42*sin(c.swing*PI),0.))
    hold("l",shown,m.transform*grip(Vector3(0,0,-.36),Vector3.FORWARD,Vector3(-1.,-.25,0.)))
+  c.HATCHET,c.MAUL:
+   hold("r",shown,grip(Vector3.ZERO,Vector3.UP,to.basis*Vector3(.35,-.65,.86)),"_x")
+   if i==c.MAUL:
+    var lift=sin(PI*clampf((1.-c.swing)/.54,0.,1.))
+    var hand=Vector3(0,.45-.155*lift,0)
+    hold("l",shown,grip(hand,Vector3.UP,to.basis*Vector3(-.80,-.44,1.)),"_x")
+   else:
+    var up=guard if c.guard_active() else 0.
+    var fist=grip(to*REST.lerp(Vector3(-.10,-.16,-.47),up),to.basis*Vector3(.12,1.,.1),to.basis*Vector3(-1.,-.25,.12))
+    hold("l",shown and up>0.,fist,"_x")
+  c.BOW:
+   var ready=c.arrows()>0 and c.cooldown<.19 and not c.blocking
+   var nock=forged.bend(c.tension,ready)
+   hold("l",shown,grip(Vector3.ZERO,Vector3.UP,Vector3(-.22,0.,1.)),"_x")
+   var pull=grip(nock+Vector3(.034,-.011,.068),Vector3(-.52,.05,-1.),Vector3(-.66,-.36,.33))
+   pull.origin+=to.basis*Vector3(.17,-.36,.06)*smoothstep(.0,.21,c.cooldown)
+   hold("r",shown and ready,pull)
  upper.hide()
  if g.rescue.stage==g.rescue.CARRYING and not arms.l.visible:
   support_legs(g.rescue.issa,to)

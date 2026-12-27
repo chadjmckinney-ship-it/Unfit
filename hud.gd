@@ -394,12 +394,13 @@ func toolbar(g):
   txt(Vector2(x+(36 if compact else 40),y),str(g.bag[i]),13 if compact else 14,Color(g.TINT[i]),bold,HORIZONTAL_ALIGNMENT_RIGHT,34 if compact else 39)
  anchor_at(DESIGN)
  var right=1280-margin-side_width
+ var verb={"cutter":"Cut","grader":"Grade","canopy_bow":"Draw","sling":"Fire"}.get(held,"Hit")
  rect(right,636,side_width,63,PANEL)
  if compact:
   for i in 3:
-   txt(Vector2(right+7,652+i*20),["LMB Cut    E Use","TAB Pack   Q Scan","B Build    F Light"][i],13,PALE,mono)
+   txt(Vector2(right+7,652+i*20),["LMB "+verb+"   E Use","TAB Pack   Q Scan","B Build    F Light"][i],13,PALE,mono)
  else:
-  txt(Vector2(1003,659),"LMB Harvest   E Use   TAB Pack",14,PALE,mono)
+  txt(Vector2(1003,659),"LMB "+verb+"   E Use   TAB Pack",14,PALE,mono)
   txt(Vector2(1003,685),"Q Scan   B Build   F Light",14,PALE,mono)
  if inv.weight>inv.max_kg():
   rect(right,603,side_width,28,PANEL)
@@ -465,6 +466,12 @@ func creature_bars(g):
   rect(562,390,156*clampf(g.carcass.work,0.,1.),6,ORANGE)
  if g.combat.blocking:
   draw_arc(Vector2(640,360),26,-PI*.85,-PI*.15,24,ICE if g.stamina>=g.combat.block_cost() else ORANGE,3.,true)
+ if g.combat.held==g.combat.BOW and not g.building and not g.creatures.working and not g.strider.working:
+  var ammo=g.combat.arrows()
+  rect(596,384,88,25,PANEL)
+  txt(Vector2(597,401),"%d ARROWS"%ammo,13,PALE if ammo else ORANGE,mono,HORIZONTAL_ALIGNMENT_CENTER,86)
+  if g.combat.drawing:
+   rect(596,407,88*g.combat.tension,3,ICE if g.combat.tension>=1. else ORANGE)
  if g.combat.mark>0.:
   var tick=Color(ORANGE if g.combat.mark_big else PALE,g.combat.mark)
   var far=17. if g.combat.mark_big else 13.

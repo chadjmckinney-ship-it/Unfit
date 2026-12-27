@@ -1,0 +1,247 @@
+extends SceneTree
+# -s art/view_weapons.gd -- <preview folder> [--tools | --icons [--human <glb>]]
+# Headless checks: -- --wrists or -- --check
+# -- <folder> --compare makes a contact sheet from Before/ and After/ tool previews.
+var g
+var dest
+var args
+var fight
+func _init(): call_deferred("start")
+
+func shot(label):
+ for i in 3: await process_frame
+ await RenderingServer.frame_post_draw
+ var err=root.get_texture().get_image().save_png(dest.path_join(label+".png"))
+ print(label," ",error_string(err))
+
+func start():
+ args=OS.get_cmdline_user_args()
+ dest=args[0]
+ if args.has("--compare"):
+  var labels=[]
+  for pose in ["cutterGuard","spearAction","spearBlock","grader"]:
+   for folder in ["Before","After"]: labels.append(folder+"/"+pose)
+  contact_sheet(labels,"Wrist-comparison")
+  quit()
+  return
+ g=preload("res://landing.tscn").instantiate()
+ root.add_child(g)
+ g.diagnostic=true
+ g.save_path=""
+ g.begin()
+ g.hud.hide()
+ g.world.set_day(1.)
+ g.cam.current=true
+ g.set_player_pos(g.world.ground(0.,0.))
+ g.yaw=0.
+ g.pitch=0.
+ g.update_camera()
+ fight=g.combat
+ for id in ["timber","hull_alloy","hardcap","spore_leather","resin"]: g.inventory.give(id,18)
+ g.inventory.give("arrow",12)
+ if args.has("--tools"):
+  await tools()
+  quit()
+  return
+ if args.has("--wrists"):
+  wrists()
+  quit()
+  return
+ if args.has("--check"):
+  await preload("res://test_weapons.gd").new().verify(g)
+  quit()
+  return
+ if args.has("--icons"):
+  await studio()
+  quit()
+  return
+ for i in range(fight.BOW,fight.MAUL+1):
+  fight.held=i
+  for frame in 40: fight.pose(1./60.)
+  await shot(fight.WEAPONS[i].id)
+  fight.blocking=true
+  for j in 25: fight.pose(.016)
+  await shot(fight.WEAPONS[i].id+"Guard")
+  fight.blocking=false
+  for j in 25: fight.pose(.016)
+  if i in [fight.HATCHET,fight.MAUL]:
+   for j in [20,45,55]:
+    fight.swing=1.-j*.01
+    fight.pose(0.)
+    await shot(fight.WEAPONS[i].id+str(j))
+   fight.swing=0.
+  if i==fight.BOW:
+   fight.tension=1.
+   fight.drawing=true
+   fight.pose(0.)
+   await shot("Draw")
+   g.hud.show()
+   await shot("Aim")
+   g.hud.hide()
+   fight.cancel_draw()
+ g.hud.show()
+ g.open_bench()
+ g.workbench.browse("Weapons")
+ g.workbench.select(g.RECIPES.find_custom(func(r): return r.id=="breaker_maul"))
+ await shot("Bench")
+ contact_sheet(["Draw","alloy_spear","cinder_hatchet","breaker_maul"],"First-person")
+ quit()
+
+func contact_sheet(labels,title):
+ var sheet=Image.create(1920,600*(labels.size()/2),false,Image.FORMAT_RGB8)
+ for i in labels.size():
+  var frame=Image.load_from_file(dest.path_join(labels[i]+".png"))
+  frame.convert(Image.FORMAT_RGB8)
+  frame.resize(960,600,Image.INTERPOLATE_LANCZOS)
+  sheet.blit_rect(frame,Rect2i(0,0,960,600),Vector2i(960*(i%2),600*(i/2)))
+ print(title," ",error_string(sheet.save_png(dest.path_join(title+".png"))))
+
+func tools():
+ for i in 4:
+  fight.held=i
+  var id=fight.WEAPONS[i].id
+  for j in 40: fight.pose(1./60.)
+  await shot(id)
+  if i==0:
+   g.gear.cutter_mk2=true
+   fight.pose(0.)
+   await shot("upgraded")
+   g.beam.show()
+   fight.arms.nozzle(Vector3(0,-.22,-1.3))
+   fight.pose(0.)
+   await shot("cutting")
+   g.beam.hide()
+   g.gear.erase("cutter_mk2")
+  else:
+   fight.swing=.5
+   fight.cooldown=.45 if i==2 else 0.
+   fight.pose(0.)
+   await shot(id+"Action")
+   fight.swing=0.
+   fight.cooldown=0.
+  if i<2:
+   g.gear.shell_guard=true
+   fight.blocking=true
+   for j in 25:
+    fight.pose(.016)
+    if i==1 and j in [5,8,10]: await shot("spearRaise"+str(j))
+   await shot(id+"Guard")
+   fight.blocking=false
+   for j in 25: fight.pose(.016)
+   g.gear.erase("shell_guard")
+   if i==1:
+    fight.blocking=true
+    for j in 25: fight.pose(.016)
+    await shot("spearBlock")
+    fight.blocking=false
+    for j in 25: fight.pose(.016)
+
+func wrists():
+ var a=fight.arms
+ g.gear.shell_guard=true
+ for i in fight.WEAPONS.size():
+  fight.held=i
+  fight.swing=0.
+  fight.tension=0.
+  fight.blocking=false
+  for frame in 40: fight.pose(.016)
+  var peak=Vector2.ZERO
+  for pose in ["idle","attack","block","recover"]:
+   for frame in 41:
+    if pose=="attack":
+     if i==fight.BOW: fight.tension=frame/40.
+     elif i==0:
+      g.gear.cutter_mk2=true
+      g.beam.show()
+      a.nozzle(Vector3(0,-.22,-.75-frame*.065))
+     else:
+      fight.swing=1.-frame/40.
+      if i==2: fight.cooldown=.9*fight.swing
+    else: g.beam.hide()
+    fight.blocking=pose=="block"
+    if fight.blocking: fight.tension=0.
+    fight.pose(1./60.)
+    var angle=Vector2(a.bent.l if a.arms.l.visible else 0.,a.bent.r if a.arms.r.visible else 0.)
+    assert(angle.is_finite() and angle.x<17.1 and angle.y<17.1)
+    if i==2: assert(angle.length()<.01)
+    for side in a.arms:
+     var sleeve=a.arms[side]
+     if not sleeve.visible: continue
+     assert(sleeve.transform.is_finite() and sleeve.basis.determinant()>.99)
+     var way="_x" if a.hands[side+"_x"].visible else ""
+     var wrist=a.WRISTS[way][0]*Vector3(-1. if side=="l" else 1.,1.,1.)
+     assert(sleeve.position.is_equal_approx(a.hands[side+way].transform*wrist))
+    peak=peak.max(angle)
+   print(fight.WEAPONS[i].id," ",pose," L/R ",peak.round())
+   peak=Vector2.ZERO
+
+func studio():
+ var vp=SubViewport.new()
+ vp.size=Vector2i(1024,1024)
+ vp.transparent_bg=true
+ vp.own_world_3d=true
+ vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+ vp.msaa_3d=Viewport.MSAA_4X
+ root.add_child(vp)
+ var cam=Camera3D.new()
+ vp.add_child(cam)
+ cam.projection=Camera3D.PROJECTION_ORTHOGONAL
+ cam.position.z=4.
+ cam.current=true
+ var env=Environment.new()
+ env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+ env.ambient_light_color=Color("d9e8ff")
+ env.ambient_light_energy=.72
+ cam.environment=env
+ for light in [[Vector3(-.86,-.56,0),2.3,Color("ffebcc")],[Vector3(.27,1.35,0),.85,Color("a9ccff")],[Vector3(-.45,2.9,0),3.,Color("ffeddb")]]:
+  var lamp=DirectionalLight3D.new()
+  vp.add_child(lamp)
+  lamp.rotation=light[0]
+  lamp.light_energy=light[1]
+  lamp.light_color=light[2]
+ for i in range(fight.BOW,fight.MAUL+2):
+  var id="arrow" if i>fight.MAUL else fight.WEAPONS[i].id
+  var node=Node3D.new()
+  vp.add_child(node)
+  if id=="canopy_bow":
+   var bow=fight.arms.forged
+   bow.bend(0.,false)
+   for obj in fight.models[i].get_children():
+    if obj.visible: node.add_child(obj.duplicate())
+  else: fight.Forge.mount(node,id)
+  node.basis=Basis(Vector3.BACK,-.81)*Basis(Vector3.RIGHT,.18)*Basis(Vector3.UP,1.25)
+  var bounds=AABB()
+  for obj in node.get_children():
+   for p in obj.mesh.get_faces(): bounds=bounds.expand(node.basis*(obj.transform*p))
+  node.position=-bounds.get_center()
+  cam.size=maxf(bounds.size.x,bounds.size.y)*1.08
+  for j in 2: await process_frame
+  await RenderingServer.frame_post_draw
+  var im=vp.get_texture().get_image()
+  im.fix_alpha_edges()
+  im.resize(256,256,Image.INTERPOLATE_LANCZOS)
+  print(id," ",im.save_png("res://icons/"+id+".png"))
+  node.free()
+ if args.has("--human"):
+  var doc=GLTFDocument.new()
+  var state=GLTFState.new()
+  assert(doc.append_from_file(args[args.find("--human")+1],state)==OK)
+  var human=doc.generate_scene(state)
+  vp.add_child(human)
+  var rig=human.find_children("*","Skeleton3D",true,false)[0]
+  print("Bones ",rig.get_bone_count())
+  for j in rig.get_bone_count():
+   var p=rig.global_transform*rig.get_bone_global_rest(j).origin
+   if p.x>.36: print(j," ",rig.get_bone_name(j)," ",rig.get_bone_parent(j)," ",p)
+  vp.transparent_bg=false
+  env.background_mode=Environment.BG_COLOR
+  env.background_color=Color("22333e")
+  cam.position.y=.85
+  cam.size=1.88
+  for j in 2:
+   if j==1:
+    cam.size=.45
+    cam.position=Vector3(.595,1.29,4)
+   for k in 3: await process_frame
+   await RenderingServer.frame_post_draw
+   print("human ",vp.get_texture().get_image().save_png(dest.path_join("Human%d.png"%j)))

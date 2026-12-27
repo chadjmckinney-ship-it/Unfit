@@ -1,0 +1,44 @@
+extends RefCounted
+# Local +Y points from the lower grip to the business end on every tool.
+const PARTS=preload("res://models/cinder_weapons.res")
+const Arms=preload("res://arms.gd")
+const TIP=Vector3(0,.627,.158)
+const LENGTH=.846
+
+static func mount(parent,id):
+ var o=MeshInstance3D.new()
+ o.mesh=PARTS.get_meta("parts")[id]
+ for i in o.mesh.get_surface_count():
+  o.set_surface_override_material(i,Arms.look(int(o.mesh.surface_get_name(i))))
+ parent.add_child(o)
+ return o
+
+var limbs=[]
+var strings=[]
+var arrow
+
+func setup(c):
+ mount(c.models[c.ALLOY_SPEAR],"alloy_spear").basis=Basis(Vector3.RIGHT,-PI*.5)*Basis(Vector3.UP,1.29)
+ mount(c.models[c.HATCHET],"cinder_hatchet")
+ mount(c.models[c.MAUL],"breaker_maul")
+ var bow=c.models[c.BOW]
+ mount(bow,"bow_grip")
+ for side in [-1,1]:
+  var arm=mount(bow,"limb")
+  arm.position.y=side*.119
+  limbs.append(arm)
+  strings.append(c.arms.part(bow,"strand"))
+ arrow=mount(bow,"arrow")
+ bend(0.,false)
+
+func bend(power,loaded):
+ var nock=Vector3(.033,.093,TIP.z+.48*power)
+ for i in 2:
+  var arm=limbs[i]
+  arm.basis=Basis(Vector3.BACK,PI if i==0 else 0.)*Basis(Vector3.RIGHT,.235*power)
+  var d=arm.transform*TIP-nock
+  strings[i].transform=Transform3D(Basis.looking_at(d.normalized(),Vector3.UP).scaled_local(Vector3(.49,.49,d.length())),nock)
+ var direction=Vector3(.017,.038,-1).normalized()
+ arrow.visible=loaded
+ arrow.transform=Transform3D(Basis.looking_at(direction)*Basis(Vector3.RIGHT,-PI*.5),nock+direction*LENGTH)
+ return nock

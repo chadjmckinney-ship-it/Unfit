@@ -131,7 +131,7 @@ func draw_card(slot):
  var x=b.position.x
  var y=b.position.y
  var active=index==selected
- var owned=game.inventory.has_item(r.id)
+ var owned=not r.has("quantity") and game.inventory.has_item(r.id)
  var ready=game.can_craft(r)
  var bg=Color("173e49" if active else "102735")
  canvas.draw_rect(b.get_rect(),Color("215062") if b.is_hovered() else bg)
@@ -161,7 +161,7 @@ func details(r):
  text_at(890,222,r.name,24,WHITE,hud.bold,269)
  draw_multiline_string(hud.regular,Vector2(891,250),r.desc,HORIZONTAL_ALIGNMENT_LEFT,258,16,3,DIM)
  box(751,312,396,1,LINE)
- var owned=game.inventory.has_item(r.id)
+ var owned=not r.has("quantity") and game.inventory.has_item(r.id)
  tag(751,341,"MATERIALS USED" if owned else ("PACK + STORAGE" if linked else "MATERIALS"))
  if owned:
   text_at(1035,341,"COST",14,DIM,hud.mono,112,HORIZONTAL_ALIGNMENT_RIGHT)
@@ -178,7 +178,7 @@ func details(r):
   var count=line[2]
   var want=line[3]
   var shortfall=0 if owned else maxi(0,want-count)
-  var y=377+row*38
+  var y=377+row*mini(38,92/maxi(1,rows.size()-1))
   box(751,y-12,10,10,Color(line[1]))
   text_at(771,y,line[0],18,RED if shortfall else WHITE,hud.bold)
   if owned:

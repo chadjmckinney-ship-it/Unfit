@@ -2,7 +2,10 @@ extends SceneTree
 # Turns art/arms.json into models/arms.res: one mesh per part, each surface named by its material.
 # Run:  godot --headless --path . -s art/bake_arms.gd
 func _init():
- var all=JSON.parse_string(FileAccess.get_file_as_string("res://art/arms.json"))
+ # Weapon art uses the same vertex format and material indices as the gloves.
+ var name_tag="cinder_weapons" if "--weapons" in OS.get_cmdline_user_args() else "arms"
+ var source=OS.get_cmdline_user_args()[1] if name_tag=="cinder_weapons" else "res://art/arms.json"
+ var all=JSON.parse_string(FileAccess.get_file_as_string(source))
  var out=Resource.new()
  var parts={}
  for part in all:
@@ -32,5 +35,5 @@ func _init():
    im.surface_set_name(im.get_surface_count()-1,kind)
   parts[part]=im
  out.set_meta("parts",parts)
- print("BAKED arms ",ResourceSaver.save(out,"res://models/arms.res",ResourceSaver.FLAG_COMPRESS)," ",parts.keys())
+ print("BAKED ",name_tag," ",ResourceSaver.save(out,"res://models/%s.res"%name_tag,ResourceSaver.FLAG_COMPRESS)," ",parts.keys())
  quit()
