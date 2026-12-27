@@ -13,7 +13,9 @@ var current_tab=null
 var row_height=0
 var canvas:Control=self
 
-func setup_grid(g,area):
+var panel_extent
+func setup_grid(g,area,extent):
+ panel_extent=extent
  game=g
  hud=g.hud
  hide()
@@ -43,10 +45,7 @@ func setup_grid(g,area):
  bar.hide()
 
 func layout():
- var area=get_viewport_rect().size
- var factor=minf(area.x/1280.,area.y/720.)
- scale=Vector2.ONE*factor
- position=(area-size*factor)*.5
+ hud.layout_panel(self,panel_extent)
 
 func hit(x,y,w,h,callback,parent=self):
  var b=Button.new()

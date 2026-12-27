@@ -1,5 +1,32 @@
 extends Control
 var game
+# Each screen uses the same 1280 x 720 coordinates. Limit growth by the
+# visible panel, not the unused margins of its design canvas.
+const DESIGN=Vector2(1280,720)
+const MIN_PERCENT=70
+const MAX_PERCENT=125
+const STEP_PERCENT=5
+var interface_scale=1.
+
+func set_interface_percent(value):
+ if not (value is int or value is float) or not is_finite(value): value=100
+ var percent=clampi(snappedi(roundi(value),STEP_PERCENT),MIN_PERCENT,MAX_PERCENT)
+ if is_equal_approx(interface_scale,percent*.01): return
+ interface_scale=percent*.01
+ for screen in [game.pack,game.provisions,game.catalog,game.workbench,game.forge]:
+  screen.layout()
+ queue_redraw()
+
+func fit(area,extent):
+ var base=minf(area.x/DESIGN.x,area.y/DESIGN.y)
+ return minf(base*interface_scale,minf(area.x/extent.x,area.y/extent.y))
+
+func layout_panel(screen,extent):
+ var area=screen.get_viewport_rect().size
+ screen.scale=Vector2.ONE*fit(area,extent)
+ screen.position=(area-DESIGN*screen.scale)*.5
+ screen.queue_redraw()
+
 var regular=SystemFont.new()
 var bold=SystemFont.new()
 var mono=SystemFont.new()
@@ -62,15 +89,41 @@ func projection(p):
  return (game.cam.unproject_position(p)-offset_hud)/factor
 var factor=1.
 var offset_hud=Vector2.ZERO
+var base_scale=1.
+const CENTER=Vector2(640,360)
+const TOP=Vector2(640,0)
+const BOTTOM=Vector2(640,720)
+
+# Pin each group to its edge of the original safe area. World markers use
+# the inverse of this same transform, keeping them on their 3D targets.
+func anchor_at(pivot,limit=1.25,shift_y=0.):
+ factor=base_scale*minf(interface_scale,limit)
+ offset_hud=get_viewport_rect().size*.5+(pivot-CENTER+Vector2(0,shift_y))*base_scale-pivot*factor
+ draw_set_transform(offset_hud,0,Vector2.ONE*factor)
+
+func map_layout():
+ var area=get_viewport_rect().size
+ factor=fit(area,Vector2(1240,704))
+ offset_hud=(area-DESIGN*factor)*.5
+
+# The compass occupies the gap between the two corner panels.
+func compass_min():
+ return 640.+(350.*interface_scale-640.)/minf(interface_scale,1.2)
+func compass_max():
+ return 640.+(640.-380.*interface_scale)/minf(interface_scale,1.2)
+
 func _draw():
  if not game: return
  var g=game
  if g.mode in ["menu","pause","pack","cook","catalog","bench","forge","core","fallen"]: return
  var size_px=get_viewport_rect().size
- factor=min(size_px.x/1280.,size_px.y/720.)
+ base_scale=minf(size_px.x/DESIGN.x,size_px.y/DESIGN.y)
+ factor=base_scale
  offset_hud=(size_px-Vector2(1280,720)*factor)*.5
  draw_set_transform(offset_hud,0,Vector2.ONE*factor)
  if g.mode=="map":
+  map_layout()
+  draw_set_transform(offset_hud,0,Vector2.ONE*factor)
   g.rescue.chart.draw_map(self,g.rescue)
   return
  if g.mode=="intro":
@@ -108,9 +161,12 @@ func _draw():
   return
 
  if g.mode=="name":
+  anchor_at(CENTER)
   name_screen(g)
   return
+ anchor_at(CENTER)
  creature_bars(g)
+ anchor_at(Vector2.ZERO)
  var t=fmod(g.elapsed,g.Clock.DAY)
  var cold=t>=g.Clock.SUNSET
  panel(26,24,315,118)
@@ -122,8 +178,8 @@ func _draw():
  for i in 3:
   var yy=96+i*19
   label(44,yy,["HEALTH","HEAT","STAMINA"][i],DIM)
-  # Health and stamina bars get longer when you are well fed (150 and 160 are the most food can give)
-  var full=196.*[g.combat.max_health()/150.,1.,g.food.max_stamina()/160.][i]
+  # Reserve room for two dishes and a drink, even with later tiers of food.
+  var full=196.*minf(1.,[g.combat.max_health()/125.,1.,g.food.max_stamina()/175.][i])
   rect(125,yy-9,full,7,Color("294151"))
   rect(125,yy-9,full*clampf([g.combat.health/g.combat.max_health(),g.warmth/100.,g.stamina/g.food.max_stamina()][i],0.,1.),7,[Color("ff6f61"),ORANGE,ICE][i])
  meal_slots(26,148)
@@ -133,6 +189,7 @@ func _draw():
   var penalty=roundi(100.*(1.-cap.recovery()))
   var hint="Stamina regen -%d%%"%penalty if penalty>0 else "Seek clear air" if cap.concentration>.48 else "Breathing clear"
   label(38,208,warning+" / "+hint,ORANGE if cap.concentration>.48 else ICE)
+ anchor_at(Vector2(1280,0))
  panel(909,24,346,130)
  var env_tag="SHELTERED" if g.shelter.sheltered else ("ROOF ONLY" if g.shelter.roof else "OUTSIDE")
  if g.shelter.warm_heater: env_tag+="  •  WARM"
@@ -164,6 +221,7 @@ func _draw():
  for i in 4:
   rect(929+i*78,127,72,4,ICE if i<prog else Color("405764"))
  if g.building:
+  anchor_at(BOTTOM,1.025)
   var supply=g.inventory.stock()
   for i in supply.size():
    var x=26+i*104
@@ -171,6 +229,7 @@ func _draw():
    txt(Vector2(x+8,612),RESOURCES[i],12,PALE,mono)
    txt(Vector2(x+51,614),str(supply[i]),18,Color(g.TINT[i]),bold,HORIZONTAL_ALIGNMENT_RIGHT,41)
   if g.builder.ghost_type=="core" and g.world.rescued:
+   anchor_at(CENTER)
    core_preview(g)
    var center_point=g.Settlement.flat(g.builder.preview_pos)
    var hint="100 m radius    /    Build a homestead here"
@@ -181,6 +240,7 @@ func _draw():
      break
    rect(368,392,544,34,PANEL)
    txt(Vector2(368,414),hint,16,ICE,mono,HORIZONTAL_ALIGNMENT_CENTER,544)
+  anchor_at(BOTTOM,1.025)
   rect(660,585,595,44,PANEL)
   rect(660,585,156,44,ICE)
   txt(Vector2(674,613),"TAB   Catalog",18,Color("071c25"),bold)
@@ -205,6 +265,7 @@ func _draw():
    var price=g.builder.cost_text(pd.cost) if not pd.has("parts") else ("Ready to build" if can_pay else "Tab: materials")
    txt(Vector2(sx+8,by+43),price,12,PALE if can_pay else ORANGE,mono)
   if g.builder.aim_dismantle:
+   anchor_at(CENTER)
    var dname=g.builder.piece_def(g.builder.aim_dismantle.id).name
    var dtxt="RMB    Dismantle "+dname
    var dw=mono.get_string_size(dtxt,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+30
@@ -212,6 +273,7 @@ func _draw():
    txt(Vector2(0,509),dtxt,15,ORANGE,mono,HORIZONTAL_ALIGNMENT_CENTER,1280)
  else:
   toolbar(g)
+ anchor_at(CENTER)
  if g.scanner>0.:
   var srange=g.scan_range()
   var nearby=[]
@@ -244,6 +306,7 @@ func _draw():
    drawn.append(xy)
    rect(xy.x-98,xy.y-37,196,25,PANEL)
    label(xy.x-90,xy.y-19,g.inventory.defs[crop.id].name+"  %dm"%ceili(row[0]),ORANGE)
+  anchor_at(TOP,1.2)
   rect(504,24,272,34,PANEL)
   label(521,46,"SCANNING   /   %d s   •   %d m"%[ceili(g.scanner),int(srange)])
  # Compass marker to nearest beacon, workbench, or foundation
@@ -251,14 +314,16 @@ func _draw():
  if not anchor: anchor=g.builder.nearest_piece(g.pos,"beacon",999.0)
  if not anchor: anchor=g.builder.nearest_piece(g.pos,"workbench",999.0)
  if not anchor: anchor=g.builder.nearest_piece(g.pos,"foundation",999.0)
+ anchor_at(Vector2(1280,0))
  var tracking=g.rescue.draw_navigation(self)
  if anchor and not tracking:
   var diff=anchor.pos-g.pos
   var heading=atan2(g.aim.cross(Vector3.UP).dot(diff),g.aim.dot(diff))
   if diff.length()>5.5:
-   var x=clamp(640+heading*310,410,846)
+   var x=clampf(640+heading*310,compass_min()+55,compass_max()-55)
    rect(x-55,72,110,28,PANEL)
    label(x-47,91,("< " if heading<-.62 else "")+"BASE %dm"%ceili(diff.length())+(" >" if heading>.62 else ""))
+ anchor_at(CENTER)
  draw_circle(Vector2(640,360),4,Color("082331"))
  draw_circle(Vector2(640,360),2.45,ICE if (g.container_target or g.target or g.harvest_target or (g.building and g.valid_site)) else PALE)
  if g.harvest_progress>0.01 and g.harvest_target:
@@ -267,14 +332,21 @@ func _draw():
   rect(640-bw2*.5+2,390,(bw2-4)*clampf(g.harvest_progress,0.,1.),6,ORANGE if g.harvest_target.kind!="rock" else ICE)
  if g.prompt!="":
   var w=bold.get_string_size(g.prompt,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x+40
+  anchor_at(CENTER,minf(1.04,1250./w))
   rect(640-w*.5,435,w,44,PANEL)
   center(464,g.prompt,19,ORANGE if g.building and not g.valid_site else ICE,bold)
+ # Keep comms just above the toolbar, even when the ten slots grow taller.
+ var carrying=g.rescue.stage==g.rescue.CARRYING and g.message_time>0
+ anchor_at(DESIGN if carrying else Vector2(0,720),1.,-84.*maxf(0.,interface_scale-1.))
  if g.message_time>0:
   if g.building:
+   var top=(222. if cap.concentration>.48 or cap.exposure>.015 else 192.)*interface_scale
+   anchor_at(Vector2(0,211),1.,maxf(0.,top-211.))
    panel(26,211,440,135)
    label(44,238,g.channel)
    draw_multiline_string(regular,Vector2(44,264),g.message,HORIZONTAL_ALIGNMENT_LEFT,403,17,4,PALE)
-  elif g.rescue.stage==g.rescue.CARRYING: comms(Vector2(579,510),g.channel,g.message,675)
+  elif carrying:
+   comms(Vector2(579,510),g.channel,g.message,675)
   else: comms(Vector2(26,510),g.channel,g.message,675)
  elif not cold and g.weather.rain>.06 and not g.weather.dry and g.warmth<97.:
   rect(26,520 if g.building else 581,420,45,PANEL)
@@ -287,45 +359,52 @@ func clock(secs):
  return "%d:%02d"%[int(secs)/60,int(secs)%60]
 func meal_slots(x,y):
  var f=game.food
- for i in f.SLOTS:
+ for i in f.SLOTS+1:
   var sx=x+i*106
+  var drink=i==f.SLOTS
+  var tone=ORANGE if drink else ICE
+  var m=f.serving(i)
   rect(sx,y,103,38,PANEL)
-  if i<f.active.size():
-   var m=f.active[i]
+  if m:
    var d=f.def(m.id)
-   txt(Vector2(sx+8,y+16),d.short,12,PALE,mono)
-   txt(Vector2(sx+60,y+16),clock(m.left),12,ORANGE if m.left<30. else DIM,mono)
+   txt(Vector2(sx+8,y+16),d.short,12,tone,mono)
+   txt(Vector2(sx+57,y+16),clock(ceili(m.left)),12,ORANGE if m.left<30. else PALE,mono)
    rect(sx+8,y+26,87,4,Color("294151"))
-   rect(sx+8,y+26,87.*clampf(m.left/d.secs,0.,1.),4,ICE)
-  else: txt(Vector2(sx+8,y+24),"NO MEAL",12,Color("6f8592"),mono)
- var i=0
- for id in f.drinks:
-  var sx=x+i%3*106
-  var sy=y+42+i/3*29
-  rect(sx,sy,103,26,PANEL)
-  txt(Vector2(sx+7,sy+17),f.def(id).short,12,PALE,mono)
-  txt(Vector2(sx+60,sy+17),clock(ceili(f.drinks[id])),12,ORANGE,mono)
-  rect(sx,sy+24,103*clampf(f.drinks[id]/f.def(id).secs,0.,1.),2,ORANGE)
-  i+=1
+   rect(sx+8,y+26,87.*clampf(m.left/d.secs,0.,1.),4,tone)
+  else:
+   txt(Vector2(sx+8,y+23),"DRINK" if drink else "FOOD %d"%(i+1),13,DIM,mono)
+   rect(sx+8,y+29,87,2,Color(tone,.35))
 
 const RESOURCES=["TIMBER","STONE","REED","ALLOY","CRYS","HIDE"]
 func toolbar(g):
  var inv=g.inventory
  var held=g.combat.WEAPONS[g.combat.held].id
  var start=640.-(inv.hotbar.size()*68-5)*.5
- # Compact resource counters and key reminders flank the centered toolbar.
- rect(26,636,263,63,PANEL)
+ # Switch to narrower side columns when enlarged slots need the space.
+ anchor_at(Vector2(0,720))
+ var compact=interface_scale>1.
+ var columns=2 if compact else 3
+ var side_width=152 if compact else 263
+ var margin=14 if compact else 26
+ rect(margin,636,side_width,63,PANEL)
  for i in g.bag.size():
-  var x=32+i%3*86
-  var y=659+i/3*27
-  txt(Vector2(x,y),RESOURCES[i],11,DIM,mono)
-  txt(Vector2(x+40,y),str(g.bag[i]),14,Color(g.TINT[i]),bold,HORIZONTAL_ALIGNMENT_RIGHT,39)
- rect(991,636,263,63,PANEL)
- txt(Vector2(1003,659),"LMB Harvest   E Use   TAB Pack",14,PALE,mono)
- txt(Vector2(1003,685),"Q Scan   B Build   F Light",14,PALE,mono)
+  var x=margin+6+i%columns*(73 if compact else 86)
+  var y=(652 if compact else 659)+i/columns*(20 if compact else 27)
+  txt(Vector2(x,y),RESOURCES[i],10 if compact else 11,DIM,mono)
+  txt(Vector2(x+(36 if compact else 40),y),str(g.bag[i]),13 if compact else 14,Color(g.TINT[i]),bold,HORIZONTAL_ALIGNMENT_RIGHT,34 if compact else 39)
+ anchor_at(DESIGN)
+ var right=1280-margin-side_width
+ rect(right,636,side_width,63,PANEL)
+ if compact:
+  for i in 3:
+   txt(Vector2(right+7,652+i*20),["LMB Cut    E Use","TAB Pack   Q Scan","B Build    F Light"][i],13,PALE,mono)
+ else:
+  txt(Vector2(1003,659),"LMB Harvest   E Use   TAB Pack",14,PALE,mono)
+  txt(Vector2(1003,685),"Q Scan   B Build   F Light",14,PALE,mono)
  if inv.weight>inv.max_kg():
-  rect(991,603,263,28,PANEL)
-  label(1003,623,"HEAVY PACK   /   WALK ONLY",ORANGE)
+  rect(right,603,side_width,28,PANEL)
+  label(right+12,623,"HEAVY PACK" if compact else "HEAVY PACK   /   WALK ONLY",ORANGE)
+ anchor_at(BOTTOM)
  for i in inv.hotbar.size():
   var id=inv.hotbar[i]
   var on=id==held or (id=="cutter_mk2" and held=="cutter" and g.has_gear(id))
@@ -359,6 +438,9 @@ func draw_item(target,id,p,s):
 func boss_bar(g):
  var b=g.strider
  if not b.engaged() or b.dist()>150.: return
+ # Fit the boss bar between the two upper panels, below the compass.
+ var bar_scale=minf(interface_scale,(1280.-760.*interface_scale)/420.)
+ anchor_at(TOP,bar_scale,112.*(minf(interface_scale,1.2)-bar_scale))
  panel(430,112,420,37,ORANGE)
  var word={"down":"DOWN","charge_up":"CHARGING","charge":"CHARGING","stomp_up":"STOMP","square":"CORNERED"}.get(b.state,"RUNNING")
  label(444,130,"THE STRIDER")
@@ -366,6 +448,7 @@ func boss_bar(g):
  rect(444,137,392,5,Color("294151"))
  var fill=b.cut if b.state=="down" and not b.relay else (b.hp/b.HEALTH if b.state=="down" else b.wind/100.)
  rect(444,137,392*clampf(fill,0.,1.),5,(ORANGE if not b.relay else Color("ff6f61")) if b.state=="down" else ICE)
+ anchor_at(CENTER)
  if b.state in ["charge_up","charge","stomp_up"]: threat(g,b.p,b.state=="charge" or b.t<=b.LOCK)
 func creature_bars(g):
  boss_bar(g)
@@ -374,7 +457,9 @@ func creature_bars(g):
   rect(562,390,156*clampf(g.strider.work_left if g.strider.relay else g.strider.cut,0.,1.),6,ORANGE)
  if g.combat.flash>0.:
   var a=g.combat.flash*.42
+  draw_set_transform((get_viewport_rect().size-DESIGN*base_scale)*.5,0,Vector2.ONE*base_scale)
   for r in [[-1000,-1000,3280,1034],[-1000,686,3280,1034],[-1000,-1000,1034,2720],[1246,-1000,1034,2720]]: rect(r[0],r[1],r[2],r[3],Color(1.,.25,.18,a))
+  anchor_at(CENTER)
  if g.creatures.working and is_instance_valid(g.carcass):
   rect(560,388,160,10,PANEL)
   rect(562,390,156*clampf(g.carcass.work,0.,1.),6,ORANGE)

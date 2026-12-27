@@ -65,6 +65,8 @@ func until(c,states,secs=12.,each=null):
 func arm(on):
  g.gear.erase("spear")
  g.gear.erase("sling")
+ # Spare weapons now live in pack slots. This fixture restores them after the test.
+ for id in ["spear","sling"]: g.inventory.subtract(g.inventory.slots,id,1)
  if on: g.gear.spear=true
  g.combat.held=1 if on else 0
 

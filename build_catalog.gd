@@ -26,7 +26,7 @@ const DETAILS={
  "slope_wall_r":"Right-hand sloped timber wall fill with outward rake overhang for gable ends.",
  "stairs":"Connect two floors with a flight of timber steps.",
  "workbench":"Craft weapons, clothing and tool upgrades. Leave Build Mode and press E at the bench.",
- "heater":"Warm the area and cook meals. Leave Build Mode and press E nearby to cook.",
+ "heater":"Warm the area. Press E to cook roast capfruit, seared haunch or ember ribs.",
  "core":"Rescue Issa first. Place near a sheltered, heated bed and a workbench. Press E to manage.",
  "bed":"Rest after sunset. Add a roof, walls and a nearby heater to house a settlement.",
  "beacon":"Pick up the survivors’ distress call. Leave Build Mode and press E to listen.",
@@ -76,7 +76,7 @@ var linked=false
 var close_button
 
 func setup(g):
- setup_grid(g,Rect2(Vector2(94,224),GRID_SIZE))
+ setup_grid(g,Rect2(Vector2(94,224),GRID_SIZE),Vector2(1172,664))
  setup_strip(scroll,tabs,Vector2(94,116),56)
  setup_strip(filter_strip,filters,Vector2(94,171),49)
  for i in game.builder.CATS.size():
@@ -331,6 +331,7 @@ func draw_details(d):
    if d.cost[k]<=0: continue
    var available=int(supply[k]/d.cost[k])
    count=available if count<0 else mini(count,available)
-  box(853,604,309,1,LINE)
-  if d.id=="core" and not game.world.rescued: tag(853,632,"LOCKED    /    RESCUE ISSA",RED)
-  elif count>=0: tag(853,632,"CAN BUILD    ×%d"%count,ICE if count>0 else RED)
+  var low=12 if row==3 else 0 # room for a third material
+  box(853,604+low,309,1,LINE)
+  if d.id=="core" and not game.world.rescued: tag(853,632+low,"LOCKED    /    RESCUE ISSA",RED)
+  elif count>=0: tag(853,632+low,"CAN BUILD    ×%d"%count,ICE if count>0 else RED)

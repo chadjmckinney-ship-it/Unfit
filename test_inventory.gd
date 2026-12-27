@@ -50,7 +50,7 @@ static func verify(g):
    "hide","silk_reed": assert(inv.transfer(chest,false,i))
  assert(pile.node.get_node("Contents").get_child_count()>0)
  assert(inv.insert(large.stock,"hide",20)==0)
- assert(inv.stock()==[10,0,0,1,0,0] and not g.food.can_cook(g.food.def("roast")))
+ assert(inv.stock()==[10,0,0,1,0,0] and not g.food.can_cook(g.food.def("roast"),"heater"))
  b.place_piece("core",p,0.)
  var link=b.place_piece("core",p+Vector3.RIGHT*90.,0.)
  assert(inv.network().is_empty())
@@ -67,7 +67,7 @@ static func verify(g):
  assert(inv.spend(b.piece_def("chest").cost) and g.bag[0]==4)
  assert(inv.spend(b.piece_def("chest").cost) and g.bag[0]==0 and inv.total(rack.stock,"timber")==98)
  assert(not g.food.press_juice(-1) and g.food.pantry.capfruit==1 and inv.total(food.stock,"capfruit")==6)
- assert(g.food.cook(g.food.def("roast"),2))
+ assert(g.food.cook(g.food.def("roast"),"heater",2))
  assert(g.food.pantry.roast==2 and g.food.pantry.capfruit==0 and inv.total(food.stock,"capfruit")==3)
  assert(g.craft_recipe(g.RECIPES.find_custom(func(r): return r.id=="field_pack")))
  assert(inv.used(chest.stock)==0 and g.bag[3]==0 and inv.slots.size()==56)
@@ -102,6 +102,7 @@ static func verify(g):
  b.remove_piece(b.cores[0])
  assert(inv.network().is_empty())
  verify_toolbar(g)
+ verify_equipment(g)
  assert(g.records.write_slot(g.save_path,original) and g.load_game())
  print("PASS pack, overflow, 8 storage types, Core links, atomic building/cooking/crafting, saves")
 
@@ -186,11 +187,55 @@ static func verify_outpost(g):
  assert(inv.bulk(legacy,true) and inv.total(inv.slots,"hide")==640)
  assert(inv.transfer(legacy,false,inv.slots.find(["hide",20]),23))
 
+# Isolated from the caller's save. This also exercises a pre-slot save with
+# every weapon flagged as equipped and no spare pack space.
+static func verify_equipment(g):
+ var inv=g.inventory
+ var fight=g.combat
+ g.gear={"spear":true,"sling":true,"grader":true,"shell_guard":true}
+ fight.held=1
+ inv.slots=inv.empty(40)
+ for i in 40: inv.slots[i]=["hide",20]
+ inv.publish()
+ assert(g.save_game() and g.load_game())
+ inv=g.inventory
+ fight=g.combat
+ assert(inv.worn("Main hand")=="spear" and fight.guard_active())
+ assert(not g.has_gear("sling") and not g.has_gear("grader"))
+ var bag=inv.drops.filter(func(d): return inv.total(d.stock,"sling")==1)[0]
+ assert(inv.total(bag.stock,"grader")==1 and inv.total(inv.slots,"hide")==800)
+ assert(not inv.unwear("spear") and g.has_gear("spear"))
+ assert(inv.transfer(bag,false,0) and inv.transfer(bag,true,bag.stock.find(["sling",1])))
+ assert(inv.used(inv.slots)==40)
+ var weight=inv.weight
+ var rows=inv.Gear.compare(inv,"spear","sling")
+ assert(rows.has(["Damage",15,10]) and rows.has(["Stamina cost",6,0]))
+ assert(inv.use("sling",0) and inv.slots[0]==["spear",1])
+ assert(is_equal_approx(weight,inv.weight) and inv.worn("Ammo")=="stone")
+ assert(not fight.guard_active() and fight.block_cost()==10 and inv.worn("Off hand")=="shell_guard")
+ assert(not inv.use("cutter") and inv.worn("Main hand")=="sling")
+ assert(g.save_game() and g.load_game())
+ inv=g.inventory
+ assert(inv.worn("Main hand")=="sling" and inv.slots[0]==["spear",1])
+ assert(inv.use("spear") and g.combat.guard_active() and g.combat.block_cost()==5)
+ assert(inv.worn("Ammo")=="" and inv.slots[0]==["sling",1])
+ assert(not inv.exchange("Body","sling",0) and inv.slots[0]==["sling",1])
+ inv.slots[2]=["hide_vest",1]
+ inv.publish()
+ assert(inv.wear("hide_vest",2) and inv.worn("Body")=="hide_vest")
+ assert(inv.unwear("hide_vest",2) and inv.slots[2]==["hide_vest",1])
+ assert(inv.worn("Body")=="" and g.combat.damage_reduction()==0)
+ assert(inv.transfer(inv.drops[-1],false,2))
+ assert(inv.use("cutter") and inv.total(inv.slots,"spear")==1)
+ assert(inv.worn("Main hand")=="cutter" and not inv.unwear("cutter"))
+ print("PASS equipment comparisons, full pack exchanges, legacy gear, guard, ammo and reload")
+
 static func verify_toolbar(g):
  assert(g.save_game())
  var old=g.records.read_slot(g.save_path)
  var keys=["spear","cutter","sling","grader","broth","","roast","coffee"]
- old.inventory.hotbar=keys
+ old.inventory.hotbar=keys.duplicate()
+ old.inventory.hotbar[5]="reed_heart"
  old.food.erase("drinks")
  old.food.coffee_left=42.
  assert(g.records.write_slot(g.save_path,old) and g.load_game())
@@ -213,10 +258,13 @@ static func verify_toolbar(g):
  assert(f.press_juice(fruit) and f.pantry.capfruit==4 and f.pantry.juice==1)
  assert(inv.transfer(cupboard,false,inv.slots.find(["juice",1])))
  assert(not inv.use("juice") and inv.transfer(cupboard,true,cupboard.stock.find(["juice",1])))
- for id in ["roast","stew","broth"]: assert(inv.use(id))
+ for id in ["roast","stew"]: assert(inv.use(id))
+ assert(not inv.use("broth") and g.pack.pending_food.id=="broth")
+ g.pack.resolve_food(0)
+ assert(g.mode=="play" and f.active[0].id=="broth" and f.active[1].id=="stew" and f.pantry.broth==0)
  var held=g.combat.held
  assert(inv.use(inv.hotbar[8]) and inv.hotbar[8]=="juice")
- assert(f.active.size()==3 and f.drinks.juice==120. and g.combat.held==held)
+ assert(f.active.size()==2 and f.drinks=={"juice":600.} and g.combat.held==held)
  f.tick(30.)
  assert(inv.transfer(cupboard,false,inv.slots.find(["coffee",3]),-1,1))
  inv.leave("coffee",1)
@@ -227,11 +275,60 @@ static func verify_toolbar(g):
  assert(inv.use("coffee") and not f.seen.has("last_coffee"))
  assert(inv.bulk(inv.drops[0],true))
  assert(inv.use("coffee") and g.message==f.LAST_COFFEE)
- assert(f.drinks.juice==90. and f.drinks.coffee==120. and is_equal_approx(f.recovery(),2.65))
+ assert(f.drinks=={"coffee":600.} and is_equal_approx(f.recovery(),2.4))
  assert(g.load_game())
  f=g.food
- assert(f.seen.has("last_coffee") and f.first_line("coffee")=="" and f.drinks.size()==2)
- f.tick(91.)
+ assert(f.seen.has("last_coffee") and f.first_line("coffee")=="" and f.drinks.size()==1)
+ f.tick(571.)
  assert(not f.drinks.has("juice") and f.drinks.coffee==29.)
  assert(f.press_juice(-1) and g.inventory.use(g.inventory.hotbar[8]))
+ assert(f.drinks=={"juice":600.} and f.active.size()==2)
+ verify_food_slots(g)
  print("PASS 8 to 10 shortcuts, pressing juice, drink timers, stash checks, last coffee and reload")
+
+static func verify_food_slots(g):
+ var f=g.food
+ var inv=g.inventory
+ f.deserialize({"active":[{"id":"mash","left":9},{"id":"roast","left":31},{"id":"stew","left":29}],
+  "drinks":{"coffee":17,"juice":90}},g.last_day_num)
+ assert(f.active.size()==2 and f.serving(0).id=="roast" and f.serving(1).id=="stew")
+ assert(f.drinks=={"coffee":17.})
+ f.tick(31.)
+ assert(f.active.is_empty() and f.drinks.is_empty())
+ f.deserialize({"active":[{"id":"reed_heart","left":4},{"id":"emberroot","left":5}]},g.last_day_num)
+ assert(f.max_stamina()==85. and is_equal_approx(f.cold_resist(),.15))
+ f.tick(5.)
+ f.pantry.merge({"roast":1,"seared":1,"ribs":2,"capfruit":3,"reed_heart":1,"emberroot":1,"haunch":1},true)
+ inv.restore(null)
+ g.open_screen("pack")
+ for id in ["reed_heart","emberroot","haunch"]:
+  var slot=inv.slots.find([id,1])
+  assert(slot>=0 and not inv.assign_key(5,id) and not inv.use(id) and f.eat(id)=="none")
+  assert("Eat" not in g.pack.actions(["pack",slot]))
+ g.pack.close()
+ assert(f.pantry.reed_heart==1 and f.pantry.emberroot==1 and f.active.is_empty())
+ assert(not f.cook(f.def("juice"),"outpost_range") and not f.cook(f.def("ember_tea"),"outpost_hearth"))
+ assert(f.cook(f.def("ember_tea"),"outpost_range") and f.pantry.emberroot==0 and f.pantry.capfruit==2)
+ assert(inv.use("seared") and inv.use("ribs") and g.combat.max_health()==125.)
+ assert(f.serving(0).left==900. and f.serving(1).left==1200.)
+ f.tick(14.)
+ assert(inv.use("ribs") and f.serving(1).left==1200. and f.serving(0).left==886.)
+ assert(inv.use("ember_tea") and is_equal_approx(f.cold_resist(),.35))
+ assert(f.max_stamina()==95. and f.serving(2).left==600.)
+ g.open_screen("pack")
+ var source=inv.slots.find(["capfruit",2])
+ assert(not inv.use("capfruit",source) and f.pantry.capfruit==2)
+ g.pack.resolve_food(1)
+ assert(g.mode=="pack" and f.pantry.capfruit==1 and inv.slots[source]==["capfruit",1])
+ assert(f.serving(1).left==300. and f.serving(0).id=="seared" and f.serving(2).id=="ember_tea")
+ assert(not inv.use("roast"))
+ g.pack.resolve_food(0)
+ assert(f.max_stamina()==145. and g.combat.max_health()==70.)
+ g.pack.close()
+ f.tick(300.)
+ assert(f.active.size()==1 and f.serving(0).id=="roast" and f.serving(2).left==300.)
+ f.tick(300.)
+ assert(f.drinks.is_empty() and f.max_stamina()==110.)
+ f.tick(300.)
+ assert(f.active.is_empty() and f.max_stamina()==f.BASE_STAMINA)
+ print("PASS two health foods, two stamina foods, mixed pair, swap, refresh, tea, legacy timers and expiry")

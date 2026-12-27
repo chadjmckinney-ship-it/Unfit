@@ -24,6 +24,7 @@ var prefs=ConfigFile.new()
 var sensitivity=1.
 var inverted=false
 var display_title
+var scaling=false
 var gradient=Gradient.new()
 var ui_font=SystemFont.new()
 var timer=0.
@@ -45,7 +46,8 @@ func setup(g):
  home()
 
 func layout():
- var s=minf(size.x/1280.,size.y/720.)
+ var extent=Vector2(1160,648) if current in ["home","paused"] else Vector2(792,596)
+ var s=game.hud.fit(size,extent)
  pane.scale=Vector2.ONE*s
  pane.position=((size-pane.size*s)*.5).round()
  queue_redraw()
@@ -86,9 +88,21 @@ func _draw():
   draw_rect(Rect2(252,70,776,2),Color("49777d"))
   draw_rect(Rect2(252,70,98,3),ICE)
   draw_line(Vector2(292,192),Vector2(988,192),Color("304958"))
+  if current=="settings":
+   # Show an actual-size HUD sample even while the slider track is stationary.
+   var zoom=game.hud.interface_scale*minf(size.x/1280.,size.y/720.)
+   var origin=pane.position+Vector2(986,142)*pane.scale
+   draw_set_transform(origin,0,Vector2.ONE*zoom)
+   draw_rect(Rect2(-208,-22,208,44),Color("102c3b"))
+   draw_rect(Rect2(-208,-22,3,44),ICE)
+   draw_string(game.hud.mono,Vector2(-194,4),"PREVIEW",HORIZONTAL_ALIGNMENT_LEFT,-1,15,SOFT)
+   draw_rect(Rect2(-121,-5,107,8),Color("294151"))
+   draw_rect(Rect2(-121,-5,82,8),Color("ff6f61"))
 
 func start_page(which):
  current=which
+ scaling=false
+ layout()
  for child in pane.get_children():
   pane.remove_child(child)
   child.queue_free()
@@ -477,6 +491,8 @@ func erase(r):
  else: notice.text="Save changed or is unavailable. Go back and check the list."
 
 func apply_prefs():
+ game.hud.set_interface_percent(prefs.get_value("video","interface_percent",100))
+ layout()
  if game.weather.audio: game.weather.audio.volume=clampf(float(prefs.get_value("audio","ambience",.72)),0.,1.)
  sensitivity=clampf(float(prefs.get_value("controls","sensitivity",1.)),.25,3.)
  inverted=bool(prefs.get_value("controls","invert",false))
@@ -510,38 +526,65 @@ const GRAPHICS=["Low","Medium","High","Ultra"]
 func graphics_level():
  return clampi(int(prefs.get_value("video","quality",2)),0,GRAPHICS.size()-1)
 
+func interface_change(value,amount):
+ game.hud.set_interface_percent(value)
+ amount.text="%d%%"%roundi(value)
+ prefs.set_value("video","interface_percent",roundi(value))
+ if prefs.save(store.CONFIG)!=OK: notice.text="Could not save settings to disk."
+ # A track click can fire value_changed before drag_started.
+ queue_redraw()
+ finish_scale.call_deferred()
+
+func finish_scale():
+ if not scaling: layout()
+
 func settings():
  start_page("settings")
  heading("SYSTEM   /   PREFERENCES","Settings")
- for i in 5:
-  words(["Display mode","Graphics quality","Mouse sensitivity","Invert vertical look","Controls"][i],292,228+i*62,311,19,WHITE,game.hud.bold)
- display_title=button("Fullscreen" if prefs.get_value("video","fullscreen",false) else "Windowed",675,221,311,44,fullscreen)
+ var labels=["Display mode","Graphics quality","Interface scale","Mouse sensitivity","Invert vertical look","Controls","Environmental sound"]
+ for i in labels.size():
+  words(labels[i],292,212+i*51,245,19,WHITE,game.hud.bold)
+ display_title=button("Fullscreen" if prefs.get_value("video","fullscreen",false) else "Windowed",675,206,311,42,fullscreen)
  var quality=graphics_level()
  for i in GRAPHICS.size():
-  var option=button(GRAPHICS[i],548+i*111,283,105,44,choose_quality.bind(i),i==quality)
+  var option=button(GRAPHICS[i],548+i*111,257,105,42,choose_quality.bind(i),i==quality)
   if i==3: option.tooltip_text="Dense foliage, longer shadows and indirect light in Landfall"
+ var ui=HSlider.new()
+ ui.name="InterfaceScale"
+ ui.min_value=game.hud.MIN_PERCENT
+ ui.max_value=game.hud.MAX_PERCENT
+ ui.step=game.hud.STEP_PERCENT
+ ui.value=roundi(game.hud.interface_scale*100)
+ ui.tooltip_text="Resize the HUD and menus. Large panels stop at the screen edges."
+ place(ui,675,308,230,42)
+ var size_label=words("%d%%"%roundi(ui.value),915,314,71,19,ICE,game.hud.mono,HORIZONTAL_ALIGNMENT_RIGHT)
+ ui.drag_started.connect(func(): scaling=true)
+ ui.drag_ended.connect(func(_changed):
+  scaling=false
+  layout())
+ ui.value_changed.connect(interface_change.bind(size_label))
+ button("Reset",548,310,102,38,func(): ui.value=100)
  var slider=HSlider.new()
  slider.min_value=.25
  slider.max_value=3.
  slider.step=.05
  slider.value=sensitivity
- place(slider,675,345,230,44)
- var amount=words("%d%%"%roundi(sensitivity*100),915,352,71,19,ICE,game.hud.mono,HORIZONTAL_ALIGNMENT_RIGHT)
+ place(slider,675,359,230,42)
+ var amount=words("%d%%"%roundi(sensitivity*100),915,365,71,19,ICE,game.hud.mono,HORIZONTAL_ALIGNMENT_RIGHT)
  slider.value_changed.connect(sensitivity_change.bind(amount))
- button("On" if inverted else "Off",675,407,311,44,toggle_y)
- button("View Controls",675,469,311,44,controls)
- words("Environmental sound",292,526,311,19,WHITE,game.hud.bold)
+ button("On" if inverted else "Off",675,410,311,42,toggle_y)
+ button("View Controls",675,461,311,42,controls)
  var sound=HSlider.new()
  sound.max_value=1.
  sound.step=.01
  sound.value=prefs.get_value("audio","ambience",.72)
- place(sound,675,521,230,39)
- var percent=words("%d%%"%roundi(sound.value*100),915,528,71,19,ICE,game.hud.mono,HORIZONTAL_ALIGNMENT_RIGHT)
+ place(sound,675,512,230,42)
+ var percent=words("%d%%"%roundi(sound.value*100),915,518,71,19,ICE,game.hud.mono,HORIZONTAL_ALIGNMENT_RIGHT)
  sound.value_changed.connect(func(value):
   percent.text="%d%%"%roundi(value*100)
   change("audio","ambience",value))
- notice=words("Changes save automatically.",492,575,493,16,SOFT)
- button("Back",292,562,148,48,back)
+ notice=words("Changes save automatically.",492,585,493,16,SOFT)
+ button("Back",292,573,148,48,back)
 
 func choose_quality(level):
  var ok=change("video","quality",level)

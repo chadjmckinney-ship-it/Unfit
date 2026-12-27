@@ -4,15 +4,16 @@ extends Node3D
 const BASE_HEALTH=60.
 const WEAPONS=[{"id":"cutter","name":"Cutter"},{"id":"spear","name":"Spear"},{"id":"sling","name":"Sling"},{"id":"grader","name":"Grader"}]
 const REACH=3.2
-const SPEAR_DAMAGE=15.
-const SPEAR_COST=6.
+const Gear=preload("res://equipment.gd")
+const SPEAR_DAMAGE=Gear.STATS.spear.Damage
+const SPEAR_COST=Gear.STATS.spear["Stamina cost"]
 # The thrust takes SWING seconds and connects at STRIKE
 const SWING=.46
 const STRIKE=.15
-const BLOCK_COST=10.
+const BLOCK_COST=Gear.BASE["Block cost"]
 # A Shardback shell on the off arm: cheaper blocks that stop more
-const GUARD_COST=5.
-const GUARD_LEAK=.1
+const GUARD_COST=Gear.STATS.shell_guard["Block cost"]
+const GUARD_LEAK=(100-Gear.STATS.shell_guard["Block strength"])*.01
 # Raise the block this soon before a bite to turn it aside
 const PARRY=.25
 const DODGE_COST=12.
@@ -61,11 +62,13 @@ func setup(game):
  pose(0.)
 
 func max_health(): return BASE_HEALTH+g.food.total("health")
-func block_cost(): return GUARD_COST if g.has_gear("shell_guard") else BLOCK_COST
+func guard_active(): return g.has_gear("shell_guard") and not g.inventory.off_hand_busy()
+func block_cost(): return GUARD_COST if guard_active() else BLOCK_COST
+func damage_reduction(): return Gear.STATS.hide_vest["Damage reduction"] if g.has_gear("hide_vest") else 0
 func has(id): return id=="cutter" or g.has_gear(id)
 
 func select(i):
- if has(WEAPONS[i].id): held=i
+ if g.inventory.has_item(WEAPONS[i].id): g.inventory.use(WEAPONS[i].id)
  else: g.say("Make a "+WEAPONS[i].name.to_lower()+" at a workbench first.",3.,"SUIT   /   TOOLS")
 
 func equip(id):
@@ -174,7 +177,7 @@ func attack():
  if held==1:
   if g.stamina<SPEAR_COST: return false
   g.stamina-=SPEAR_COST
-  cooldown=.6
+  cooldown=Gear.STATS.spear["Attack delay"]
   swing=1.
   strike=STRIKE
   return true
@@ -184,7 +187,7 @@ func attack():
    g.say("The sling needs stone. Mine a boulder with the cutter.",3.,"SUIT   /   TOOLS")
    return false
   g.bag[1]-=1
-  cooldown=.9
+  cooldown=Gear.STATS.sling["Attack delay"]
   swing=1.
   var ball=g.world.orb(self,Vector3.ZERO,Vector3.ONE*.13,"9bb1bf")
   var dir=-g.cam.global_basis.z
@@ -216,10 +219,10 @@ func fly(dt):
   var wall=space.intersect_ray(PhysicsRayQueryParameters3D.create(to_global(from),to_global(to),3))
   if not wall.is_empty() and (not struck or from.distance_to(to_local(wall.position))<from.distance_to(struck.position+Vector3.UP*.7)-.7): s.life=0.
   elif struck:
-   g.creatures.hurt(struck,10.,"sling")
+   g.creatures.hurt(struck,Gear.STATS.sling.Damage,"sling")
    s.life=0.
   elif g.strider.on_path(from,to):
-   g.strider.hurt(10.,"sling",to)
+   g.strider.hurt(Gear.STATS.sling.Damage,"sling",to)
    s.life=0.
   s.node.position=to
  for s in shots:
@@ -245,11 +248,11 @@ func take(amount,from,heavy=false):
    g.say("You hit it in the face at the exact moment it tried to eat you. It is reconsidering its career.",5.)
   return "parried"
  var result="hit"
- if g.has_gear("hide_vest"): amount*=.8
+ amount*=1.-damage_reduction()*.01
  var effort=block_cost()*(2. if heavy else 1.)
  if blocking and g.stamina>=effort and facing:
   g.stamina-=effort
-  amount*=.5 if heavy else (GUARD_LEAK if g.has_gear("shell_guard") else .25)
+  amount*=.5 if heavy else (GUARD_LEAK if guard_active() else .25)
   result="blocked"
   g.creatures.sound("clang")
   burst(hands,"ffd489",6)

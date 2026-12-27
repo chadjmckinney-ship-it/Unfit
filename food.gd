@@ -3,23 +3,32 @@ extends Node3D
 # Plants keep their own list and random seed so the saved world.nodes order never shifts.
 
 const BASE_STAMINA=75.
-const SLOTS=3
+const SLOTS=2
+const RAW=5.*60.
+const COOKED=15.*60.
+const PREPARED=20.*60.
+const DRINK=10.*60.
 const COLD_CAP=.6
 const LAST_COFFEE="That was the last coffee on this planet. I've recorded the date for historical purposes."
 
+const BASIC=["roast","seared","ribs"]
+const RECIPES={"heater":BASIC,"outpost_range":BASIC+["stew","broth","mash","ember_tea"]}
+
+# Raw ingredients retain their old effects for timers already running in older saves.
 # "tag" picks MARA's first-taste line.
 const FOODS=[
- {"id":"capfruit","name":"Capfruit","short":"FRUIT","need":{},"stamina":15,"recovery":0.,"cold":0.,"secs":180.,"tag":"capfruit"},
- {"id":"reed_heart","name":"Reed heart","short":"HEART","need":{},"stamina":10,"recovery":0.,"cold":0.,"secs":180.,"tag":""},
- {"id":"emberroot","name":"Emberroot","short":"EMBER","need":{},"stamina":0,"recovery":0.,"cold":.15,"secs":180.,"tag":"emberroot"},
- {"id":"roast","name":"Roast capfruit","short":"ROAST","need":{"capfruit":2},"health":10,"stamina":35,"recovery":0.,"cold":0.,"secs":360.,"tag":"capfruit"},
- {"id":"broth","name":"Reed broth","short":"BROTH","need":{"reed_heart":2},"health":10,"stamina":20,"recovery":.25,"cold":0.,"secs":360.,"tag":""},
- {"id":"mash","name":"Emberroot mash","short":"MASH","need":{"emberroot":2},"stamina":0,"recovery":0.,"cold":.35,"secs":360.,"tag":"emberroot"},
- {"id":"stew","name":"Deathworld stew","short":"STEW","need":{"capfruit":1,"reed_heart":1,"emberroot":1},"health":25,"stamina":30,"recovery":.15,"cold":.2,"secs":480.,"tag":""},
- {"id":"coffee","name":"Coffee","short":"COFFEE","drink":true,"need":{},"stamina":0,"recovery":1.,"cold":0.,"secs":120.,"tag":"coffee"},
- {"id":"juice","name":"Capfruit juice","short":"JUICE","drink":true,"press":true,"need":{"capfruit":2},"stamina":0,"recovery":.25,"cold":0.,"secs":120.,"tag":""},
- {"id":"seared","name":"Seared haunch","short":"SEARED","need":{"haunch":1},"stamina":0,"health":40,"recovery":0.,"cold":0.,"secs":360.,"tag":""},
- {"id":"ribs","name":"Ember ribs","short":"RIBS","need":{"haunch":1,"emberroot":1},"stamina":0,"health":25,"recovery":0.,"cold":.15,"secs":360.,"tag":"emberroot"}]
+ {"id":"capfruit","name":"Capfruit","short":"FRUIT","need":{},"stamina":15,"recovery":0.,"cold":0.,"secs":RAW,"tag":"capfruit"},
+ {"id":"reed_heart","name":"Reed heart","short":"HEART","raw":true,"need":{},"stamina":10,"recovery":0.,"cold":0.,"secs":RAW,"tag":""},
+ {"id":"emberroot","name":"Emberroot","short":"EMBER","raw":true,"need":{},"stamina":0,"recovery":0.,"cold":.15,"secs":RAW,"tag":"emberroot"},
+ {"id":"roast","name":"Roast capfruit","short":"ROAST","need":{"capfruit":2},"health":10,"stamina":35,"recovery":0.,"cold":0.,"secs":COOKED,"tag":"capfruit"},
+ {"id":"broth","name":"Reed broth","short":"BROTH","need":{"reed_heart":2},"health":10,"stamina":20,"recovery":.25,"cold":0.,"secs":COOKED,"tag":""},
+ {"id":"mash","name":"Emberroot mash","short":"MASH","need":{"emberroot":2},"stamina":0,"recovery":0.,"cold":.35,"secs":COOKED,"tag":"emberroot"},
+ {"id":"stew","name":"Deathworld stew","short":"STEW","need":{"capfruit":1,"reed_heart":1,"emberroot":1},"health":25,"stamina":30,"recovery":.15,"cold":.2,"secs":PREPARED,"tag":""},
+ {"id":"coffee","name":"Coffee","short":"COFFEE","drink":true,"need":{},"stamina":15,"recovery":1.,"cold":0.,"secs":DRINK,"tag":"coffee"},
+ {"id":"juice","name":"Capfruit juice","short":"JUICE","drink":true,"press":true,"need":{"capfruit":2},"stamina":35,"recovery":.25,"cold":0.,"secs":DRINK,"tag":""},
+ {"id":"seared","name":"Seared haunch","short":"SEARED","need":{"haunch":1},"stamina":0,"health":40,"recovery":0.,"cold":0.,"secs":COOKED,"tag":""},
+ {"id":"ribs","name":"Ember ribs","short":"RIBS","need":{"haunch":1,"emberroot":1},"stamina":0,"health":25,"recovery":0.,"cold":.15,"secs":PREPARED,"tag":"emberroot"},
+ {"id":"ember_tea","name":"Emberroot tea","short":"TEA","drink":true,"need":{"emberroot":1,"capfruit":1},"stamina":20,"recovery":0.,"cold":.2,"secs":DRINK,"tag":""}]
 # Carried but never eaten as they are
 const PARTS={"haunch":"haunch"}
 const FIRST={
@@ -36,7 +45,7 @@ var inventory
 var plants=[]
 var pantry={}
 var active=[] # {id, left}
-var drinks={} # Drink ID -> seconds remaining. A second serving refreshes the timer.
+var drinks={} # At most one entry. Retain the original save format.
 var picked={} # plant index -> day it was gathered
 var seen={}
 var rng=RandomNumberGenerator.new()
@@ -63,8 +72,13 @@ func def(id) -> Dictionary:
  for d in FOODS:
   if d.id==id: return d
  return {}
-func cooked():
- return FOODS.filter(func(d): return not d.need.is_empty() and not d.get("press",false))
+func is_ingredient(id):
+ return PARTS.has(id) or def(id).get("raw",false)
+
+func cooked(station):
+ var recipes=[]
+ for id in RECIPES.get(station,[]): recipes.append(def(id))
+ return recipes
 
 func is_drink(id):
  return def(id).get("drink",false)
@@ -143,19 +157,19 @@ func gather(p,day_num):
 func available(id):
  return inventory.ingredient(id) if inventory else pantry[id]
 
-func servings(d):
- if d.need.is_empty(): return 0
+func servings(d,station):
+ if d.get("id","") not in RECIPES.get(station,[]): return 0
  var count=-1
  for k in d.need:
   var portion=int(available(k)/d.need[k])
   count=portion if count<0 else mini(count,portion)
  return maxi(0,count)
 
-func can_cook(d):
- return servings(d)>0
+func can_cook(d,station):
+ return servings(d,station)>0
 
-func cook(d,count=1):
- if d.get("press",false) or count<1 or count>servings(d): return false
+func cook(d,station,count=1):
+ if count<1 or count>servings(d,station): return false
  if inventory:
   var needs={}
   for id in d.need: needs[id]=d.need[id]*count
@@ -164,17 +178,26 @@ func cook(d,count=1):
  pantry[d.id]+=count
  return true
 
-# Returns "ok", "none" or "full".
-func eat(id):
- if pantry.get(id,0)<1: return "none"
+# The HUD, Character tab and swap prompt all read the same two foods and drink.
+func serving(index):
+ if index==SLOTS:
+  if drinks.is_empty(): return null
+  var id=drinks.keys()[0]
+  return {"id":id,"left":drinks[id]}
+ return active[index] if index>=0 and index<active.size() else null
+
+func eat(id,replace_index=-1):
  var d=def(id)
- if d.is_empty(): return "none"
- if is_drink(id): drinks[id]=d.secs
+ if d.is_empty() or is_ingredient(id) or pantry.get(id,0)<1: return "none"
+ if is_drink(id):
+  drinks={id:d.secs}
  else:
-  var slot=active.filter(func(m): return m.id==id)
-  if not slot.is_empty(): slot[0].left=d.secs
-  elif active.size()>=SLOTS: return "full"
-  else: active.append({"id":id,"left":d.secs})
+  var current=active.find_custom(func(m): return m.id==id)
+  var serving_data={"id":id,"left":d.secs}
+  if current>=0: active[current]=serving_data
+  elif replace_index>=0 and replace_index<active.size(): active[replace_index]=serving_data
+  elif active.size()<SLOTS: active.append(serving_data)
+  else: return "full"
  pantry[id]-=1
  return "ok"
 func first_line(id):
@@ -231,10 +254,18 @@ func deserialize(data,day_num):
   for k in data.get("pantry",{}):
    if pantry.has(k): pantry[k]=int(data.pantry[k])
   for m in data.get("active",[]):
-   if def(m.id): active.append({"id":str(m.id),"left":float(m.left)})
+   if def(m.id) and not is_drink(m.id) and m.left>0.:
+    active.append({"id":str(m.id),"left":float(m.left)})
+  # Old saves allowed three foods. Keep the two with most time left.
+  if active.size()>SLOTS:
+   active.sort_custom(func(a,b): return a.left>b.left)
+   active.resize(SLOTS)
   for k in data.get("picked",{}): picked[int(k)]=int(data.picked[k])
   for k in data.get("seen",{}): seen[k]=true
   if data.get("coffee_left",0.)>0.: drinks.coffee=float(data.coffee_left)
   for id in data.get("drinks",{}):
-   if is_drink(id) and data.drinks[id]>0.: drinks[id]=float(data.drinks[id])
+   if not is_drink(id) or data.drinks[id]<=0.: continue
+   # Preserve finite crash rations when an old save stacked juice and coffee.
+   if drinks.is_empty() or id=="coffee" or (not drinks.has("coffee") and data.drinks[id]>serving(SLOTS).left):
+    drinks={id:float(data.drinks[id])}
  refresh(day_num)

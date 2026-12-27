@@ -193,12 +193,12 @@ func has_gear(id):
  return bool(gear.get(id,false))
 
 func scan_range():
- return 55.0 if has_gear("scanner_mk2") else 32.0
+ return inventory.Gear.STATS.scanner_mk2["Scan range"] if has_gear("scanner_mk2") else inventory.Gear.BASE["Scan range"]
 
 func cold_mult():
  var m=1.0
- if has_gear("hide_vest"): m-=0.25
- if has_gear("hide_cloak"): m-=0.40
+ if has_gear("hide_vest"): m-=inventory.Gear.STATS.hide_vest["Cold protection"]*.01
+ if has_gear("hide_cloak"): m-=inventory.Gear.STATS.hide_cloak["Cold protection"]*.01
  return max(0.25,m)
 
 func can_craft(r):
@@ -221,11 +221,8 @@ func craft_recipe(idx):
   for id in r.get("parts",{}): need+=", %d %s"%[r.parts[id],inventory.defs[id].name.to_lower()]
   say("Need "+need+" for "+r.name+".",3.0,"WORKBENCH")
   return false
- if not inventory.spend(r.cost,r.get("parts",{})): return false
- gear[r.id]=true
- inventory.sync()
+ if not inventory.craft_gear(r): return false
  if r.has("line"):
-  combat.equip(r.id)
   say(r.line,7.)
  else: say("Crafted "+r.name+"  /  "+r.desc,5.5,"WORKBENCH")
  save_game()
@@ -676,7 +673,7 @@ func find_target():
  var fixture=near_fixture()
  if fixture!="":
   var bed_prompt="E / R    Rest until morning" if fmod(elapsed,Clock.DAY)>=Clock.SUNSET else "E / R    Rest after sunset"
-  prompt={"core":"E    Manage settlement","bed":bed_prompt,"beacon":"E    Listen for survivors","heater":"E    Cook","workbench":"E    Use Workbench"}[fixture]
+  prompt={"core":"E    Manage settlement","bed":bed_prompt,"beacon":"E    Listen for survivors","heater":"E    Cook   /   Frontier heater","outpost_range":"E    Cook   /   Outpost stove","juice_press":"E    Press juice    /    %d Capfruit"%food.def("juice").need.capfruit,"workbench":"E    Use Workbench"}[fixture]
  if fixture!="bed" and can_rest(): prompt+=("    /    " if prompt!="" else "")+"R    Rest until morning"
  if prompt!="":
   find_harvest()
@@ -702,7 +699,7 @@ func find_target():
  if prompt=="": prompt=trip.pad_prompt()
 
 func harvest_amount(rec):
- return rec.amount+(rec.get("bonus",2) if has_gear("cutter_mk2") else 0)
+ return rec.amount+(rec.get("bonus",inventory.Gear.STATS.cutter_mk2["Bonus yield"]) if has_gear("cutter_mk2") else 0)
 
 func cut_label():
  match harvest_target.kind:
@@ -721,7 +718,7 @@ func append_cut_prompt():
 func near_fixture():
  var best=""
  var score=-9.
- for id in ["workbench","heater","beacon","core","bed"]:
+ for id in ["workbench","heater","outpost_range","juice_press","beacon","core","bed"]:
   if id=="beacon" and heard: continue
   var f=builder.nearest_piece(pos,id,2.5 if id=="bed" else (3.2 if id=="workbench" else 3.5))
   if not f: continue
@@ -736,7 +733,7 @@ func near_fixture():
 func can_rest():
  if trip.active_station() or builder.nearest_piece(pos,"bed",2.5): return true
  if not heard: return false
- return builder.nearest_piece(pos,"beacon",3.5)!=null or (shelter.sheltered and builder.nearest_piece(pos,"heater",3.5)!=null)
+ return builder.nearest_piece(pos,"beacon",3.5)!=null or (shelter.sheltered and builder.nearest_heat(pos,3.5)!=null)
 
 func rest():
  if not can_rest(): return
@@ -759,12 +756,17 @@ func open_screen(which,box=null):
  if which=="pack": pack.open(box)
  if which=="cook": provisions.open(which)
 
-func eat_food(d,slot=-1):
- var result=food.eat(d.id)
+func eat_food(d,slot=-1,replace_index=-1):
+ var result=food.eat(d.id,replace_index)
  if result=="none": return false
  if result=="full":
-  say("Three meals is your limit. Wait for one to wear off, or top up one you’ve already eaten.",4.)
+  var from_play=mode=="play"
+  if from_play: open_screen("pack")
+  pack.choose_food(d.id,slot,from_play)
   return false
+ # Changing meals can lower a maximum even while play is paused.
+ stamina=minf(stamina,food.max_stamina())
+ combat.health=minf(combat.health,combat.max_health())
  if slot>=0 and slot<inventory.slots.size():
   var stack=inventory.slots[slot]
   if stack and stack[0]==d.id:
@@ -777,11 +779,14 @@ func eat_food(d,slot=-1):
  return true
 
 func cook_food(d,count=1):
- if food.cook(d,count):
+ if mode!="cook": return
+ var station=near_fixture()
+ if station!=provisions.station or d not in provisions.rows: return
+ if food.cook(d,station,count):
   var quantity="  ×%d"%count if count>1 else ""
-  say("Cooked  /  "+d.name+quantity,2.,"SUIT   /   KITCHEN")
+  say(("Brewed" if food.is_drink(d.id) else "Cooked")+"  /  "+d.name+quantity,2.,"SUIT   /   KITCHEN")
   save_game()
- elif food.can_cook(d): say("Make room in your pack for the cooked food.",3.,"SUIT   /   KITCHEN")
+ elif food.can_cook(d,station): say("Make room in your pack for the cooked food.",3.,"SUIT   /   KITCHEN")
  else: say("You need "+food.need_text(d)+".",3.,"SUIT   /   KITCHEN")
 
 func find_harvest():
@@ -818,7 +823,7 @@ func update_harvest(dt):
   harvest_progress=max(0.,harvest_progress-dt*2.5)
   beam.visible=false
   return
- var spd=2.0 if has_gear("cutter_mk2") else 1.0
+ var spd=inventory.Gear.STATS.cutter_mk2["Gather speed"] if has_gear("cutter_mk2") else 1.0
  var previous=harvest_progress
  harvest_progress+=(dt*spd)/harvest_target.duration
  if harvest_target.kind not in ["rock","ore"] and (previous==0. or int(previous*9.)!=int(harvest_progress*9.)):
@@ -910,6 +915,12 @@ func interact():
    else: say(d.name+" online. Step on it and you’re back at "+trip.pad_record(trip.base_key()).title+".",6.)
   elif d.id=="heater":
    say("Heater online. Put a roof and walls around it to hold the warmth through the night.",5.)
+  elif d.id=="outpost_hearth":
+   say("Fire’s lit. With a roof and walls around it, this room stays warm all night.",5.)
+  elif d.id=="outpost_range":
+   say("Range is hot. Leave build mode and press E to cook. It warms the room too.",5.)
+  elif d.id=="juice_press":
+   say("Leave build mode and press E at the press. %d capfruits make one juice."%food.def("juice").need.capfruit,5.)
   else:
    say("Built "+d.name,1.5,"SUIT   /   BUILD")
   find_target()
@@ -943,7 +954,7 @@ func interact():
   food.seen["found_"+kind.food]=true
   food.gather(target,int(elapsed/Clock.DAY))
   if first and target.type==3: say("Edible, for you. Tab opens your pack. Two of them roasted at a heater go a lot further. Fell the tree and the fruit goes with it.",8.)
-  elif first and target.type==4: say("Emberroot. Your skin temperature went up just holding it. Eat some before a cold night.",7.)
+  elif first and target.type==4: say("Emberroot. Your skin temperature went up just holding it. Cook it with a haunch at a heater for ember ribs.",7.)
   elif first and target.type==5: say("Three tins of coffee survived reentry. Nothing else in that locker did. I’m told this is the correct priority.",7.)
   else: say("Recovered  /  "+kind.label+"  +"+str(target.amount),1.8,"SUIT   /   PACK")
   find_target()
@@ -957,7 +968,7 @@ func interact():
   bag[bi]+=amt
   if t==1: food.pantry.reed_heart+=1
   if t==0 and bag[3]==2: say("Alloy is scarce here. In the Capwood, look for rusty seams. A Frontier Field Forge can turn that ore into alloy.",7.)
-  elif t==1 and bag[2]==2: say("Reed fiber is waterproof — good for roofing panels. The heart is edible. Tab opens your pack.",6.)
+  elif t==1 and bag[2]==2: say("Reed fiber is waterproof — good for roofing panels. Save the heart for broth or stew at an Outpost stove.",6.)
   elif t==2 and bag[4]==1: say("Flux crystal — powers heaters, beacons, and tool upgrades.",5.)
   else: say("Recovered  /  "+LABELS[bi]+"  +"+str(amt),1.8,"SUIT   /   PACK")
   find_target()
@@ -979,11 +990,24 @@ func interact():
   page=0
   Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
   return
- if fixture=="heater":
+ if fixture in ["heater","outpost_range"]:
   open_screen("cook")
+  return
+ if fixture=="juice_press":
+  press_fruit(builder.nearest_piece(pos,"juice_press",3.5))
   return
  if not harvest_target:
   scanner=5.
+
+# One pull of the press. Fruit in settlement storage counts as well as your pack
+func press_fruit(rec):
+ var need=food.def("juice").need
+ if inventory.pay(need,"juice",1):
+  builder.kitchen.squeeze(rec.node)
+  say("Pressed %d capfruits into 1 juice. Find it under Drinks in your pack."%need.capfruit,3.,"SUIT   /   PACK")
+  save_game()
+ elif inventory.stash("capfruit")<need.capfruit: say("The press needs %d capfruits. They grow beside trees in the basin."%need.capfruit,4.)
+ else: say("Make room in your pack for the juice.",3.,"SUIT   /   PACK")
 
 func climate(dt):
  var cur_day=int(elapsed/Clock.DAY)
@@ -1174,13 +1198,15 @@ func load_game():
  update_camera()
  inventory.restore(data.get("inventory"))
  combat.deserialize(data.get("combat"))
+ var gear_overflow=inventory.restore_equipment()
  creatures.deserialize(data.get("creatures"))
  day=Clock.sunlight(elapsed)
  world.set_day(day)
  shelter=builder.shelter_state(pos)
  weather.tick(0.)
  resume_play()
- say("Link restored. M opens your map. Q scans nearby terrain." if world.rescued else "Link restored. Check your field log and press M for the rescue route.",4.)
+ if gear_overflow: say("Pack full. Spare equipment is in a cargo bag at your feet.",8.,"SUIT   /   PACK")
+ else: say("Link restored. M opens your map. Q scans nearby terrain." if world.rescued else "Link restored. Check your field log and press M for the rescue route.",4.)
  return true
 
 func shot(name):
@@ -1331,6 +1357,7 @@ func verify():
  catalog.filter_by("All")
  assert(catalog.items==builder.cat_indices() and builder.selected==0)
  print("PASS scrolling menus, tab and reopen positions, keyboard reveal and selection")
+ preload("res://test_interface.gd").verify(self)
  catalog.browse(builder.CATS.find("station"))
  assert(mode=="catalog" and not builder.ghost_root.visible and builder.selected==0)
  close_catalog(false)
@@ -1402,7 +1429,7 @@ func verify():
  complete_harvest(stump)
  complete_harvest(stump)
  assert(bag[0]==old_timber+1 and world.timber.stumps.size()==1)
- assert(has_gear("cutter_mk2") and has_gear("grader") and has_gear("spear") and has_gear("sling"),"Gear did not reload")
+ assert(has_gear("cutter_mk2") and inventory.has_item("grader") and inventory.has_item("spear") and inventory.has_item("sling"),"Gear did not reload")
  assert(absf(world.height(6.,6.)-graded_y)<0.01,"Terrain edits did not reload: "+str(world.height(6.,6.))+" vs "+str(graded_y))
  assert(heard and world.nodes[7].taken and world.nodes[0].taken)
  shelter=builder.shelter_state(pos)
@@ -1430,6 +1457,7 @@ func verify():
  assert(bag[0]==before+6)
  print("PASS red and sail trees, logs, both cutters, stump removal and partial reload")
  assert(save_game())
+ await preload("res://test_kitchen.gd").verify(self)
  preload("res://test_inventory.gd").verify(self)
  preload("res://test_capwood.gd").verify(self)
  await preload("res://test_forge.gd").verify(self)
@@ -1639,34 +1667,56 @@ func verify_food(home):
  heard=true
  interact()
  assert(mode=="cook")
- # Selecting a recipe only inspects it. A batch uses the limiting ingredient.
+ # A stocked heater still cannot cook the stove recipes, even by shortcut.
  var original_pantry=food.pantry.duplicate()
- food.pantry.merge({"capfruit":6,"reed_heart":2,"emberroot":4},true)
- var stew=food.def("stew")
+ food.pantry.merge({"capfruit":6,"reed_heart":2,"emberroot":4,"haunch":2},true)
+ inventory.sync()
  var stocked=food.pantry.duplicate()
- provisions.select(food.cooked().find(stew))
- assert(food.pantry==stocked and food.servings(stew)==2)
- assert(not food.cook(stew,3) and food.pantry==stocked)
+ assert(provisions.rows.map(func(d): return d.id)==["roast","seared","ribs"])
+ for id in ["stew","broth","mash","ember_tea"]:
+  var recipe=food.def(id)
+  assert(food.can_cook(recipe,"outpost_range") and not food.cook(recipe,"heater"))
+  cook_food(recipe)
+ provisions.shortcut(3)
+ provisions.select(2)
+ assert(food.pantry==stocked and food.servings(food.def("ribs"),"heater")==2)
  provisions.use_selected(true)
- assert(food.pantry.stew==stocked.stew+2 and food.pantry.capfruit==4 and food.pantry.reed_heart==0 and food.pantry.emberroot==2)
+ assert(food.pantry.ribs==stocked.ribs+2 and food.pantry.haunch==0 and food.pantry.emberroot==2)
  assert(provisions.batch.disabled and provisions.action.disabled)
  food.pantry.merge(original_pantry,true)
  for k in ["capfruit","reed_heart","emberroot"]: food.pantry[k]=3
- for id in ["roast","broth","mash"]: cook_food(food.def(id))
- assert(food.pantry.capfruit==1 and food.pantry.roast==1 and not food.can_cook(food.def("roast")))
- cook_food(food.def("stew"))
- assert(food.pantry.stew==1 and food.pantry.capfruit==0 and not food.cook(food.def("stew")))
+ inventory.sync()
+ cook_food(food.def("roast"))
+ assert(food.pantry.capfruit==1 and food.pantry.roast==1 and not food.can_cook(food.def("roast"),"heater"))
+ resume_play()
+ var heater_pos=pos
+ var stove=builder.place_piece("outpost_range",world.ground(17.,9.),0.)
+ set_player_pos(stove.pos+Vector3(0,.05,1.5))
+ update_camera()
+ open_screen("cook")
+ assert(provisions.station=="outpost_range" and provisions.rows.size()==7)
+ for id in ["broth","mash","stew"]: cook_food(food.def(id))
+ assert(food.pantry.stew==1 and food.pantry.capfruit==0 and not food.cook(food.def("stew"),"outpost_range"))
+ provisions.select(3)
  provisions.refresh()
  await shot("Cook")
- # Eating, stacking, the three-meal limit and coffee
+ resume_play()
+ builder.remove_piece(stove)
+ set_player_pos(heater_pos)
+ update_camera()
+ # Any two dishes plus one drink. A third food asks before spending it.
  open_screen("pack")
- for id in ["mash","stew","roast"]:
+ for id in ["mash","stew"]:
   var before=food.pantry[id]
   assert(inventory.use(id))
   assert(food.pantry[id]==before-1)
- assert(food.max_stamina()==140. and is_equal_approx(food.cold_resist(),.55))
+ assert(food.max_stamina()==105. and is_equal_approx(food.cold_resist(),.55))
+ assert(not inventory.use("roast") and pack.pending_food.id=="roast")
+ pack.resolve_food(-1)
+ assert(food.pantry.roast==1 and food.active[0].id=="mash")
  assert(food.eat("broth")=="full" and food.pantry.broth==1)
- assert(food.eat("coffee")=="ok" and is_equal_approx(food.recovery(),2.15))
+ assert(inventory.use("coffee") and is_equal_approx(food.recovery(),2.15))
+ assert(food.max_stamina()==120. and food.serving(2).left==600.)
  await shot("Pack")
  resume_play()
  # Resting waits for sunset, then moves to morning
@@ -1693,7 +1743,7 @@ func verify_food(home):
   assert((recoveries==lost)==fed)
  # Meals run out and stamina settles back to unfed
  food.eat("broth")
- food.tick(361.)
+ food.tick(food.PREPARED+1.)
  assert(food.active.is_empty() and food.max_stamina()==food.BASE_STAMINA and food.drinks.is_empty())
  # Leave something in every field for the reload check
  food.pantry.mash=1

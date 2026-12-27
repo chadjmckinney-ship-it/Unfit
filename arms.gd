@@ -119,7 +119,7 @@ func hold(side,on,at=Transform3D(),way="",straight=false,elbow=Vector3.ZERO):
  arms[side].transform=Transform3D(Basis(x,z.cross(x),z),wrist)
  if side=="l":
   # Strapped on so the plates face away from you, however the arm lies
-  shell.visible=c.g.has_gear("shell_guard")
+  shell.visible=c.guard_active()
   var out=arms.l.transform.basis.inverse()*(to_view.basis*Vector3(-.25,.45,-1.))
   shell.rotation.z=atan2(-out.x,out.y)
  hand.set_instance_shader_parameter("wrist",joint)
@@ -185,7 +185,7 @@ func follow(dt):
    m.transform=to*Transform3D(Basis.looking_at(way,Vector3(.12,1.,0.)),from)
    hold("r",shown,m.transform*grip(Vector3(0,-.116,-.019),Vector3(0,.107,-.032),Vector3(.25,0.,1.)),"_x")
    # With a shell on the arm, that is what goes up in front of you
-   var up=smoothstep(0.,1.,guard) if g.has_gear("shell_guard") else 0.
+   var up=smoothstep(0.,1.,guard) if c.guard_active() else 0.
    var fist=grip(to*REST.lerp(Vector3(.10,-.16,-.47),up),to.basis*Vector3(.12,1.,.1),to.basis*Vector3(-1.,-.25,.12))
    hold("l",shown and up>0.,fist,"_x",false,to.basis*Vector3(-.02,.36,-.22)*up)
   1:

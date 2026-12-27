@@ -18,7 +18,7 @@ var action
 var close_button
 
 func setup(g):
- setup_grid(g,Rect2(99,205,592,315))
+ setup_grid(g,Rect2(99,205,592,315),Vector2(1152,664))
  for recipe in game.RECIPES:
   var group=recipe.get("group","Other")
   if not groups.has(group): groups.append(group)

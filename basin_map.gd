@@ -92,7 +92,7 @@ func draw_map(h,r):
  h.rect(wreck.x-98,wreck.y+24,68,23,INK)
  h.label(wreck.x-86,wreck.y+40,"WRECK",h.PALE)
  pin(h,wreck,h.PALE)
- var heater=r.game.builder.nearest_piece(r.game.pos,"heater")
+ var heater=r.game.builder.nearest_heat(r.game.pos)
  if heater:
   var heat=ORIGIN+Vector2(heater.pos.x,heater.pos.z)
   h.draw_rect(Rect2(heat-Vector2(6,6),Vector2(12,12)),INK)
@@ -205,6 +205,7 @@ func handle(g,event):
   atlas=null
   return
  if not (event is InputEventMouseButton or event is InputEventMouseMotion): return
+ g.hud.map_layout()
  cursor=(event.position-g.hud.offset_hud)/g.hud.factor
  if event is InputEventMouseMotion:
   if drag: pan=cursor-anchor

@@ -20,7 +20,8 @@ var buttons=[]
 var close_button
 var action
 var batch
-var previous={"pack":"","cook":""}
+var station=""
+var previous={}
 
 func setup(g):
  game=g
@@ -32,10 +33,7 @@ func setup(g):
  hide()
 
 func layout():
- var viewport=get_viewport_rect().size
- var factor=minf(viewport.x/1280.,viewport.y/720.)
- scale=Vector2.ONE*factor
- position=(viewport-size*factor)*.5
+ hud.layout_panel(self,Vector2(1068,656))
 
 func make_button(x,y,w,h,callback):
  var b=Button.new()
@@ -54,7 +52,11 @@ func open(which):
  cooking=which=="cook"
  linked=not game.inventory.network().is_empty()
  pantry=game.food
- rows=pantry.cooked() if cooking else pantry.FOODS.duplicate()
+ station=game.near_fixture() if cooking else ""
+ rows=pantry.cooked(station) if cooking else pantry.FOODS.duplicate()
+ if rows.is_empty():
+  game.resume_play()
+  return
  if not cooking:
   for id in pantry.PARTS:
    rows.append({"id":id,"name":pantry.PARTS[id].capitalize(),"raw":true})
@@ -64,13 +66,14 @@ func open(which):
  buttons.clear()
  var first=-1
  var remembered=-1
+ var stride=mini(59,360/(rows.size() if cooking else ceili(rows.size()/2.)))
  for i in rows.size():
   var d=rows[i]
-  if d.id==previous[which]: remembered=i
-  if first<0 and (pantry.can_cook(d) if cooking else pantry.pantry[d.id]>0): first=i
+  if d.id==previous.get(station,""): remembered=i
+  if first<0 and (pantry.can_cook(d,station) if cooking else pantry.pantry[d.id]>0): first=i
   var col=0 if cooking else i%2
   var row=i if cooking else i/2
-  buttons.append(make_button(146+col*270,177+row*59,532 if cooking else 262,52,select.bind(i)))
+  buttons.append(make_button(146+col*270,177+row*stride,532 if cooking else 262,stride-5,select.bind(i)))
  selected=remembered if remembered>=0 else maxi(first,0)
  close_button=make_button(1012,73,119,43,game.resume_play)
  action=make_button(733,521,182 if cooking else 369,50,use_selected.bind(false))
@@ -82,15 +85,13 @@ func open(which):
 
 func select(i):
  selected=i
- previous[game.mode]=rows[i].id
+ previous[station]=rows[i].id
  refresh()
 
 func blocked(d):
- if cooking: return "" if pantry.can_cook(d) else "Missing ingredients"
- if d.get("raw",false): return "Cook at a heater first"
+ if cooking: return "" if pantry.can_cook(d,station) else "Missing ingredients"
+ if d.get("raw",false): return "Cook this ingredient first"
  if pantry.pantry[d.id]<=0: return "None in pack"
- if not pantry.is_drink(d.id) and pantry.active.size()>=pantry.SLOTS and not pantry.active.any(func(m): return m.id==d.id):
-  return "All three meal slots are full"
  return ""
 
 func refresh():
@@ -108,7 +109,7 @@ func shortcut(index):
 func use_selected(all):
  var d=rows[selected]
  if blocked(d)!="": return
- if cooking: game.cook_food(d,pantry.servings(d) if all else 1)
+ if cooking: game.cook_food(d,pantry.servings(d,station) if all else 1)
  else: game.eat_food(d)
  refresh()
 
@@ -146,13 +147,18 @@ func _draw():
  box(114,40,1052,640,Color("071925fa"))
  box(114,40,1052,2,Color("426773"))
  box(114,40,149,3,ICE)
- tag(146,81,"HEATER    /    RECIPES" if cooking else "FIELD KIT    /    PROVISIONS")
+ tag(146,81,("OUTPOST STOVE    /    SALVAGED RANGE" if station=="outpost_range" else "FRONTIER HEATER")+"    /    RECIPES" if cooking else "FIELD KIT    /    PROVISIONS")
  text_at(144,123,"Cooking" if cooking else "Your pack",36,WHITE,hud.bold)
  draw_action(close_button,"Close   ×")
  box(146,139,985,1,LINE)
  tag(146,165,"SELECT A RECIPE" if cooking else "SELECT AN ITEM",DIM)
  text_at(422,165,"IN PACK     CAN COOK" if cooking else "QUANTITY",14,DIM,hud.mono,256,HORIZONTAL_ALIGNMENT_RIGHT)
  for i in rows.size(): draw_row(i)
+ if station=="heater":
+  box(146,397,532,1,LINE)
+  tag(146,427,"OUTPOST KITCHEN")
+  text_at(146,456,"Build a Salvaged Range to cook stew, broth and mash",17,DIM)
+  text_at(146,480,"and brew emberroot tea.",17,DIM)
  draw_details(rows[selected])
  draw_status()
  box(146,601,985,1,LINE)
@@ -160,7 +166,7 @@ func _draw():
   tag(146,625,game.channel)
   draw_multiline_string(hud.regular,Vector2(146,648),game.message,HORIZONTAL_ALIGNMENT_LEFT,983,16,2,WHITE)
  else:
-  tag(146,640,"CLICK TO SELECT     /     %s     /     TAB OR ESC TO CLOSE"%("1–6  COOK ONE" if cooking else "1–0  QUICK USE"),DIM)
+  tag(146,640,"CLICK TO SELECT     /     %s     /     TAB OR ESC TO CLOSE"%("1–%d  COOK ONE"%rows.size() if cooking else "1–0  QUICK USE"),DIM)
 
 func draw_row(i):
  var d=rows[i]
@@ -168,14 +174,15 @@ func draw_row(i):
  var x=b.position.x
  var y=b.position.y
  var owned=pantry.pantry[d.id]
- var ready=pantry.can_cook(d) if cooking else owned>0
+ var ready=pantry.can_cook(d,station) if cooking else owned>0
  var on=i==selected
  var hot=b.is_hovered()
  var color=WHITE if ready or on or hot else Color("91a8b6")
  var bg=Color("173f49") if on else Color("102735")
  if hot: bg=Color("225064" if on else "193c50")
  draw_rect(b.get_rect(),bg)
- if on or hot: box(x,y,3,52,ICE if on else DIM)
+ if on or hot: box(x,y,3,b.size.y,ICE if on else DIM)
+ y+=b.size.y*.5-26
  if not d.get("raw",false):
   tag(x+12,y+31,str((i+1)%10),ICE if on else DIM)
  icon(d.id,Vector2(x+49,y+26),.83)
@@ -183,7 +190,7 @@ func draw_row(i):
  var end=397 if cooking else 249
  text_at(x+end-53,y+32,"×%d"%owned,16,ICE if owned else DIM,hud.mono,53,HORIZONTAL_ALIGNMENT_RIGHT)
  if cooking:
-  text_at(x+424,y+32,str(pantry.servings(d)) if ready else "Missing",16,ICE if ready else RED,hud.mono,94,HORIZONTAL_ALIGNMENT_RIGHT)
+  text_at(x+424,y+32,str(pantry.servings(d,station)) if ready else "Missing",16,ICE if ready else RED,hud.mono,94,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func draw_details(d):
  box(704,154,427,436,Color("0e2735"))
@@ -196,9 +203,9 @@ func draw_details(d):
  var raw=d.get("raw",false)
  if raw:
   tag(733,289,"COOKING INGREDIENT")
-  text_at(733,322,"Use at a heater to make",18)
+  text_at(733,322,"Used in these recipes",18)
   var y=360
-  for recipe in pantry.cooked():
+  for recipe in pantry.cooked("outpost_range"):
    if recipe.need.has(d.id):
     text_at(733,y,recipe.name,19,WHITE,hud.bold)
     y+=32
@@ -209,15 +216,16 @@ func draw_details(d):
   if cooking: draw_ingredients(d)
   else:
    tag(733,376,"MEAL STATUS")
-   var description="Uses one of three meal slots."
-   if pantry.is_drink(d.id): description="Drinks use no meal slot."
+   var description="Either food slot accepts any dish."
+   if pantry.is_drink(d.id): description="Replaces your current drink."
    elif pantry.active.any(func(m): return m.id==d.id): description="Eating again refreshes the timer."
    draw_multiline_string(hud.regular,Vector2(733,405),description,HORIZONTAL_ALIGNMENT_LEFT,369,18,2,WHITE)
  var reason=blocked(d)
  if reason!="": text_at(733,504,reason,16,RED if not raw else DIM,hud.bold)
  if cooking:
-  draw_action(action,"Cook",true)
-  draw_action(batch,"Cook All  ×%d"%pantry.servings(d))
+  var verb="Brew" if pantry.is_drink(d.id) else "Cook"
+  draw_action(action,verb,true)
+  draw_action(batch,verb+" All  ×%d"%pantry.servings(d,station))
  else:
   draw_action(action,"Ingredient only" if raw else ("Drink" if pantry.is_drink(d.id) else "Eat"),true)
 
@@ -239,6 +247,7 @@ func draw_status():
  if cooking:
   var x=146
   for id in ["capfruit","reed_heart","emberroot","haunch"]:
+   if not rows.any(func(recipe): return recipe.need.has(id)): continue
    var name=pantry.PARTS[id].capitalize() if pantry.PARTS.has(id) else pantry.def(id).name
    text_at(x,580,name+"  ×"+str(pantry.available(id)),16,WHITE,hud.bold)
    x+=138
@@ -247,13 +256,12 @@ func draw_status():
   var x=146+i*135
   var value="Empty"
   var ratio=0.
-  if i<pantry.active.size():
-   var m=pantry.active[i]
+  var m=pantry.serving(i)
+  if m:
    var d=pantry.def(m.id)
-   value=d.short+" "+hud.clock(m.left)
+   value=d.short+" "+hud.clock(ceili(m.left))
    ratio=m.left/d.secs
-  elif i==pantry.SLOTS:
-   value="DRINKS  %d"%pantry.drinks.size()
+  elif i==pantry.SLOTS: value="NO DRINK"
   tag(x,577,value,WHITE if ratio>0 else DIM)
   box(x,586,119,3,LINE)
   box(x,586,119*clampf(ratio,0.,1.),3,ICE if i<pantry.SLOTS else hud.ORANGE)
@@ -288,6 +296,19 @@ func icon(id,p,s,canvas=self):
    canvas.draw_rect(Rect2(-8,-2,16,11),tint)
    canvas.draw_line(Vector2(-5,-5),Vector2(-5,6),Color("fff3bc"),2,true)
    canvas.draw_circle(Vector2(4,4),3,lit,true,-1,true)
+  "ember_tea":
+   # Fired clay cup, amber infusion and a curl of emberroot.
+   canvas.draw_arc(Vector2(10,2),6,-PI*.55,PI*.55,18,Color("b5683c"),3.,true)
+   canvas.draw_colored_polygon(PackedVector2Array([Vector2(-13,-4),Vector2(10,-4),Vector2(8,11),Vector2(3,14),Vector2(-7,14),Vector2(-11,10)]),Color("84422e"))
+   canvas.draw_colored_polygon(PackedVector2Array([Vector2(-12,-3),Vector2(5,-3),Vector2(2,11),Vector2(-8,10)]),Color("cf7040"))
+   canvas.draw_line(Vector2(-11,3),Vector2(9,3),Color("f3bd79"),2.3,true)
+   canvas.draw_set_transform(p,0,Vector2(s,s*.36))
+   canvas.draw_circle(Vector2(-1,-11),12,Color("ffd998"),true,-1,true)
+   canvas.draw_circle(Vector2(-1,-11),10,Color("952c18"),true,-1,true)
+   canvas.draw_set_transform(p,0,Vector2.ONE*s)
+   canvas.draw_arc(Vector2(-4,-4),3,.1,PI,10,Color("ffae3a"),1.6,true)
+   canvas.draw_line(Vector2(3,-4),Vector2(10,-15),Color("fb874f"),2.7,true)
+   for x in [-7,-2]: canvas.draw_line(Vector2(x,-10),Vector2(x+2,-15),Color("f6dfb9"),1.3,true)
   "coffee":
    canvas.draw_arc(Vector2(8,3),5,-PI*.6,PI*.6,15,tint,2.6,true)
    canvas.draw_colored_polygon(PackedVector2Array([Vector2(-11,-4),Vector2(8,-4),Vector2(6,11),Vector2(-8,11)]),tint)

@@ -71,7 +71,7 @@ func tick(g,inspecting=0.):
    rec.fire.get_node("Glow").light_energy=.58+.32*pulse+.09*sin((rec.due-g.elapsed)*33.)
 
 func setup(g):
- setup_grid(g,Rect2())
+ setup_grid(g,Rect2(),Vector2(900,548))
  grid.hide()
  one=hit(237,452,182,52,enqueue.bind(false))
  all=hit(431,452,182,52,enqueue.bind(true))

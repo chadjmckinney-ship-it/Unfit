@@ -90,7 +90,7 @@ func tick(dt=0.):
  elif remaining()>26.: warned=false
 
 func warm_target():
- var heater=game.builder.nearest_piece(game.pos,"heater")
+ var heater=game.builder.nearest_heat(game.pos)
  if heater and heater.pos.distance_to(game.pos)<game.pos.distance_to(game.WRECK_POS): return heater.pos
  return game.WRECK_POS
 
@@ -156,6 +156,7 @@ func draw_navigation(h):
  var status=("DRIVE   /   ON" if game.trip.driving else "SUIT ONLINE") if w.rescued else "TETHER   %d / %d m"%[mini(int(w.TETHER),roundi(here().distance_to(w.WRECK))),int(w.TETHER)]
  h.label(926,185,status,col)
  h.label(1168,185,"M  MAP",h.PALE)
+ h.anchor_at(h.TOP,1.2)
  if w.rescued:
   if w.margin(here())<12.: h.center(147,"World boundary   /   Turn inland",18,DISTRESS,h.bold)
  elif remaining()<18.:
@@ -172,7 +173,7 @@ func draw_navigation(h):
   marker=route.label
  var diff=aim_at-game.pos
  var angle=atan2(game.aim.cross(Vector3.UP).dot(diff),game.aim.dot(diff))
- var x=clampf(640.+angle*270.,421.,859.)
+ var x=clampf(640.+angle*270.,h.compass_min()+85,h.compass_max()-85)
  if diff.length()>3.5:
   h.panel(x-85,72,170,32,DISTRESS)
   h.txt(Vector2(x-85,94),("< " if angle<-.12 else "")+marker+" "+game.trip.distance_text(diff.length())+(" >" if angle>.12 else ""),16,DISTRESS,h.mono,HORIZONTAL_ALIGNMENT_CENTER,170)

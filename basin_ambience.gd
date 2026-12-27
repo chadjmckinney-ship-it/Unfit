@@ -115,7 +115,7 @@ func mix(s):
  var damp=.24 if inside else (.65 if g.shelter.roof else 1.)
  var bed=s.zone*damp
  var storm=s.rain
- var heat=g.builder.nearest_piece(g.pos,"heater",13.)
+ var heat=g.builder.nearest_heat(g.pos,13.)
  var wreck=g.pos.distance_to(g.WRECK_POS)
  var cap=g.world.wilds.cap
  targets.capwood=damp*cap.density*(.34-.14*cap.garden)

@@ -29,7 +29,7 @@ static func encloses(b,rec):
  if d.id==rec.id and d.cat=="structure" and d.subcategory in ["Walls","Doors","Windows","Roofs"]:
   var box=AABB()
   for col in rec.body.get_children():
-   if not col is CollisionShape3D: continue
+   if not col is CollisionShape3D or not col.shape: continue # log walls clear the shape of a hidden end
    var part=col.transform*col.shape.get_debug_mesh().get_aabb()
    box=part if box.size==Vector3.ZERO else box.merge(part)
   if d.subcategory=="Roofs":

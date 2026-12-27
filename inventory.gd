@@ -15,7 +15,8 @@ const LEGACY_SLOTS={"log_rack":2,"stone_pile":2,"large_chest":32,
 const BULK={"log_rack":"timber","stone_pile":"stone","outpost_rack":"timber","outpost_bin":"stone"}
 const CABINETS=["cupboard","outpost_cabinet"]
 const CHESTS=["chest","large_chest"]
-const EQUIP={"cutter_mk2":"Cutter mod","scanner_mk2":"Visor","hide_vest":"Body","hide_cloak":"Cape","field_pack":"Backpack","shell_guard":"Off arm","spear":"Spear","sling":"Sling","grader":"Grader"}
+const Gear=preload("res://equipment.gd")
+const EQUIP=Gear.SLOT
 const GEAR_KG={"cutter_mk2":.8,"scanner_mk2":.3,"hide_vest":3.,"hide_cloak":2.,"field_pack":1.,"shell_guard":2.5,"spear":1.5,"sling":.4,"grader":3.}
 var g
 var defs={}
@@ -41,8 +42,10 @@ func setup(game):
   define(MATERIALS[i],g.LABELS[i],"Materials",info[i][0],LIMITS[i],info[i][1])
  for f in g.food.FOODS:
   var desc=g.food.effect_text(f)
-  if f.get("drink",false): desc+=". Uses no meal slot."
-  elif f.need.is_empty(): desc+=". Eat raw or cook at a heater."
+  if f.id=="reed_heart": desc="Cooking ingredient. Make reed broth or Deathworld stew at the Outpost stove."
+  elif f.id=="emberroot": desc="Cooking ingredient. Make ember ribs at a heater or stove. The Outpost stove also makes mash, stew and tea."
+  elif f.get("drink",false): desc+=". Replaces the current drink."
+  elif f.need.is_empty(): desc+=". Eat raw or cook at a heater or range."
   if f.id=="capfruit": desc+=" Juice requires 2 capfruits."
   define(f.id,f.name,"Drinks" if f.get("drink",false) else "Food",.25 if f.need.is_empty() else .5,20 if f.need.is_empty() else 10,desc)
  define("resin","Amber resin","Materials",.25,30,"Collect the golden sap at the roots of Cinder trees.")
@@ -50,7 +53,7 @@ func setup(game):
  define("hardcap","Hardcap","Materials",.55,30,"Tough, red fruiting bodies gathered beneath the Cinder Canopy.")
  define("spore_leather","Spore leather","Materials",.4,30,"Flexible violet plates from the margins of Spore Gardens.")
  define("shell_plate","Shell plate","Materials",.6,20,"Living slate from a Shardback's back. Used to make a Shell Guard.")
- define("haunch","Raw haunch","Food",1.,20,"Cook at a heater or offer to a winded Grimmaw.")
+ define("haunch","Raw haunch","Food",1.,20,"Cook at a heater or range, or offer to a winded Grimmaw.")
  for r in g.RECIPES:
   define(r.id,r.name,"Gear",GEAR_KG.get(r.id,1.),1,r.desc)
  define("cutter","Suit cutter","Gear",0.,1,"Built into your suit. Hold the left mouse button to cut or mine.")
@@ -90,10 +93,10 @@ static func empty(count):
  return result
 
 func capacity():
- return 56 if g.has_gear("field_pack") else 40
+ return Gear.STATS.field_pack["Pack slots"] if g.has_gear("field_pack") else Gear.BASE["Pack slots"]
 
 func max_kg():
- return 400. if g.has_gear("field_pack") else 300.
+ return Gear.STATS.field_pack["Carry limit"] if g.has_gear("field_pack") else Gear.BASE["Carry limit"]
 
 func equipped():
  var ids=["cutter"]
@@ -184,41 +187,111 @@ func publish():
 func has_item(id):
  return id=="cutter" or g.has_gear(id) or total(slots,id)>0
 
-func wear(id,slot=-1):
- if id not in EQUIP or g.has_gear(id) or total(slots,id)==0: return false
- if slot>=0 and slots[slot] and slots[slot][0]==id: slots[slot]=null
- else: subtract(slots,id,1)
- g.gear[id]=true
- slots.resize(capacity())
- g.combat.equip(id)
+func worn(slot):
+ if slot=="Main hand": return g.combat.WEAPONS[g.combat.held].id
+ if slot=="Ammo": return Gear.AMMO.get(worn("Main hand"),"")
+ if slot=="Relay": return "relay" if g.strider.relay else ""
+ for id in EQUIP:
+  if EQUIP[id]==slot and g.has_gear(id): return id
+ return ""
+
+func off_hand_busy():
+ return worn("Main hand") in Gear.TWO_HANDED
+
+func accepts_gear(slot,id):
+ return Gear.slot(id)==slot and slot!="" and slot!="Relay" and not (slot=="Off hand" and off_hand_busy())
+
+# Only commit the exchange once the old item and any displaced cargo fit.
+func exchange(slot,id,source=-1,destination=-1):
+ var old=worn(slot)
+ if old==id or (id!="" and not accepts_gear(slot,id)): return false
+ if id=="" and old not in EQUIP: return false
+ var next=slots.duplicate(true)
+ if id!="" and id!="cutter":
+  if source<0: source=next.find([id,1])
+  if source<0 or source>=next.size() or next[source]!=[id,1]: return false
+  next[source]=null
+ if slot=="Pack":
+  var n=Gear.STATS.get(id,{}).get("Pack slots",Gear.BASE["Pack slots"])
+  var displaced=next.slice(n)
+  next.resize(n)
+  for s in displaced:
+   if s and insert(next,s[0],s[1])>0: return false
+ if old in EQUIP:
+  var target=destination if destination>=0 else source
+  if target>=0 and target<next.size() and not next[target]: next[target]=[old,1]
+  elif insert(next,old,1)>0: return false
+ slots.assign(next)
+ g.gear.erase(old)
+ if id in EQUIP: g.gear[id]=true
+ if slot=="Main hand": g.combat.equip(id if id!="" else "cutter")
  publish()
  return true
 
-func unwear(id):
- if id not in EQUIP or not g.has_gear(id): return false
- var next=slots.duplicate(true)
- if id=="field_pack":
-  var tail=next.slice(40)
-  next.resize(40)
-  for s in tail:
-   if s and insert(next,s[0],s[1])>0: return false
- if insert(next,id,1)>0: return false
- slots.assign(next)
- g.gear.erase(id)
- if g.combat.WEAPONS[g.combat.held].id==id: g.combat.held=0
- publish()
+func wear(id,slot=-1):
+ if id not in EQUIP and id!="cutter": return false
+ return exchange(Gear.slot(id),id,slot)
+
+func unwear(id,destination=-1):
+ if id not in EQUIP or worn(EQUIP[id])!=id: return false
+ return exchange(EQUIP[id],"",-1,destination)
+
+# Workbench output can replace the held item even when crafting from linked
+# storage. Check space for the displaced item in the same payment transaction.
+func craft_gear(r):
+ var slot=EQUIP[r.id]
+ var old=worn(slot)
+ var stow=not accepts_gear(slot,r.id)
+ var output=r.id if stow else (old if old in EQUIP else "")
+ var need=r.get("parts",{}).duplicate()
+ for i in r.cost.size():
+  if r.cost[i]>0: need[MATERIALS[i]]=r.cost[i]
+ if not pay(need,output,1 if output!="" else 0):
+  g.say("Make room in your pack for the gear swap.",3.,"WORKBENCH")
+  return false
+ if not stow:
+  g.gear.erase(old)
+  g.gear[r.id]=true
+  if slot=="Main hand": g.combat.equip(r.id)
+  slots.resize(capacity())
+  publish()
  return true
+
+# Legacy saves marked each crafted weapon equipped. Keep the saved hand and
+# move the rest into real pack slots, using a recoverable cargo bag if full.
+func restore_equipment():
+ var overflow=false
+ var active=worn("Main hand")
+ for id in EQUIP:
+  if EQUIP[id]!="Main hand" or id==active or not g.has_gear(id): continue
+  g.gear.erase(id)
+  if insert(slots,id,1)>0:
+   leave(id,1)
+   overflow=true
+ publish()
+ return overflow
 
 func use(id,slot=-1):
  sync()
  if id=="": return false
- if id in EQUIP and not g.has_gear(id): wear(id,slot)
- if id=="cutter" or g.has_gear(id):
-  g.combat.equip(id)
-  if id=="cutter_mk2": g.combat.held=0
+ if id=="cutter_mk2" and g.has_gear(id): id="cutter"
+ if id in EQUIP or id=="cutter":
+  if not has_item(id):
+   g.say("No "+defs[id].name.to_lower()+" in your pack.",2.5,"SUIT   /   PACK")
+   return false
+  var target=Gear.slot(id)
+  if target=="Off hand" and off_hand_busy():
+   g.say("Switch to a one-handed item first.",3.,"SUIT   /   PACK")
+   return false
+  if worn(target)!=id and not wear(id,slot):
+   g.say("Make room in your pack first.",3.,"SUIT   /   PACK")
+   return false
   if id=="scanner_mk2": g.scanner=8.
   return true
- if id in g.food.pantry and id!="haunch" and g.food.pantry[id]>0:
+ if g.food.is_ingredient(id):
+  g.say(defs[id].desc,3.,"SUIT   /   PACK")
+  return false
+ if id in g.food.pantry and g.food.pantry[id]>0:
   return g.eat_food(g.food.def(id),slot)
  g.say("No "+defs[id].name.to_lower()+" in your pack.",2.5,"SUIT   /   PACK")
  return false
@@ -228,7 +301,7 @@ func key_label(index):
 
 func assign_key(key,id):
  if key<0 or key>=hotbar.size(): return false
- if id!="" and (not defs.has(id) or defs[id].group not in ["Food","Drinks","Gear"] or id=="haunch"): return false
+ if id!="" and (not defs.has(id) or defs[id].group not in ["Food","Drinks","Gear"] or g.food.is_ingredient(id)): return false
  var previous=hotbar.find(id)
  if id!="" and previous>=0: hotbar[previous]=hotbar[key]
  hotbar[key]=id
@@ -425,7 +498,10 @@ func restore(data):
  slots=empty(capacity())
  snapshot=[]
  if data:
-  for i in data.hotbar.size(): hotbar[i]=data.hotbar[i]
+  # Keep old stacks and timers, clearing only shortcuts to ingredients.
+  for i in data.hotbar.size():
+   var id=data.hotbar[i]
+   hotbar[i]="" if g.food.is_ingredient(id) else id
   slots.assign(decode(data.slots))
   for box in data.drops:
    var p=box.p

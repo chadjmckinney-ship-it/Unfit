@@ -21,6 +21,9 @@ var filter=0
 var query=""
 var regions=[]
 var selected=[]
+var binding=""
+var pending_food={}
+const Gear=preload("res://equipment.gd")
 var pressed=[]
 var press_point=Vector2.ZERO
 var pointer=Vector2.ZERO
@@ -81,11 +84,11 @@ func setup(game):
   scroll.add_theme_stylebox_override(state,style)
 
 func layout():
- var area=get_viewport_rect().size
- scale=Vector2.ONE*minf(area.x/1280.,area.y/720.)
- position=(area-size*scale)*.5
+ hud.layout_panel(self,Vector2(1244,700))
 
 func open(storage=null):
+ pending_food={}
+ search.show()
  inv=g.inventory
  inv.sync()
  box=storage
@@ -115,6 +118,7 @@ func rename_box():
  title.text=box.title
 
 func search_items(value):
+ binding=""
  query=value.strip_edges().to_lower()
  scroll.value=0
  options=[]
@@ -157,15 +161,65 @@ func stack(ref) -> Variant:
   "pack": return inv.slots[key] if key<inv.slots.size() else null
   "box": return box.stock[key] if box and key<box.stock.size() else null
   "gear","quest": return [key,1]
+  "ammo": return [key,inv.total(inv.slots,key)]
   "hot":
    var id=inv.hotbar[key]
    if id!="": return [id,g.food.pantry.get(id,1 if inv.has_item(id) else 0)]
  return null
 
+func choose_food(id,source,from_play):
+ pending_food={"id":id,"source":source,"from_play":from_play}
+ options=[]
+ pressed=[]
+ dragging=false
+ binding=""
+ left=0.
+ search.release_focus()
+ title.release_focus()
+ search.hide()
+ title.hide()
+ scroll.hide()
+ queue_redraw()
+
+func resolve_food(index):
+ if pending_food.is_empty(): return
+ var request=pending_food
+ pending_food={}
+ pressed=[]
+ search.show()
+ title.visible=box!=null and box.id!="drop"
+ if index>=0 and index<g.food.active.size():
+  var d=g.food.def(request.id)
+  if g.eat_food(d,request.source,index):
+   selected=[]
+   notify("Ate "+d.name)
+  else: notify("No "+d.name.to_lower()+" in your pack.")
+ if request.from_play: close()
+ queue_redraw()
+
+func swap_input(e):
+ if e is InputEventKey and e.pressed and not e.echo:
+  match e.keycode:
+   KEY_1: resolve_food(0)
+   KEY_2: resolve_food(1)
+   KEY_ESCAPE,KEY_TAB: resolve_food(-1)
+ elif e is InputEventMouseMotion or e is InputEventMouseButton:
+  pointer=(e.position-position)/scale
+  if e is InputEventMouseButton:
+   var ref=at(pointer)
+   if e.button_index==MOUSE_BUTTON_RIGHT and e.pressed: resolve_food(-1)
+   elif e.button_index==MOUSE_BUTTON_LEFT:
+    if e.pressed: pressed=ref
+    elif ref and ref==pressed and ref[0]=="replace": resolve_food(ref[1])
+    else: pressed=[]
+ return true
+
 func handle(e):
+ if not pending_food.is_empty(): return swap_input(e)
  if e is InputEventKey and e.pressed:
   if e.keycode==KEY_ESCAPE:
-   if not options.is_empty(): options=[]
+   if binding!="": binding=""
+   elif not options.is_empty(): options=[]
    elif search.has_focus() or title.has_focus():
     search.release_focus()
     title.release_focus()
@@ -180,7 +234,8 @@ func handle(e):
   elif e.keycode in inv.BAR_KEYS:
    var key=inv.BAR_KEYS.find(e.keycode)
    var ref=at(pointer)
-   if stack(ref) and ref[0] in ["gear","pack","hot"]: bind_key(ref,key)
+   if binding!="": finish_binding(key)
+   elif stack(ref) and ref[0] in ["gear","pack","hot"]: bind_key(ref,key)
    else: activate(["hot",key])
   elif e.keycode==KEY_F and e.ctrl_pressed: search.grab_focus()
   return true
@@ -197,6 +252,11 @@ func handle(e):
   if e.pressed and scroll.visible: scroll.value+=1 if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1
   return true
  var ref=at(pointer)
+ if e.pressed and binding!="":
+  if ref and ref[0]=="hot" and e.button_index==MOUSE_BUTTON_LEFT: finish_binding(ref[1])
+  else: binding=""
+  pressed=[]
+  return true
  if e.pressed and not options.is_empty():
   if ref and ref[0]=="option": command(ref[1])
   options=[]
@@ -224,6 +284,10 @@ func handle(e):
   dragging=false
  return true
 
+func finish_binding(key):
+ if inv.assign_key(key,binding): save("Assigned to key "+inv.key_label(key))
+ binding=""
+
 func bind_key(ref,key):
  var item=stack(ref)
  if not item or ref[0] not in ["pack","gear","hot"]: return
@@ -235,15 +299,21 @@ func finish_drag(src,dst):
  if dst[0]=="hot":
   bind_key(src,dst[1])
   return
- if dst[0]=="equip" or dst[0]=="gear":
-  if src[0]=="pack" and stack(src)[0] in inv.EQUIP: activate(src)
+ if dst[0] in ["equip","gear","ammo","quest"]:
+  var id=stack(src)[0]
+  var slot=dst[1] if dst[0]=="equip" else ("Ammo" if dst[0]=="ammo" else Gear.slot(dst[1]))
+  if slot=="Ammo":
+   notify("The sling uses stone straight from your pack." if id=="stone" else "Ammunition follows the weapon in hand.")
+  elif not inv.accepts_gear(slot,id):
+   notify("Switch to a one-handed item first." if slot=="Off hand" and inv.off_hand_busy() else "That item does not fit this slot.")
+  elif src[0] in ["pack","hot","gear"]: activate(src)
   return
  if dst[0] not in ["pack","box"]: return
  if src[0]=="gear" and dst[0]=="pack":
-  if inv.unwear(src[1]):
-   if dst[1]<inv.slots.size():
-    var i=inv.slots.find([src[1],1])
-    if i>=0: inv.move(inv.slots,i,inv.slots,dst[1])
+  if src[1]=="cutter":
+   notify("The cutter is built into your suit.")
+  elif inv.unwear(src[1],dst[1]):
+   selected=[]
    save()
   else: notify("Make room in your pack first.")
   return
@@ -293,9 +363,17 @@ func click(ref,double_click):
   "rename": title.grab_focus(); title.select_all()
   "action": command(key)
   "hot": activate(ref)
-  "gear","pack","box","quest":
+  "equip":
+   selected=[]
+   if key=="Off hand" and inv.off_hand_busy(): notify("Both hands are busy. Switch weapons to use a guard.")
+   elif key=="Ammo": notify("Ammunition follows the weapon in hand.")
+   elif key=="Relay": notify("Recover the relay from the Strider.")
+   else: notify("Drag compatible gear here or double-click it in your pack.")
+  "gear","pack","box","quest","ammo":
    selected=ref if stack(ref) else []
-   if double_click and selected: activate(ref)
+   if double_click and selected:
+    if ref[0]=="gear" and key!="cutter": command("Unequip")
+    else: activate(ref)
 
 func activate(ref):
  var item=stack(ref)
@@ -304,7 +382,7 @@ func activate(ref):
  if ref[0]=="box":
   transfer(ref)
   return
- if inv.defs[id].group in ["Materials","Special"] or id=="haunch": return
+ if inv.defs[id].group in ["Materials","Special"] or g.food.is_ingredient(id): return
  if inv.use(id,ref[1] if ref[0]=="pack" else -1):
   selected=[]
   if g.message==g.food.LAST_COFFEE and id=="coffee":
@@ -312,7 +390,7 @@ func activate(ref):
    left=7.
   elif id in g.food.pantry: notify(("Drank " if g.food.is_drink(id) else "Ate ")+inv.defs[id].name)
   else: save(inv.defs[id].name+" equipped")
- else: notify(g.message)
+ elif pending_food.is_empty(): notify(g.message)
 
 func actions(ref):
  var s=stack(ref)
@@ -320,14 +398,14 @@ func actions(ref):
  if not s: return list
  var id=s[0]
  if ref[0]=="hot": return ["Use","Unbind"]
- if ref[0]=="quest": return []
+ if ref[0] in ["quest","ammo"]: return []
  if ref[0]=="gear":
-  list.append("Use")
+  if id in ["cutter","cutter_mk2","scanner_mk2"]: list.append("Use")
   if id!="cutter": list.append("Unequip")
   return list
  if ref[0]=="pack":
   if id in inv.EQUIP: list.append("Equip")
-  if id in g.food.pantry and id!="haunch": list.append("Drink" if g.food.is_drink(id) else "Eat")
+  if id in g.food.pantry and not g.food.is_ingredient(id): list.append("Drink" if g.food.is_drink(id) else "Eat")
   if id=="capfruit": list.append("Press juice")
  if box: list.append("Take" if ref[0]=="box" else "Store")
  if s[1]>1 and (ref[0]!="box" or not inv.over_capacity(box)): list.append("Split")
@@ -345,6 +423,10 @@ func command(action):
  var id=s[0]
  var i=selected[1]
  match action:
+  "Bind to toolbar":
+   left=0.
+   binding=id
+   return
   "Eat","Drink","Equip","Use": activate(selected)
   "Press juice":
    if g.food.pantry.capfruit<g.food.def("juice").need.capfruit: notify("You need 2 capfruits in your pack.")
@@ -475,6 +557,8 @@ func tile(rect,ref,key="",caption=""):
  var hover=rect.has_point(pointer) and options.is_empty()
  var chosen=ref==selected
  panel(rect,Color("1c4353") if hover or chosen else (TILE if s else Color("0c2532")),ICE if chosen or hover else EDGE)
+ if key!="" and (binding!="" or (s and s[0]==inv.worn("Main hand"))):
+  draw_rect(rect,ICE,false,1.5)
  if s:
   var id=s[0]
   var tone={"Materials":GOLD,"Food":Color("c8df86"),"Drinks":Color("68cfff"),"Gear":ICE,"Special":GOLD}[inv.defs[id].group]
@@ -529,7 +613,7 @@ func _draw():
  for i in FILTERS.size(): button(Rect2(52+i*106,152,100,36),FILTERS[i],["filter",i],filter==i)
  var refs=visible_items()
  scroll.max_value=maxi(5,ceili(refs.size()/8.))
- scroll.visible=refs.size()>40
+ scroll.visible=pending_food.is_empty() and refs.size()>40
  var start=int(scroll.value)*8
  for i in 40:
   var r=Rect2(52+(i%8)*80,202+(i/8)*75,73,68)
@@ -538,23 +622,28 @@ func _draw():
  if refs.is_empty():
   txt(52,362,"No matching items",22,DIM,hud.bold,630,HORIZONTAL_ALIGNMENT_CENTER)
   if FILTERS[filter]=="Special" and not g.strider.relay: txt(52,394,"Quest items have their own space here.",16,DIM,hud.regular,630,HORIZONTAL_ALIGNMENT_CENTER)
- var hint="Drag to move or bind     •     Right-click for actions"
+ var hint="Drag to equip or bind     •     Right-click for actions"
  if box: hint="Shift-click to transfer    •    Right-click to split or drop"
  if inv.weight>kg: hint="Heavy pack    /    Walking speed reduced. Store or drop cargo."
- tag(52,596,hint,RED if inv.weight>kg else DIM,647)
+ if binding!="": hint="Choose a toolbar slot or press 1–9 or 0     •     Esc cancels"
+ tag(52,596,hint,ICE if binding!="" else (RED if inv.weight>kg else DIM),647)
  for i in inv.hotbar.size(): tile(Rect2(52+i*64,610,58,66),["hot",i],inv.key_label(i))
  panel(Rect2(728,98,499,580),Color("0c2330"),EDGE,7)
  if box: draw_box()
+ elif tab==1: character()
  elif tab==2: recipes()
  elif tab==3: journal()
  else: equipment()
+ if not pending_food.is_empty():
+  draw_food_choice()
+  return
  var ref=at(pointer)
  if options:
   panel(Rect2(anchor-Vector2(5,5),Vector2(190,10+options.size()*37)),INK,ICE)
   for i in options.size(): button(Rect2(anchor+Vector2(0,i*37),Vector2(180,35)),options[i],["option",options[i]])
  elif dragging and stack(pressed):
   icon(stack(pressed)[0],pointer,1.1)
- elif stack(ref): tooltip(stack(ref))
+ elif binding=="" and ref!=selected and stack(ref): tooltip(stack(ref))
  if left>0.:
   if notice==g.food.LAST_COFFEE:
    panel(Rect2(52,513,638,91),INK,ICE)
@@ -563,6 +652,33 @@ func _draw():
   else:
    panel(Rect2(52,571,638,34),INK,EDGE)
    txt(61,594,notice,15,GOLD,hud.bold,615)
+
+func draw_food_choice():
+ regions.clear()
+ draw_rect(Rect2(0,0,1280,720),Color("020e1bda"))
+ panel(Rect2(320,148,640,424),INK,EDGE,10)
+ draw_rect(Rect2(348,148,125,3),ICE)
+ var d=g.food.def(pending_food.id)
+ tag(353,186,"REPLACE A FOOD",ICE)
+ icon(d.id,Vector2(388,240),1.23)
+ txt(436,225,d.name,24,TEXT,hud.bold,478)
+ draw_multiline_string(hud.regular,Vector2(437,251),g.food.effect_text(d),HORIZONTAL_ALIGNMENT_LEFT,475,16,2,DIM)
+ txt(353,310,"Choose which food to replace. Its remaining time will be lost.",17,TEXT)
+ for i in g.food.SLOTS:
+  var m=g.food.serving(i)
+  var r=Rect2(351,329+i*79,578,70)
+  var hot=r.has_point(pointer)
+  regions.append([r,["replace",i]])
+  panel(r,Color("164442") if hot else TILE,ICE if hot else EDGE)
+  var y=r.position.y
+  txt(365,y+41,i+1,17,ICE,hud.mono)
+  icon(m.id,Vector2(415,y+35),.86)
+  var current=g.food.def(m.id)
+  txt(454,y+27,current.name,18,TEXT,hud.bold,390)
+  txt(454,y+52,g.food.effect_text(current).get_slice("  /  ",0),15,DIM,hud.regular,406)
+  txt(863,y+41,hud.clock(ceili(m.left)),17,GOLD,hud.mono)
+ tag(353,530,"1 OR 2   REPLACE     /     ESC   CANCEL")
+ button(Rect2(780,502,149,44),"Cancel",["replace",-1])
 
 func draw_box():
  if box.id=="drop": txt(750,143,box.title,24,TEXT,hud.bold)
@@ -588,44 +704,153 @@ func draw_box():
  tag(750,653,"E / TAB   CLOSE     •     SHIFT-CLICK   TRANSFER")
 
 func equipment():
- tag(751,129,"EQUIPMENT",ICE)
- var labels=["Cutter","Cutter mod","Visor","Body","Cape","Backpack","Off arm","Spear","Sling","Grader"]
- for i in labels.size():
-  var id="cutter" if i==0 else inv.EQUIP.find_key(labels[i])
-  var ref=["gear",id] if g.has_gear(id) or id=="cutter" else ["equip",id]
-  var r=Rect2(750+i%6*77,144+i/6*86,72,80)
-  tile(r,ref,"",labels[i])
- var q=["quest","relay"] if g.strider.relay else ["empty",0]
- tile(Rect2(1135,230,72,80),q,"","Relay")
+ var count=0
+ for slot in Gear.WORN:
+  if inv.worn(slot)!="": count+=1
+ tag(750,127,"WORN",ICE)
+ txt(1138,127,"%d / %d"%[count,Gear.WORN.size()],14,DIM,hud.mono,68,HORIZONTAL_ALIGNMENT_RIGHT)
+ tag(750,262,"HANDS & AMMO",ICE)
+ tag(986,262,"SUIT",ICE)
+ draw_line(Vector2(977,244),Vector2(977,367),EDGE)
  var s=stack(selected)
- if tab==1 or not s:
-  tag(751,348,"SUIT READOUT",ICE)
-  var rows=[["Health","%d / %d"%[g.combat.health,g.combat.max_health()]],["Stamina","%d / %d"%[g.stamina,g.food.max_stamina()]],["Cold resistance","%d%%"%roundi(100*(1.-(1.-g.food.cold_resist())*g.cold_mult()))],["Damage reduction","20%" if g.has_gear("hide_vest") else "0%"],["Scan range","%d m"%g.scan_range()]]
-  for i in rows.size():
-   txt(752,381+i*29,rows[i][0],17,TEXT)
-   txt(966,381+i*29,rows[i][1],17,ICE,hud.mono,232,HORIZONTAL_ALIGNMENT_RIGHT)
-  tag(751,537,"ACTIVE MEALS     %d / 3"%g.food.active.size(),ICE)
-  for i in g.food.active.size():
-   var meal=g.food.active[i]
-   txt(752,565+i*25,inv.defs[meal.id].name+"    "+hud.clock(meal.left),16)
-  if g.food.active.is_empty(): txt(752,567,"No active meals",16,DIM)
-  tag(1000,537,"DRINKS",GOLD)
-  var row=0
-  for id in g.food.drinks:
-   txt(1000,565+row*25,inv.defs[id].name+"   "+hud.clock(g.food.drinks[id]),16,GOLD)
-   row+=1
-  if row==0: txt(1000,567,"No active drinks",16,DIM)
-  tag(751,656,"Drag to the toolbar or hover and press 1–9 or 0")
+ var focus=stack(pressed) if dragging else s
+ var highlight=Gear.slot(focus[0]) if focus else ""
+ var labels=Gear.WORN+Gear.HANDS+Gear.SUIT
+ for i in labels.size():
+  var slot=labels[i]
+  var r=Rect2(749+i%6*77,141+i/6*135,71,91)
+  var id=inv.worn(slot)
+  var busy=slot=="Off hand" and inv.off_hand_busy()
+  var ref=["equip",slot]
+  if id!="":
+   ref=["gear",id]
+   if slot=="Relay": ref=["quest",id]
+   if slot=="Ammo": ref=["ammo",id]
+  regions.append([r,ref])
+  var lit=slot==highlight or (r.has_point(pointer) and not dragging)
+  var border=ICE if lit else EDGE
+  if busy and lit: border=GOLD
+  panel(r,Color("164442") if lit and not busy else (TILE if id!="" else Color("0a1f2c")),border)
+  if id!="":
+   icon(id,r.get_center()-Vector2(0,11),.94)
+   if slot=="Ammo":
+    var amount=inv.total(inv.slots,id)
+    txt(r.position.x+4,r.position.y+61,amount,15,TEXT if amount else RED,hud.bold,61,HORIZONTAL_ALIGNMENT_RIGHT)
+  elif not busy:
+   txt(r.position.x,r.position.y+44,"+" if slot not in ["Relay","Ammo"] else "–",28,Color("547480"),hud.regular,71,HORIZONTAL_ALIGNMENT_CENTER)
+  if busy:
+   panel(r.grow(-1),Color("071924bd"))
+   txt(r.position.x,r.position.y+41,"Paused",14,GOLD,hud.bold,71,HORIZONTAL_ALIGNMENT_CENTER)
+  txt(r.position.x,r.end.y-10,slot,13,ICE if lit else TEXT,hud.bold,71,HORIZONTAL_ALIGNMENT_CENTER)
+ draw_line(Vector2(750,385),Vector2(1205,385),EDGE)
+ if not s: summary()
+ elif selected[0]=="pack" and s[0] in inv.EQUIP: comparison(s[0])
+ else: details(s)
+
+func summary():
+ tag(751,414,"SUIT READOUT",ICE)
+ var rows=[["Health","%d / %d"%[g.combat.health,g.combat.max_health()]],["Stamina","%d / %d"%[g.stamina,g.food.max_stamina()]],["Damage reduction","%d%%"%g.combat.damage_reduction()],["Cold resistance",cold_rating()],["Scan range","%d m"%g.scan_range()]]
+ readout(rows,446)
+ if inv.off_hand_busy():
+  txt(751,607,"Both hands in use. Switch to restore your off hand.",16,GOLD)
  else:
-  var d=inv.defs[s[0]]
-  icon(s[0],Vector2(792,378),1.6)
-  tag(850,360,d.group.to_upper(),ICE)
-  txt(849,392,d.name,23,TEXT,hud.bold,346)
-  draw_multiline_string(hud.regular,Vector2(751,449),d.desc,HORIZONTAL_ALIGNMENT_LEFT,445,18,4,DIM)
-  tag(751,552,"%.2f kg each     /     %d per stack"%[d.kg,d.limit])
-  var choices=actions(selected)
-  var step=112 if choices.size()>3 else 151
-  for i in choices.size(): button(Rect2(751+i*step,592,step-8,48),choices[i],["action",choices[i]],i==0 and choices[i]!="Drop")
+  txt(751,607,"Select gear in your pack to compare its stats.",16,DIM)
+ txt(751,640,"Double-click to equip or remove gear.",16,DIM)
+
+func cold_rating():
+ return "%d%%"%roundi(100*(1.-(1.-g.food.cold_resist())*g.cold_mult()))
+
+func readout(rows,y):
+ for i in rows.size():
+  if i%2==0: panel(Rect2(748,y+i*29-19,460,27),TILE)
+  txt(757,y+i*29,rows[i][0],16,TEXT)
+  txt(966,y+i*29,rows[i][1],16,ICE,hud.mono,232,HORIZONTAL_ALIGNMENT_RIGHT)
+
+func comparison(id):
+ var slot=Gear.slot(id)
+ var current=inv.worn(slot)
+ var busy=slot=="Off hand" and inv.off_hand_busy()
+ tag(750,414,slot.to_upper()+"   /   COMPARE",ICE)
+ if id in Gear.TWO_HANDED: tag(750,444,"TWO HANDS",GOLD)
+ if Gear.AMMO.has(id): tag(750,468,"Uses "+inv.defs[Gear.AMMO[id]].name.to_lower(),DIM)
+ for col in 2:
+  var item=current if col==0 else id
+  var x=993+col*150
+  var ink=DIM if col==0 else GOLD
+  txt(x-74,414,"EQUIPPED" if col==0 else "IN PACK",14,ink,hud.mono,148,HORIZONTAL_ALIGNMENT_CENTER)
+  if item!="": icon(item,Vector2(x,444),.78)
+  else: txt(x-74,451,"–",22,DIM,hud.regular,148,HORIZONTAL_ALIGNMENT_CENTER)
+  var title_text=inv.defs[item].name if item!="" else "Empty"
+  var px=16
+  while px>12 and hud.bold.get_string_size(title_text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>147: px-=1
+  txt(x-74,484,title_text,px,ink if col else TEXT,hud.bold,148,HORIZONTAL_ALIGNMENT_CENTER)
+ var rows=Gear.compare(inv,current,id)
+ var pitch=mini(26,114/rows.size())
+ for i in rows.size():
+  var line=rows[i]
+  var y=509+i*pitch
+  if i%2==0: panel(Rect2(748,y-18,460,pitch-1),TILE)
+  txt(755,y,line[0],15,TEXT)
+  var delta=0.
+  if line[1]!=null and line[2]!=null:
+   delta=signf(line[2]-line[1])*(-1 if line[0] in Gear.LOWER else 1)
+  txt(919,y,Gear.value(line[0],line[1]),16,DIM,hud.mono,148,HORIZONTAL_ALIGNMENT_CENTER)
+  txt(1069,y,Gear.value(line[0],line[2]),16,ICE if delta>0 else (RED if delta<0 else TEXT),hud.mono,148,HORIZONTAL_ALIGNMENT_CENTER)
+ if busy:
+  txt(750,636,"Free your off hand first",16,GOLD,hud.bold,216,HORIZONTAL_ALIGNMENT_CENTER)
+ else:
+  button(Rect2(750,610,216,46),"Equip",["action","Equip"],true)
+ button(Rect2(977,610,229,46),"Bind to toolbar",["action","Bind to toolbar"],binding!="")
+
+func details(s):
+ var id=s[0]
+ var d=inv.defs[id]
+ icon(id,Vector2(792,441),1.45)
+ tag(850,427,d.group.to_upper(),ICE)
+ txt(849,458,d.name,23,TEXT,hud.bold,346)
+ var info=d.desc
+ if g.food.is_drink(id):
+  var drink=g.food.serving(g.food.SLOTS)
+  info=g.food.effect_text(g.food.def(id))
+  if drink:
+   var effect="Refreshes " if drink.id==id else "Replaces "
+   info+="\n"+effect+g.food.def(drink.id).name+"  /  "+hud.clock(ceili(drink.left))+" left"
+ if selected[0]=="ammo": info="The sling uses one stone per shot directly from your pack."
+ if id=="shell_guard" and inv.off_hand_busy(): info="Paused while both hands are busy. Switch to the spear or cutter to use the guard again."
+ draw_multiline_string(hud.regular,Vector2(751,507),info,HORIZONTAL_ALIGNMENT_LEFT,445,17,4,DIM)
+ tag(751,590,"%.2f kg each     /     %d per stack"%[d.kg,d.limit])
+ var choices=actions(selected)
+ if selected[0]=="gear": choices.append("Bind to toolbar")
+ var step=454/maxi(1,choices.size())
+ for i in choices.size():
+  button(Rect2(751+i*step,610,step-7,46),choices[i],["action",choices[i]],i==0 and choices[i]!="Drop")
+
+func character():
+ tag(751,133,"CHARACTER   /   SUIT READOUT",ICE)
+ var rows=[["Health","%d / %d"%[g.combat.health,g.combat.max_health()]],["Stamina","%d / %d"%[g.stamina,g.food.max_stamina()]],
+  ["Stamina recovery","%.1f / s"%(15.*g.food.recovery()*g.world.wilds.cap.recovery())],
+  ["Spore exposure","%d%%"%roundi(100*g.world.wilds.cap.exposure)],["Cold resistance",cold_rating()],
+  ["Damage reduction","%d%%"%g.combat.damage_reduction()],["Block stamina","%d"%g.combat.block_cost()],
+  ["Scan range","%d m"%g.scan_range()],["Carry limit","%d kg"%inv.max_kg()]]
+ readout(rows,168)
+ tag(751,451,"ACTIVE FOOD & DRINK",ICE)
+ for i in g.food.SLOTS+1:
+  var x=750+i*154
+  var m=g.food.serving(i)
+  var drink=i==g.food.SLOTS
+  var ink=GOLD if drink else ICE
+  panel(Rect2(x,466,146,130),TILE,EDGE)
+  txt(x,487,"DRINK" if drink else "FOOD %d"%(i+1),14,ink,hud.mono,146,HORIZONTAL_ALIGNMENT_CENTER)
+  if not m:
+   txt(x,547,"Empty",16,DIM,hud.regular,146,HORIZONTAL_ALIGNMENT_CENTER)
+   continue
+  var d=g.food.def(m.id)
+  icon(m.id,Vector2(x+73,515),.82)
+  txt(x,557,d.name,14,TEXT,hud.bold,146,HORIZONTAL_ALIGNMENT_CENTER)
+  txt(x,579,hud.clock(ceili(m.left)),15,ink,hud.mono,146,HORIZONTAL_ALIGNMENT_CENTER)
+  draw_rect(Rect2(x+8,587,130,3),EDGE)
+  draw_rect(Rect2(x+8,587,130*clampf(m.left/d.secs,0.,1.),3),ink)
+ button(Rect2(751,610,455,46),"Manage equipment",["tab",0])
 
 func change_page(direction):
  recipe_page=clampi(recipe_page+direction,0,(g.RECIPES.size()-1)/8)

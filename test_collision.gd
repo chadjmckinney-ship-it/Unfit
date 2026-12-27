@@ -21,7 +21,8 @@ static func verify_outpost_frame(g):
   assert(not other.node.has_node("JointR") and not other.body.has_node("JointR"))
   assert(other.node.has_node("JointL") and other.body.has_node("JointL"))
  assert(across(g,door,0.,1.7).is_empty())
- var hit=across(g,wall,1.,1.2)
+ # Start past the frame of the window wall that meets this joint
+ var hit=across(g,wall,1.,1.2,.35)
  assert(hit.collider==wall.body and absf(wall.node.to_local(hit.position).z-.145)<.002)
  for rec in [wall,door,window]:
   for key in ["BraceL","BraceR"]:
@@ -30,7 +31,7 @@ static func verify_outpost_frame(g):
    assert(absf(arm.scale.y-Vector2(run,.69).length())<.001)
    var brace=across(g,rec,arm.position.x,2.035)
    assert(brace.collider==rec.body and absf(rec.node.to_local(brace.position).z-.119)<.002)
- var collar=across(g,wall,1.,1.61)
+ var collar=across(g,wall,1.,1.61,.35)
  assert(collar.collider==wall.body and absf(wall.node.to_local(collar.position).z-.157)<.002)
  var support=b.place_piece("outpost_post",joint,angle)
  assert(not wall.node.has_node("JointR") and not wall.body.has_node("JointR"))
@@ -54,13 +55,13 @@ static func verify_outpost_roof(g):
  var hip=b.place_piece("outpost_roof_outer",p+axis.x*2.,angle)
  await g.get_tree().physics_frame
  var timber=hip.node.find_child("HipTimber",true,false)
- assert(timber and timber.material_override==roof.node.get_node("RidgePole").get_child(0).material_override)
+ assert(timber and timber.mesh.surface_get_material(0)==roof.node.get_node("RidgePole").mesh.surface_get_material(0))
  assert(not valley.node.find_child("HipTimber",true,false))
- assert(absf(timber.get_aabb().size.y-.22)<.001 and absf(timber.get_aabb().size.z-.22)<.001)
- for x in [.35,1.75,3.4]:
-  var point=timber.to_global(Vector3(x/timber.scale.x,.11,0))
+ # The hip timber's top runs from 1.49 m at the peak, plumb over the cut between the slopes
+ for x in [-.8,.2,1.2]:
+  var point=hip.node.to_global(Vector3(x,1.49-b.HULL_PITCH*(x+1.),x))
   var hit=ray(g,point+Vector3.UP*.4,Vector3.DOWN*.6)
-  assert(hit and hit.collider==hip.body and hit.position.distance_to(point)<.001)
+  assert(hit and hit.collider==hip.body and hit.position.distance_to(point)<.002)
  for side in [-1.,1.]:
   for z in [-.5,0.,.5]:
    for x in [.91,.99,1.,1.01,1.09]:
@@ -73,7 +74,19 @@ static func verify_outpost_roof(g):
  for rec in [valley,roof,hip]:
   var p2=Vector3(snappedf(rec.pos.x,.001),snappedf(rec.pos.y,.001),snappedf(rec.pos.z,.001))
   assert(b._finish_seed(rec.pos)==b._finish_seed(p2))
-  assert(rec.body.get_child(0).shape.get_faces()==b.SurfaceCollision.from_model(rec.node).get_faces())
+  # The plain shapes under the carving stay close to what is seen, part for part
+  var parts=rec.node.get_children().filter(func(m): return m is MeshInstance3D)
+  assert(rec.body.get_child_count()==parts.size())
+  for i in parts.size():
+   var solid=rec.body.get_child(i)
+   assert(solid.position==parts[i].position)
+   var lay=ArrayMesh.new()
+   var faces=[]
+   faces.resize(Mesh.ARRAY_MAX)
+   faces[Mesh.ARRAY_VERTEX]=solid.shape.get_faces()
+   lay.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,faces)
+   var seen=parts[i].mesh.get_aabb()
+   assert(seen.grow(.035).encloses(lay.get_aabb()) and lay.get_aabb().grow(.06).encloses(seen),str(parts[i].name)+str(seen)+str(lay.get_aabb()))
   b.remove_piece(rec)
 
 static func verify_foundations(g):
@@ -481,7 +494,24 @@ static func verify_log_walls(g):
  b.clear_all()
  await g.get_tree().process_frame
  await g.get_tree().physics_frame
- print("PASS six-log walls, reversed three-log halves, timber sills, corner tails, doorway and reload")
+ # Old mounts can precede the wall in a save. Both sides, including a
+ # counter at a window, should move exactly once. Keep free placements.
+ b.place_piece("kitchen_rack",p+axes.z*.145,yaw)
+ b.place_piece("prep_counter",next-axes.z*.152,yaw+PI)
+ var free=p-axes.z*.145+axes.x*.08
+ b.place_piece("prep_counter",free,yaw+PI)
+ b.place_piece("wall",p,yaw+PI)
+ b.place_piece("window",next,yaw)
+ for reload in 2:
+  b.deserialize(b.serialize())
+  assert(b.pieces[0].pos.distance_to(p+axes.z*b.LOG_FACE)<.002)
+  assert(b.pieces[1].pos.distance_to(next-axes.z*b.LOG_SILL)<.002)
+  assert(b.pieces[2].pos.distance_to(free)<.002)
+  for i in 3: assert(b.pieces[i].node.position.is_equal_approx(b.pieces[i].pos))
+ b.clear_all()
+ await g.get_tree().process_frame
+ await g.get_tree().physics_frame
+ print("PASS six-log walls, reversed three-log halves, timber sills, corner tails, doorway and saved mounts")
 
 static func verify_pads(g):
  var b=g.builder

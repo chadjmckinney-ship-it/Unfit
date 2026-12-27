@@ -390,7 +390,7 @@ func settle(c,dt):
 # Which way out of a Settlement Core's protected ground, or zero when p is open country
 func ward(p,kind,extra=0.): return Settlement.avoid(g,p,kind,extra)
 func warded(p,kind,extra=0.): return ward(p,kind,extra)!=Vector3.ZERO
-func heater_near(p,r): return g.builder.nearest_piece(p,"heater",r)
+func heater_near(p,r): return g.builder.nearest_heat(p,r)
 
 # ---- each frame ----
 
