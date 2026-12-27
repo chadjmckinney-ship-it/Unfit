@@ -565,7 +565,7 @@ func walk_input():
 func update_camera():
  aim=Vector3(-sin(yaw),0,-cos(yaw))
  cam.position=player.position+Vector3.UP*(1.66+sin(bob)*.029)
- cam.rotation=Vector3(pitch,yaw,0)+combat.kick
+ cam.rotation=Vector3(pitch,yaw,0)+combat.kick+strider.camera_shake()
 
 func move_player(delta,move,sprint):
  var speed=2.2 if combat.blocking else 4.5

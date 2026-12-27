@@ -444,14 +444,15 @@ func boss_bar(g):
  var bar_scale=minf(interface_scale,(1280.-760.*interface_scale)/420.)
  anchor_at(TOP,bar_scale,112.*(minf(interface_scale,1.2)-bar_scale))
  panel(430,112,420,37,ORANGE)
- var word={"down":"DOWN","charge_up":"CHARGING","charge":"CHARGING","stomp_up":"STOMP","square":"CORNERED"}.get(b.state,"RUNNING")
- label(444,130,"THE STRIDER")
- txt(Vector2(690,130),word,13,Color("ff6f61") if word in ["CHARGING","STOMP"] else ORANGE,mono,HORIZONTAL_ALIGNMENT_RIGHT,146)
+ var word=b.attack_label()
+ var warning=b.state in ["charge_up","charge","stomp_up","kick_up","kick"]
+ label(444,130,"THE STRIDER" + ("   /   LAST STAND" if b.furious and b.state!="roar" else ""))
+ txt(Vector2(690,130),word,13,Color("ff9272") if warning else ORANGE,mono,HORIZONTAL_ALIGNMENT_RIGHT,146)
  rect(444,137,392,5,Color("294151"))
  var fill=b.cut if b.state=="down" and not b.relay else (b.hp/b.HEALTH if b.state=="down" else b.wind/100.)
- rect(444,137,392*clampf(fill,0.,1.),5,(ORANGE if not b.relay else Color("ff6f61")) if b.state=="down" else ICE)
+ rect(444,137,392*clampf(fill,0.,1.),5,(ORANGE if not b.relay else Color("ff6f61")) if b.state=="down" else (ORANGE if b.furious else ICE))
  anchor_at(CENTER)
- if b.state in ["charge_up","charge","stomp_up"]: threat(g,b.p,b.state=="charge" or b.t<=b.LOCK)
+ if warning: threat(g,b.p,b.state in ["charge","kick"] or b.t<=b.LOCK)
 func creature_bars(g):
  boss_bar(g)
  if g.strider.working:

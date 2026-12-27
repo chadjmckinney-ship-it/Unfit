@@ -8,6 +8,7 @@ uniform vec2 origin_offset;
 uniform float gust=0.;
 uniform float afterglow=0.;
 varying vec2 meadow;
+#include "res://strider_wave.gdshaderinc"
 void vertex(){
  vec3 root=MODEL_MATRIX[3].xyz;
  vec3 p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
@@ -19,6 +20,7 @@ void vertex(){
  float sway=sin(p.z*.7+p.x*.3+TIME*1.65);
  meadow=p.xz;
  vec3 lean=vec3(gust*(.32+.15*sin(p.z*.63-TIME*3.)),0.,0.);
+ lean.xz+=.57*footfall(root.xz);
  VERTEX+=max(0.,VERTEX.y)*((vec4(lean,0.)*MODEL_MATRIX).xyz+vec3(.24*sway,0.,0.));
  float dist=distance(root,CAMERA_POSITION_WORLD);
  float scale=smoothstep(.54*reach,.95*reach,dist)*(1.-smoothstep(1.52*reach,2.15*reach,dist));

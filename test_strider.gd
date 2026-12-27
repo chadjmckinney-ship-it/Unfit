@@ -29,7 +29,7 @@ func hunt(careful,limit=600.):
  while b.state!="down" and time<limit:
   chase(DT)
   g.combat.health=100.
-  g.combat.dodging=1. if careful and b.state in ["charge","stomp_up"] else 0.
+  g.combat.dodging=1. if careful and b.state in ["charge","stomp_up","kick_up"] else 0.
   b.tick(DT)
   if g.combat.health<100.: hits+=1
   if b.state=="bolt" and was!="bolt": runs+=1
@@ -59,6 +59,71 @@ func press(spot,frames=90):
   near=minf(near,Vector2(g.pos.x-spot.x,g.pos.z-spot.z).length())
  return near
 
+func moves():
+ fresh()
+ var f=g.combat
+ f.health=100.
+ f.blocking=false
+ f.dodging=0.
+ f.dodge_wait=0.
+ b.state="square"
+ b.wind=60.
+ b.t=0.
+ b.stomp_count=1
+ place(b.p+b.face*5.,b.p)
+ g.pos.y=b.w.height(g.pos.x,g.pos.z)
+ b.tick(DT)
+ assert(b.attack_label()=="DOUBLE STOMP")
+ while b.t>DT: b.tick(DT)
+ var hit=22.*(1.-f.damage_reduction()*.01)
+ b.tick(DT)
+ assert(is_equal_approx(f.health,100.-hit) and b.wind==57. and b.attack_label()=="SECOND STOMP")
+ var jolt=b.camera_shake()
+ assert(jolt.x<-.08 and jolt.x>=-.11)
+ g.update_camera()
+ assert(g.cam.rotation.is_equal_approx(Vector3(g.pitch,g.yaw,0.)+f.kick+jolt))
+ # Use the real dodge duration, cost and cooldown for the follow-up.
+ while b.t>.15: b.tick(DT)
+ assert(f.dodge(b.face.cross(Vector3.UP)))
+ while b.state=="stomp_up":
+  f.dodging-=DT
+  b.tick(DT)
+ assert(is_equal_approx(f.health,100.-hit) and b.wind==49.)
+ f.dodging=0.
+ f.dodge_wait=0.
+ b.t=0.
+ place(b.p-b.face*4.,b.p)
+ b.tick(DT)
+ assert(b.state=="kick_up" and b.kick_zone())
+ while b.state=="kick_up": b.tick(DT)
+ assert(b.wind==46. and f.shove.dot(b.face)<-9.)
+ f.shove=Vector3.ZERO
+ place(b.p+b.face*4.,b.p)
+ assert(not b.kick_zone())
+ b.state="square"
+ b.t=0.
+ b.wind=24.
+ place(b.p+b.face*15.,b.p)
+ b.tick(DT)
+ assert(b.furious and b.state=="roar" and g.message.contains("cardiovascular"))
+ while b.state=="roar": b.tick(DT)
+ b.tick(DT)
+ assert(b.state=="charge_up" and b.arc!=0. and b.run_speed>b.CHARGE_SPEED)
+ while b.t>b.LOCK: b.tick(DT)
+ var locked=b.aim_dir
+ var away=b.face.cross(Vector3.UP)*8.
+ var target=g.pos
+ place(target+away,b.p)
+ while b.state=="charge_up": b.tick(DT)
+ assert(b.aim_dir==locked)
+ var before=f.health
+ while b.state=="charge": b.tick(DT)
+ assert(f.health==before and b.wind==13. and not b.struck_player)
+ assert(b.state=="square" and b.furious)
+ b.calm()
+ assert(not b.furious and b.state=="walk" and b.camera_shake()==Vector3.ZERO)
+ print("PASS 22 damage, double stomp dodge, rear kick, last stand, locked sweep, miss and reset")
+
 func run(game):
  g=game
  b=g.strider
@@ -82,6 +147,7 @@ func run(game):
  var leg=b.body.solid()[-1][1]
  assert(press(leg)>.45,"Walked through a leg")
  assert(press(b.p)<.2,"Can't get under it")
+ moves()
  # Skilled and careless hunts both work; only the careless one hurts
  fresh()
  var good=hunt(true)
@@ -89,6 +155,8 @@ func run(game):
  fresh()
  var bad=hunt(false)
  assert(b.state=="down" and bad[1]>0,"Careless hunt "+str(bad))
+ assert(good[0]<bad[0] and good[2]==4)
+ g.combat.shove=Vector3.ZERO
  print("Strider route ",roundi(b.length)," m. Careful hunt ",good," careless ",bad," (seconds, hits, bolts)")
  # Heavy blows ignore a parry and halve through a block
  g.combat.health=100.
@@ -126,7 +194,11 @@ func run(game):
  assert(b.spared and b.state=="free" and not b.killed)
  for i in 60: b.tick(DT)
  assert(b.state=="free")
+ # A daytime hunter leaves independently of the Strider. Run this check
+ # at night with an active hunter so it actually exercises the fear response.
+ g.elapsed=g.creatures.DUSK+5.
  var c=g.creatures.spawn("grimmaw",g.world.ground(b.p.x+8.,b.p.z))
+ c.state="stalk"
  var gap=c.position.distance_to(b.p)
  for i in 40: g.creatures.tick(DT)
  assert(c.position.distance_to(b.p)>gap+3.,"Grimmaw ignored the Strider")

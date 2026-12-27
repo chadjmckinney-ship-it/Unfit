@@ -8,10 +8,12 @@ uniform float wet;
 varying float variety;
 varying float drop;
 
+#include "res://strider_wave.gdshaderinc"
 void vertex(){
  vec3 center=MODEL_MATRIX[3].xyz;
  float t=glow>.25?clamp(-VERTEX.y+.22,0.,1.):smoothstep(.22,1.,UV.x);
  float sway=t*(.025+.23*gust)*sin(TIME*1.84+center.x*.21+center.z*.18);
+ sway+=t*.47*dot(footfall(center.xz),vec2(.76,.66));
  VERTEX.x+=sway/max(.35,length(MODEL_MATRIX[0].xyz));
  VERTEX.y+=sway*.32;
  variety=clamp(.5+.38*sin(center.x*.19+center.z*.11)+.12*cos(center.y*1.36),0.,1.);

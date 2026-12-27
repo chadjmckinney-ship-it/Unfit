@@ -21,6 +21,13 @@ func mount(bone):
  a.bone_name=bone
  return a
 
+func hoof(i):
+ var l=limbs[i]
+ return get_parent().transform*transform*(bones.get_bone_global_pose(l.m)*(l.ankle+l.toe-l.fetlock))
+
+func stomp_lift(b):
+ return smoothstep(0.,.64,1.-b.t/b.windup)*smoothstep(0.,.16,b.t)
+
 func drive(b,dt):
  var ease=func(rate): return 1.-exp(-dt*rate) if dt>0. else 1.
  var dead=b.state=="dead"
@@ -37,7 +44,7 @@ func drive(b,dt):
  facing=yaw
  speed=lerpf(speed,b.speed,ease.call(6.))
  var pivot=smoothstep(.12,.5,spin)*(1.-smoothstep(.2,1.5,speed))
- going=lerpf(going,0. if b.low() or b.state in ["stomp_up","charge_up"] else maxf(smoothstep(.05,1.2,b.speed),pivot),ease.call(7.))
+ going=lerpf(going,0. if b.low() or b.state in ["stomp_up","charge_up","roar","kick","kick_up"] else maxf(smoothstep(.05,1.2,b.speed),pivot),ease.call(7.))
  var run=smoothstep(4.5,9.,speed)
  var long=lerpf(4.1,6.6,run)+maxf(0.,speed-9.4)*.45
  var duty=lerpf(.64,.4,run)-clampf((speed-9.4)*.012,0.,.07)
@@ -45,7 +52,7 @@ func drive(b,dt):
  var turn=phase*TAU
  var stomping=b.state=="stomp_up"
  # Both front hooves come up slowly and go down all at once
- raise=lerpf(raise,smoothstep(0.,.75,(b.STOMP_UP-b.t)/b.STOMP_UP) if stomping else 0.,ease.call(14. if stomping else 26.))
+ raise=stomp_lift(b) if stomping else 0.
  paw=lerpf(paw,1. if b.state=="charge_up" and b.t>b.LOCK else 0.,ease.call(7.))
  var up=1.-kneel
  var dip=going*(lerpf(-.2+.05*cos(turn*2.),-.34+.15*sin(turn*2.-.6),run))*up-.1*up
@@ -90,6 +97,12 @@ func drive(b,dt):
     ball+=Vector3(0,.5*pick,(.75*cos(PI*2.*k)-.15)*paw)
     foot-=.6*pick
     fold-=.8*pick
+  elif b.state in ["kick_up","kick"]:
+   var coil=b.kick_power()
+   var strike=coil*(1.-smoothstep(0.,.18,b.t) if b.state=="kick_up" else 1.)
+   ball+=Vector3(0,.9*coil+.44*strike,2.38*strike-.43*coil)
+   foot+=.74*strike
+   fold+=.53*coil-.75*strike
   var parent=ribs if l.front else hips
   var frame=inside*home
   var stands=home*Vector3(ball.x,0,ball.z)
@@ -124,13 +137,17 @@ func carry(b,dt,run,turn,tired,steady):
  match b.state:
   "charge_up","charge": to=[-.72,-.42,.5]
   "stomp_up": to=[.3,.12,-.3]
+  "roar":
+   to=[.38,.28,-.18]
+   gape=1.08
+  "kick_up","kick": to=[-.52,-.34,.31]
   "square": to=[-.3,-.12,.3]
   "down": to=[-.72,-.68,1.55]
   "dead": to=[-.62,-.3,.25]
  if b.state in ["charge_up","charge","stomp_up"]: gape=.5
  elif b.state=="dead": gape=.35
  var alive=b.state!="dead"
- if b.state not in ["charge","charge_up","stomp_up"]: to=[to[0]-hang*.22,to[1]-hang*.2,to[2]+hang*.22]
+ if b.state not in ["charge","charge_up","stomp_up","roar"]: to=[to[0]-hang*.22,to[1]-hang*.2,to[2]+hang*.22]
  for i in 3: bow[i]=lerpf(bow[i],to[i],ease)
  jaw=lerpf(jaw,gape,ease)
  var nod=going*.045*cos(turn*2.+.9)

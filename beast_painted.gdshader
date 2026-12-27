@@ -14,6 +14,7 @@ uniform float machine=0.;
 uniform sampler2DArray skins : repeat_enable, filter_linear_mipmap_anisotropic;
 instance uniform float blaze=0.;
 instance uniform float lit=0.;
+instance uniform float flare=0.;
 varying vec3 rest;
 varying vec3 faced;
 void vertex(){
@@ -49,6 +50,8 @@ void fragment(){
  METALLIC=machine*r.b;
  float burn=(1.-machine)*r.b*clamp(lit-UV2.y+1.,0.,1.)*(1.-bare);
  EMISSION=mix(vec3(.75,.24,.02),vec3(1.,.66,.24),burn)*burn*burn*3.2*(.88+.12*sin(TIME*1.7+UV2.y*1.9));
+ // In the last stand only the remaining shoulder cells pulse.
+ EMISSION+=vec3(1.,.24,.028)*flare*r.b*step(.5,UV2.y)*step(UV2.y,1.5)*(4.8+3.2*sin(TIME*9.));
  NORMAL_MAP=vec3(tilt,1.);
  ROUGHNESS=rough;
  SPECULAR=.4;

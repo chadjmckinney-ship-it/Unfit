@@ -8,6 +8,7 @@ uniform float reach=45.;
 uniform float gust=0.;
 uniform float afterglow=0.;
 varying vec2 meadow;
+#include "res://strider_wave.gdshaderinc"
 void vertex(){
  vec3 root=MODEL_MATRIX[3].xyz;
  vec2 local=root.xz+origin_offset;
@@ -25,6 +26,7 @@ void vertex(){
  vec3 p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
  float wave=sin(local.y*1.7+local.x+TIME*1.85);
  vec3 lean=vec3(.064*wave+.085+gust*(.16+.074*sin(local.y*.61-TIME*3.)),0.,.032*wave);
+ lean.xz+=.64*footfall(root.xz);
  VERTEX+=UV.x*(vec4(lean,0.)*MODEL_MATRIX).xyz;
  float warmth=smoothstep(43.,96.,length(local))*smoothstep(-.65,.78,sin(.13*local.x)+cos(.086*local.y));
  COLOR.rgb*=mix(vec3(1.),vec3(1.66,1.07,.6),warmth);

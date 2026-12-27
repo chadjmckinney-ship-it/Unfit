@@ -2,6 +2,11 @@ shader_type spatial;
 render_mode cull_disabled,diffuse_lambert_wrap;
 uniform sampler2D strata : repeat_enable, filter_linear_mipmap;
 uniform float wet;
+#include "res://strider_wave.gdshaderinc"
+void vertex(){
+ vec2 shake=footfall(MODEL_MATRIX[3].xz);
+ VERTEX.y+=.11*(shake.x+shake.y)*smoothstep(.1,1.,UV.y);
+}
 void fragment(){
  float t=UV.y;
  float a=UV.x*6.283185;

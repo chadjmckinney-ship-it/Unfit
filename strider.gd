@@ -6,11 +6,11 @@ extends Node3D
 const HIP=4.3
 const PACE=3.2
 const BOLT_SPEED=9.4
-const BOLT_TIME=8.
-const BOLT_COST=13.
+const BOLT_TIME=6.
+const BOLT_COST=10.
 const NOTICE=26.
 # Below this it stops running and turns around
-const CORNERED=45.
+const CORNERED=65.
 const LOSES_YOU=70.
 const LEASH=24.
 const CHARGE_UP=1.3
@@ -55,7 +55,6 @@ var body
 var eyes=[]
 var prop
 var lamp
-var ring
 var bones
 var voices=[]
 var voice_i=0
@@ -63,6 +62,58 @@ var sounds={}
 var pose_down=0.
 var pose_dead=0.
 var knock=0.
+
+const STOMP_DAMAGE=22.
+const LAST_STAND=25.
+const KICK_REACH=5.3
+const KICK_DAMAGE=18.
+const ROAR_TIME=1.65
+var furious=false
+var follow_up=false
+var double_stomp=false
+var stomp_count=0
+var charge_count=0
+var windup=1.
+var arc=0.
+var run_speed=0.
+var charge_length=0.
+var travelled=0.
+var contact=false
+var tremor=0.
+var tremor_age=0.
+var tilt=1.
+var fx=preload("res://strider_impacts.gd").new()
+
+func reset_fight():
+ tremor=0.
+ furious=false
+ follow_up=false
+ double_stomp=false
+ stomp_count=0
+ charge_count=0
+ arc=0.
+ fx.clear(self)
+
+func roar():
+ furious=true
+ state="roar"
+ t=ROAR_TIME
+ follow_up=false
+ double_stomp=false
+ sound("bellow",230.)
+ shake(dist(),.026)
+ g.say("His cardiovascular system is approaching failure. Unfortunately, he appears to have decided to take yours with him.",7.)
+
+func attack_label():
+ match state:
+  "stomp_up": return "SECOND STOMP" if follow_up else ("DOUBLE STOMP" if double_stomp else "STOMP")
+  "kick_up","kick": return "REAR KICK"
+  "charge_up","charge": return "SWEEP" if arc!=0. else "CHARGE"
+  "roar": return "LAST STAND"
+  "down": return "DOWN"
+  "square": return "CORNERED"
+ return "RUNNING"
+
 
 func setup(game):
  g=game
@@ -85,6 +136,11 @@ func setup(game):
  sounds.call=g.creatures.tone(2.6,func(u): return 74.+46.*sin(PI*u),.8,.12)
  sounds.wind_up=g.creatures.tone(1.2,func(u): return 44.+70.*u*u,.95,.35)
  sounds.groan=g.creatures.tone(2.2,func(u): return 96.-52.*u,.85,.25)
+ fx.setup(self)
+ sounds.slam=fx.impact_sound()
+ sounds.bellow=g.creatures.tone(1.82,func(u):return 62.+45.*sin(PI*u)+4.*sin(u*47.),1.,.19)
+ sounds.snort=g.creatures.tone(.53,func(u):return 107.-57.*u,.9,.51)
+ sounds.kick=g.creatures.tone(.42,func(u):return 135.-99.*sqrt(u),.95,.39)
  settle_on_route()
  pose(0.)
 
@@ -163,15 +219,21 @@ func turn(dir,dt,rate):
 
 func tick(dt):
  working=false
+ if tremor>0.:
+  tremor_age+=dt
+  if tremor_age>=.42: tremor=0.
  speed=0.
  knock=max(0.,knock-dt*4.)
  t-=dt
  var d=dist()
  if state!="dead" and state!="down": wind_back(dt,d)
+ if wind<LAST_STAND and not furious and state in ["square","trot","bolt"] and d<49. and not hidden(): roar()
  match state:
   "walk","free":
    follow(PACE,dt)
-   if state=="walk" and w.rescued and d<NOTICE and not hidden(): bolt()
+   if state=="walk" and w.rescued and d<NOTICE and not hidden():
+    if wind<LAST_STAND: roar()
+    else: bolt()
   "spook":
    follow(BOLT_SPEED,dt)
    if t<=0.: state="free"
@@ -181,30 +243,53 @@ func tick(dt):
     state="trot"
     wear(BOLT_COST)
   "trot":
-   follow(2.6,dt)
-   if hidden(): pass
-   elif d<NOTICE-2.:
-    if wind>CORNERED: bolt()
-    else: stand()
+   if furious and not hidden() and d<=LOSES_YOU:
+    # A sweep can end against the leash. Return to fighting distance first.
+    var dir=flat(to_you())
+    if off_route(p+dir*3.)>=LEASH:
+     move(flat(on_route(nearest_route())-p),5.,dt)
+    elif d>49.: move(dir,6.4,dt)
+    else:
+     state="square"
+     t=.35
+   elif not furious:
+    follow(2.6,dt)
+    if not hidden() and d<NOTICE-2.:
+     if wind>CORNERED: bolt()
+     else: stand()
   "square": square(dt,d)
+  "roar":
+   turn(flat(to_you()),dt,2.5)
+   if t<=0.:
+    state="square"
+    t=0.
+  "kick_up":
+   if t<=0.: kick()
+  "kick":
+   if t<=0.:
+    state="square"
+    t=.52 if furious else 1.1
   "stomp_up":
    turn(flat(to_you()),dt,2.)
    if t<=0.: stomp(d)
   "charge_up":
    if t>LOCK:
-    turn(flat(to_you()),dt,4.)
-    aim_dir=flat(to_you())
+    line_up(flat(to_you()),d)
+    turn(aim_dir,dt,4.)
    else: turn(aim_dir,dt,9.)
    if t<=0.:
     state="charge"
-    t=CHARGE_TIME
+    t=charge_length/run_speed
+    travelled=0.
+    contact=false
     struck_player=false
-  "charge": charge(dt,d)
+  "charge": charge(dt)
   "down":
    if t<=0. or (relay and d>25.): get_up()
  p.y=lerpf(p.y,w.height(p.x,p.z),min(1.,dt*8.)) if dt>0. else w.height(p.x,p.z)
- footsteps(d)
  pose(dt)
+ fx.advance(self,dt)
+ footsteps(d)
  bump(dt)
 
 # You can't walk through it. Its legs, body and neck push you out sideways, so you can still run
@@ -219,11 +304,13 @@ func bump(dt):
 
 # Out of sight it recovers; far enough, or long enough, and it forgets you
 func wind_back(dt,d):
- if state in ["bolt","charge","charge_up","stomp_up"]: return
+ if state in ["bolt","charge","charge_up","stomp_up","kick_up","kick","roar"]: return
  if d>LOSES_YOU or hidden():
   lost+=dt
   if lost>10. or not engaged(): wind=min(100.,wind+dt*5.)
-  if engaged() and (wind>=100. or d>220.): state="walk"
+  if engaged() and (wind>=100. or d>220.):
+   state="walk"
+   reset_fight()
  else: lost=0.
 # It won't come near a heater or a settlement, so you can't fight it from one
 func hidden(): return g.creatures.safe_ground(g.pos)
@@ -251,53 +338,145 @@ func square(dt,d):
   s=nearest_route()
   state="trot"
   return
+ # Check the blind spot before turning. During recovery the hind legs stay exposed.
+ if t>0.:
+  if face.dot(dir)>-.45: turn(dir,dt,2.4)
+  return
+ if kick_zone() and face.dot(dir)<-.56:
+  state="kick_up"
+  windup=.69 if furious else .94
+  t=windup
+  sound("snort")
+  return
  turn(dir,dt,3.)
- if t>0.: return
- if d<STOMP_REACH+.5:
-  state="stomp_up"
-  t=STOMP_UP
-  sound("wind_up")
+ if d<STOMP_REACH:
+  stomp_count+=1
+  # Vary the follow-up without moving the world or wildlife RNG streams.
+  var roll=hash(Vector3i(w.layout.stream(29713),stomp_count,charge_count))&255
+  double_stomp=(stomp_count==2 or roll<(140 if furious else 66))
+  prepare_stomp(false)
  elif d<24. and off_route(p+dir*8.)<LEASH:
+  charge_count+=1
   state="charge_up"
-  t=CHARGE_UP
+  windup=1.04 if furious else CHARGE_UP
+  t=windup
+  run_speed=CHARGE_SPEED*(1.18 if furious else 1.)
+  charge_length=CHARGE_TIME*CHARGE_SPEED
+  arc=0.
+  if furious or charge_count%2==0:
+   var side=1. if (hash(Vector3i(w.layout.stream(29714),charge_count,stomp_count))&1)==0 else -1.
+   arc=side*(1.18 if furious else .98)
+  line_up(dir,d)
   sound("wind_up")
- elif off_route(p+dir*3.)<LEASH: move(dir,5.,dt)
+ elif off_route(p+dir*3.)<LEASH: move(dir,6.4 if furious else 5.,dt)
  else:
   s=nearest_route()
   state="trot"
+
+# Fixed-radius arc. Aim through the target, then lock the entire path before launch.
+func line_up(dir,d):
+ if dir==Vector3.ZERO: dir=face
+ aim_dir=dir.rotated(Vector3.UP,-asin(clampf(d*arc/(2.*charge_length),-.95,.95)))
+
+func path_offset(metres):
+ var half=arc*metres/(2.*charge_length)
+ var chord=metres if half==0. else metres*sin(half)/half
+ return aim_dir.rotated(Vector3.UP,half)*chord
+
+func prepare_stomp(second):
+ follow_up=second
+ state="stomp_up"
+ windup=(.78 if furious else .91) if second else (.88 if furious else STOMP_UP)
+ t=windup
+ sound("snort" if second else "wind_up")
+
 func off_route(at):
  var q=w.strider_route
  var best=INF
  for i in range(0,q.size(),4): best=min(best,Vector2(q[i].x-at.x,q[i].z-at.z).length())
  return best
+
 func stomp(d):
- state="square"
- t=1.8
- sound("step",160.)
- g.combat.burst(p+face*2.4+Vector3.UP*.2,"8f7a68",16,5.)
- shake(d,.05)
- # Jumping clear works as well as dodging
+ sound("slam",175.)
+ fx.slam(self)
+ shake(d,.055)
  var up=g.pos.y-w.height(g.pos.x,g.pos.z)
- if d<STOMP_REACH and up<.45: g.combat.take(22.,p,true)
- wear(7.)
-func charge(dt,d):
- move(aim_dir,CHARGE_SPEED,dt)
- # It is longer than it is wide: what reaches you first is its chest
- if not struck_player and minf(d,Vector2(p.x+aim_dir.x-g.pos.x,p.z+aim_dir.z-g.pos.z).length())<2.3:
-  var result=g.combat.take(28.,p-aim_dir*4.,true)
-  if state!="charge": return # the player went down and it has moved on
-  if result!="dodged": struck_player=true
- if t<=0. or off_route(p)>LEASH or w.Landscape.distance_left(Vector2(p.x,p.z))<6.:
+ var landed=false
+ if d<STOMP_REACH and up<.45:
+  landed=g.combat.take(STOMP_DAMAGE,p,true)!="dodged"
+  if state!="stomp_up" or g.fallen!="": return
+ wear(3. if landed else 8.)
+ if low(): return
+ if double_stomp and not follow_up:
+  prepare_stomp(true)
+ else:
+  follow_up=false
+  double_stomp=false
   state="square"
-  t=2.2
+  t=.82 if furious else 1.48
+
+func kick_power():
+ if state=="kick_up": return smoothstep(.0,.8,1.-t/windup)
+ if state=="kick": return smoothstep(.0,.32,t)
+ return 0.
+
+func kick_zone():
+ var delta=to_you()
+ var back=-delta.dot(face)
+ var side=absf(delta.dot(face.cross(Vector3.UP)))
+ return back>1.45 and back<KICK_REACH and side<2.2 and absf(g.pos.y-w.height(g.pos.x,g.pos.z))<2.1
+
+func kick():
+ var landed=false
+ sound("kick")
+ shake(dist(),.029)
+ fx.spray(self,p-face*2.25,1.25)
+ if kick_zone():
+  var result=g.combat.take(KICK_DAMAGE,p,true)
+  if state!="kick_up" or g.fallen!="": return
+  landed=result!="dodged"
+  if landed: g.combat.shove-=face*(5. if result=="blocked" else 10.)
+ state="kick"
+ t=.39
+ wear(3. if landed else 8.)
+
+func charge(dt):
+ var next=minf(charge_length,travelled+run_speed*dt)
+ var delta=path_offset(next)-path_offset(travelled)
+ var dir=flat(delta)
+ var from=p+dir
+ p+=delta
+ face=dir
+ speed=run_speed
+ travelled=next
+ # Sweep between frames. A successful dodge clears this pass, even if the
+ # player is still brushing the side when invulnerability ends.
+ var q=Geometry3D.get_closest_point_to_segment(Vector3(g.pos.x,p.y,g.pos.z),from,p+dir)
+ if not contact and Vector2(g.pos.x-q.x,g.pos.z-q.z).length()<2.3:
+  contact=true
+  var result=g.combat.take(28.,p-dir*4.,true)
+  if state!="charge" or g.fallen!="": return
+  struck_player=result!="dodged"
+  if struck_player:
+   g.combat.shove+=dir*(5. if result=="blocked" else 10.)
+   sound("slam")
+   shake(dist(),.045)
+ if travelled>=charge_length or off_route(p)>LEASH or w.Landscape.distance_left(Vector2(p.x,p.z))<6.:
+  state="square"
+  speed=0.
+  t=1.05 if furious else 1.9
   s=nearest_route()
-  wear(5. if struck_player else 11.)
+  fx.spray(self,p,1.45)
+  wear(4. if struck_player else 11.)
 
 func wear(amount):
  if state in ["down","dead"]: return
  wind=max(0.,wind-amount)
  if wind>0.: return
  state="down"
+ furious=false
+ follow_up=false
+ double_stomp=false
  t=DOWN_TIME
  sound("groan",200.)
  shake(dist(),.06)
@@ -319,6 +498,7 @@ func get_up():
 # After a fall or a jump across the map: back to its rounds
 func calm():
  if killed: return
+ reset_fight()
  if relay:
   if state=="down": spared=true
   state="free"
@@ -372,7 +552,9 @@ func hurt(amount,by,at):
   bolt()
   return
  # On its feet you only cost it effort
- if state=="walk": bolt()
+ if state=="walk":
+  if wind<LAST_STAND: roar()
+  else: bolt()
  wear(4. if by=="spear" else 2.)
 func die():
  state="dead"
@@ -456,16 +638,6 @@ func draw():
  case.material_override.set_shader_parameter("machine",1.)
  prop.add_child(case)
  lamp=w.orb(prop,Vector3(0,2.36,.16),Vector3.ONE*.42,"ff5a12",2.2)
- ring=MeshInstance3D.new()
- var torus=TorusMesh.new()
- torus.inner_radius=.965
- torus.outer_radius=1.
- torus.rings=48
- ring.mesh=torus
- ring.material_override=w.paint("ff5a36",3.)
- ring.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
- ring.visible=false
- add_child(ring)
 # Bare bones, lying the way it fell but settled flat onto whatever ground is there
 func skeleton():
  bones=w.group(self,Vector3.ZERO)
@@ -486,10 +658,23 @@ func footsteps(d):
  last_foot=foot
  if speed<=0.: return
  sound("step",140. if speed>6. else 90.)
+ if speed>6. and d<75.:
+  fx.spray(self,body.hoof(0 if foot==1 else 2),1. if speed<12. else 1.32)
  if d<30.: shake(d,.012 if speed<6. else .022)
 func shake(d,amount):
  var near=clampf(1.-d/40.,0.,1.)
- if near>0.: g.combat.kick+=Vector3(-amount*near,0,amount*.5*near*(1. if last_foot%2 else -1.))
+ # Keep heavy impacts independent of damage recoil, which can overwrite a
+ # stomp on the same frame. A quieter footstep should never retrigger it.
+ var force=amount*fx.STRENGTH*near
+ if force<=tremor*exp(-9.*tremor_age): return
+ tremor=force
+ tremor_age=0.
+ tilt=1. if last_foot%2 else -1.
+
+func camera_shake():
+ if tremor<=0.: return Vector3.ZERO
+ var impulse=tremor*exp(-9.*tremor_age)*(1.-smoothstep(.25,.42,tremor_age))
+ return impulse*Vector3(-cos(36.*tremor_age),.12*tilt*sin(44.*tremor_age),.37*tilt*cos(29.*tremor_age))
 
 func pose(dt):
  position=Vector3.ZERO
@@ -498,8 +683,10 @@ func pose(dt):
  pose_dead=lerpf(pose_dead,1. if state=="dead" else 0.,quick)
  rig.position=Vector3(p.x,w.height(p.x,p.z)+lerpf(HIP,lerpf(1.72,1.55,pose_dead),pose_down),p.z)
  var rear=0.
- if state=="stomp_up": rear=.26*clampf((STOMP_UP-t)/.5,0.,1.)
- elif state=="charge_up": rear=-.13*clampf((CHARGE_UP-t)/.6,0.,1.)
+ if state=="stomp_up": rear=.26*body.stomp_lift(self)
+ elif state=="roar": rear=.13*sin(PI*clampf(t/ROAR_TIME,0.,1.))
+ elif state in ["kick_up","kick"]: rear=-.16*kick_power()
+ elif state=="charge_up": rear=-.13*clampf((windup-t)/.6,0.,1.)
  elif state=="charge": rear=-.1
  rig.rotation=Vector3(lerpf(rig.rotation.x,rear,quick*2. if quick<.5 else 1.),rotation_y(),pose_dead*1.28+sin(knock*18.)*.03*knock)
  body.drive(self,dt)
@@ -507,18 +694,14 @@ func pose(dt):
  var tired=clampf(wind/100.,0.,1.)
  # Four cells down each side burn low one after another as it tires, the thigh first, the shoulder last
  body.body.set_instance_shader_parameter("lit",tired*4. if alive() else 0.)
- var hot=(state=="charge_up" and t<=LOCK) or state=="charge" or (state=="stomp_up" and t<.35)
+ body.body.set_instance_shader_parameter("flare",float(fx.STRENGTH) if furious else 0.)
+ var hot=state in ["roar","charge","kick"] or (state in ["stomp_up","charge_up","kick_up"] and t<=LOCK)
  for e in eyes:
   e.visible=alive()
   e.material_override=w.paint("ff1c10",2.8) if hot else w.paint(EYE)
  prop.visible=not relay
  lamp.visible=not relay and fmod(w.world_time,1.5)<.8
  lamp.scale=Vector3.ONE*(.17+.55*clampf(dist()/170.,0.,2.4))
- ring.visible=state=="stomp_up"
- if ring.visible:
-  var full=STOMP_REACH*clampf(1.-t/STOMP_UP,.15,1.)
-  ring.position=p+Vector3.UP*.35
-  ring.scale=Vector3(full,1.,full)
  rig.visible=cuts<3
  if cuts>=3 and bones==null: skeleton()
 
@@ -528,6 +711,9 @@ func serialize():
  return {"relay":relay,"spared":spared,"killed":killed,"met":met,"turned":turned,"wind":snappedf(wind,.1),"cut":snappedf(cut,.01),"cuts":cuts,"s":snappedf(s,.1),"x":snappedf(p.x,.01),"z":snappedf(p.z,.01),"turn":snappedf(rotation_y(),.01)}
 # Runs that linked a station before the Strider existed keep their network
 func deserialize(d,had_network=false):
+ reset_fight()
+ t=0.
+ speed=0.
  state="walk"
  relay=false
  spared=false
