@@ -4,8 +4,8 @@ static func ray(g,origin,delta,mask=2):
  var q=PhysicsRayQueryParameters3D.create(origin,origin+delta,mask)
  return g.get_world_3d().direct_space_state.intersect_ray(q)
 
-static func across(g,rec,x,y):
- return ray(g,rec.node.to_global(Vector3(x,y,1.5)),rec.node.global_basis*Vector3.FORWARD*3.)
+static func across(g,rec,x,y,from=1.5):
+ return ray(g,rec.node.to_global(Vector3(x,y,from)),rec.node.global_basis*Vector3.FORWARD*3.)
 
 static func verify_outpost_frame(g):
  var b=g.builder
@@ -233,6 +233,156 @@ static func verify_steps(g):
  g.cam.global_transform=camera
  print("PASS both stone entrances, preview, costs, low ends, rotated doorway walk, reload and refund")
 
+static func verify_headers(g):
+ var b=g.builder
+ var prev=g.pos
+ var cam=g.cam.global_transform
+ var selection=b.selected
+ var angle=.37
+ var axes=Basis(Vector3.UP,angle)
+ var at=Vector3(0.,8.,7.)
+ var crown=at+Vector3.UP*b.WALL_H
+ var h=b.LOG_PITCH
+ var top=crown-Vector3.UP*h
+ var beam=b.place_piece("beam",top,angle)
+ var left=b.place_piece("pillar",at-axes.x,angle)
+ var right=b.place_piece("pillar",at+axes.x,angle)
+ b.place_piece("floor",at-axes.z,angle)
+ b.place_piece("floor",at+axes.z,angle)
+ b.place_piece("floor",crown-axes.z,angle)
+ var rail=b.place_piece("beam_half",top+axes.x*3.5-Vector3.UP*1.25,angle+PI)
+ var short_post=b.place_piece("pillar_half",at+axes.x*3.,angle)
+ var outpost=b.place_piece("outpost_post",at-axes.x*5.,angle)
+ var old=b.serialize()
+ for i in [0,6]:
+  old[i].erase("beam_depth")
+  old[i].p[1]+=h-.256
+ for reload in 3:
+  if reload: b.deserialize(old if reload==1 else b.serialize())
+  await g.get_tree().process_frame
+  await g.get_tree().physics_frame
+  beam=b.pieces[0]
+  left=b.pieces[1]
+  right=b.pieces[2]
+  rail=b.pieces[6]
+  short_post=b.pieces[7]
+  outpost=b.pieces[8]
+  assert(beam.pos.distance_to(top)<.002 and beam.node.get_meta("seat")==3)
+  assert(rail.node.get_meta("seat")==2 and absf(rail.pos.y-top.y+1.25)<.002)
+  assert(beam.sockets.any(func(s):return s.kind=="wall_edge" and s.world_pos.distance_to(crown)<.002))
+  assert(beam.body.get_child(0).shape.get_faces()==b.SurfaceCollision.from_model(beam.node).get_faces())
+  for post in [left,short_post]:
+   assert(across(g,post,.21,.56).get("collider")==post.body)
+   assert(across(g,post,.25,.56).is_empty())
+  assert(across(g,beam,0.,.2).get("collider")==beam.body)
+  assert(across(g,beam,0.,-.03).is_empty())
+  assert(across(g,rail,.26,.19).get("collider")==rail.body)
+  assert(across(g,rail,-.6,.19).is_empty())
+  var ceiling=ray(g,g.to_global(at+Vector3.UP*1.8),Vector3.UP*.5)
+  assert(ceiling.collider==beam.body and absf(g.to_local(ceiling.position).y-top.y)<.002)
+  assert(outpost.sockets.any(func(s): return s.kind=="beam_2m" and absf(s.world_pos.y-crown.y+.256)<.002))
+  assert(left.sockets.any(func(s): return s.kind=="beam_2m" and s.world_pos.distance_to(top)<.002))
+ # A snapped mixed-style beam seats flush on either post type.
+ for post in [outpost,right]:
+  for id in ["beam","outpost_beam"]:
+   b.select_piece(b.PIECES.find(b.piece_def(id)))
+   var eye=post.pos+axes.x*1.8+Vector3.UP*2.22
+   g.cam.look_at_from_position(g.to_global(eye),g.to_global(post.pos+Vector3.UP*2.22))
+   b.update_preview(g.cam,eye,[50,50,50,50,50,50])
+   assert(b.preview_snapped and absf(b.preview_pos.y-crown.y+(h if id=="beam" else .256))<.002)
+   if id=="beam" and post==right: assert(b.ghost_piece.get_meta("seat")!=0)
+ b.select_piece(selection)
+ b.set_ghost_visible(false)
+ g.cam.global_transform=cam
+ g.set_player_pos(at+axes.z*.95+Vector3.UP*.04)
+ for i in 12: g.move_player(1./60.,Vector3.ZERO,false)
+ for i in 60:
+  g.move_player(1./60.,-axes.z,false)
+  if (g.pos-at).dot(axes.z)<-.65: break
+ assert((g.pos-at).dot(axes.z)<-.65 and absf(g.pos.y-at.y)<.05,"Walk below the balcony")
+ g.set_player_pos(prev)
+ b.remove_piece(left)
+ await g.get_tree().process_frame
+ await g.get_tree().physics_frame
+ assert(beam.node.get_meta("seat")==2 and not beam.node.get_node("PegL").visible)
+ assert(across(g,beam,-.98,.19).get("collider")==beam.body)
+ assert(across(g,beam,-1.08,.19).is_empty())
+ b.clear_all()
+ await g.get_tree().process_frame
+ await g.get_tree().physics_frame
+ print("PASS Frontier posts, saddle joints, mixed sockets, balcony headroom, removal and old beam saves")
+
+static func verify_frontier(g):
+ var b=g.builder
+ var yaw=-.82
+ var p=Vector3(2.5,48.,5.)
+ var axes=Basis(Vector3.UP,yaw)
+ var wall=b.place_piece("wall",p,yaw)
+ var window=b.place_piece("window",p+axes.x*4.,yaw)
+ var door=b.place_piece("doorway",p-axes.x*4.,yaw)
+ var roofs=[]
+ for id in ["roof","roof_ridge","roof_eave","roof_outer","roof_inner"]:
+  roofs.append(b.place_piece(id,p+axes.z*5.+axes.x*4.*roofs.size(),yaw))
+ var grain=wall.node.get_node("Log2").get_instance_shader_parameter("timber_seed")
+ for reload in [false,true]:
+  if reload:
+   b.deserialize(b.serialize())
+   wall=b.pieces[0]
+   window=b.pieces[1]
+   door=b.pieces[2]
+   roofs=b.pieces.slice(3)
+  await g.get_tree().process_frame
+  await g.get_tree().physics_frame
+  assert(wall.node.get_node("Log2").get_instance_shader_parameter("timber_seed")==grain)
+  var frame=across(g,door,.565,1.58)
+  assert(frame.collider==door.body and absf(door.node.to_local(frame.position).z-.239)<.002)
+  for x in [-.45,0.,.45]:
+   assert(across(g,door,x,2.11).is_empty())
+   assert(across(g,door,x,2.14).collider==door.body)
+  assert(absf(door.node.get_node("Log5").get_aabb().position.x+door.node.get_node("Log5").position.y-2.25)<.001)
+  var glass=across(g,window,.21,1.34)
+  assert(glass.collider==window.body and absf(window.node.to_local(glass.position).z-.009)<.002)
+  var sill=across(g,window,0.,.98)
+  assert(sill.collider==window.body and absf(window.node.to_local(sill.position).z-.243)<.002)
+  for y in [1.08,1.91]:
+   var pane=across(g,window,-.21,y)
+   assert(pane.collider==window.body and absf(window.node.to_local(pane.position).z-.009)<.002)
+  assert(wall.node.get_node("EndR").get_child_count()==6)
+  for i in 6:
+   var at=(i+.5)*b.LOG_PITCH
+   var exposed=wall.node.get_node("EndR").get_child(i).visible
+   var hit=across(g,wall,0.,at)
+   assert(hit.collider==wall.body and absf(wall.node.to_local(hit.position).z-.227)<.005)
+   assert(across(g,wall,1.31,at).is_empty()!=exposed)
+   assert(across(g,wall,1.33,at).is_empty())
+  for roof in roofs:
+   assert(roof.body.get_child(0).shape.get_faces()==b.SurfaceCollision.from_model(roof.node).get_faces())
+   var z=.91 if roof.id=="roof_inner" else 1.59
+   var low=ray(g,roof.node.to_global(Vector3(.32,2.,z)),Vector3.DOWN*3.)
+   assert(low and low.collider==roof.body and roof.node.to_local(low.position).y<.7)
+   assert(ray(g,roof.node.to_global(Vector3(.32,2.,1.79)),Vector3.DOWN*3.).is_empty())
+   if roof.id=="roof_eave":
+    assert(across(g,roof,.82,-.56,1.4).get("collider")==roof.body)
+    assert(across(g,roof,.45,-.68,1.4).is_empty())
+   if roof.id=="roof_outer":
+    assert(ray(g,roof.node.to_global(Vector3(1.59,2.,1.55)),Vector3.DOWN*3.).get("collider")==roof.body)
+  var next=b.place_piece("half_wall",p+axes.x*2.,yaw+PI)
+  await g.get_tree().physics_frame
+  for i in 3:
+   var y=(i+.5)*b.LOG_PITCH
+   assert(not wall.node.get_node("EndR").get_child(i).visible)
+   assert(across(g,wall,1.15,y).collider==next.body)
+  b.remove_piece(next)
+  await g.get_tree().process_frame
+  await g.get_tree().physics_frame
+  for i in 3:
+   var y=(i+.5)*b.LOG_PITCH
+   assert(across(g,wall,1.31,y).is_empty()!=wall.node.get_node("EndR").get_child(i).visible)
+ b.clear_all()
+ await g.get_tree().process_frame
+ await g.get_tree().physics_frame
+ print("PASS Frontier glass, frame clearance, corner tail removal, roof slopes and saved finishes")
+
 static func verify_loft(g):
  var b=g.builder
  var prev=g.pos
@@ -308,14 +458,15 @@ static func verify_log_walls(g):
  assert(not full.node.get_node("EndL").visible and not low.node.get_node("EndL").visible and not high.node.get_node("EndR").visible)
  assert(low.node.get_node("EndR").get_child(0).visible!=high.node.get_node("EndL").get_child(0).visible)
  for rec in [full,low,high]: assert(not rec.node.get_node("Sill").visible)
- for i in 10:
+ assert(not full.node.has_node("Log6") and not low.node.has_node("Log3") and not high.node.has_node("Log3"))
+ for i in 6:
   var log_mesh=full.node.get_node("Log%d"%i)
-  var half=low if i<5 else high
-  var same=half.node.get_node("Log%d"%(i%5))
+  var half=low if i<3 else high
+  var same=half.node.get_node("Log%d"%(i%3))
   assert(absf(log_mesh.global_position.y-same.global_position.y)<.001)
-  assert(log_mesh.material_override==same.material_override)
-  assert(is_equal_approx(log_mesh.mesh.top_radius,same.mesh.top_radius))
- assert(is_equal_approx(full.node.get_node("Log0").global_position.y-door.node.get_node("Log9").global_position.y,b.LOG_PITCH))
+  assert(log_mesh.material_override==same.material_override and log_mesh.mesh==same.mesh)
+  assert(log_mesh.get_instance_shader_parameter("timber_seed")==same.get_instance_shader_parameter("timber_seed"))
+ assert(is_equal_approx(full.node.get_node("Log0").global_position.y-door.node.get_node("Log5").global_position.y,b.LOG_PITCH))
  b.remove_piece(stone)
  assert(not door.node.get_node("Sill").visible and not side.node.get_node("Sill").visible)
  b.place_piece("foundation",p,yaw+PI*.5)
@@ -330,7 +481,7 @@ static func verify_log_walls(g):
  b.clear_all()
  await g.get_tree().process_frame
  await g.get_tree().physics_frame
- print("PASS timber sills, aligned log courses, reversed half walls, corner tails, doorway and reload")
+ print("PASS six-log walls, reversed three-log halves, timber sills, corner tails, doorway and reload")
 
 static func verify_pads(g):
  var b=g.builder
@@ -478,4 +629,6 @@ static func verify(g):
  await verify_pads(g)
  await verify_log_walls(g)
  await verify_loft(g)
+ await verify_frontier(g)
+ await verify_headers(g)
  print("PASS wreck, pod, spires, tree forms, ",row.size()," build pieces, roof valleys, storage contents and interaction")

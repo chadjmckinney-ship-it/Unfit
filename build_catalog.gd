@@ -20,7 +20,7 @@ const DETAILS={
  "roof_ridge":"Peaked 2m x 2m A-frame ridge cap. Closes a 2m hall in one piece or caps opposing slopes.",
  "roof_outer":"Hipped outside roof corner that wraps cleanly around rectangular or L-shaped corners.",
  "roof_inner":"Valley inside roof corner for L-shaped or T-shaped roofs.",
- "roof_eave":"1m sloped porch overhang with knee-braces. Snaps onto wall, doorway, or window tops.",
+ "roof_eave":"1.65 m sloped porch roof with timber knee braces. Snaps onto wall, doorway, or window tops.",
  "gable":"Triangular timber fill that closes the peaked ends under a Roof Ridge.",
  "slope_wall":"Left-hand sloped timber wall fill with outward rake overhang for gable ends.",
  "slope_wall_r":"Right-hand sloped timber wall fill with outward rake overhang for gable ends.",

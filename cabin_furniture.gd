@@ -14,13 +14,6 @@ func model(builder, parent, id, size = Vector3.ZERO):
 			var mat = builder.pbr_mats[pair[1]].duplicate()
 			mat.set_shader_parameter("furniture_uv", true)
 			finishes[pair[0]] = mat
-		# Pale dressed faces catch less direct lamplight on the loft.
-		for key in ["oak","honey","heart"]:
-			var deck = finishes[key].duplicate()
-			for tone in ["base_col","dark_col","light_col"]:
-				deck.set_shader_parameter(tone,deck.get_shader_parameter(tone).lightened(.115))
-			deck.set_shader_parameter("bump_strength",.19)
-			finishes["deck_"+key] = deck
 		finishes.iron = _finish("413c39", .72, .62)
 		finishes.plate = builder.pbr_mats.hull_slate
 		finishes.band = builder.pbr_mats.hull_iron
@@ -57,7 +50,10 @@ func model(builder, parent, id, size = Vector3.ZERO):
 			var finish = key
 			if id == "large_chest":
 				finish = {"oak":"plank","honey":"warm","heart":"walnut","iron":"band","stud":"rivet"}.get(key,key)
-			st.set_material(finishes[finish])
+			if id in ["floor","stairs"] and key!="seam":
+				st.set_material(builder.frontier.material(key))
+			else:
+				st.set_material(finishes[finish])
 			st.index()
 			st.commit(mesh)
 		meshes[key_id] = mesh
