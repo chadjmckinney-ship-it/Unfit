@@ -174,6 +174,10 @@ func scatter_tile(w,tile):
  var outer=tile.x< -4 or tile.y< -4 or tile.x>=4 or tile.y>=4
  var center=(Vector2(tile)+Vector2(.5,.5))*TILE
  var rim=w.Landscape.distance_left(center)<20.
+ # Keep the cook's doorstep clear without changing the seeded scatter rolls.
+ var camp=Vector2.INF
+ if rim and w.wilds.distress.pods.has(1):
+  camp=w.wilds.distress.pods[1].p
  var mix_at=w.land.weights(center) if not rim else Vector2.ZERO
  var counts=[870,26,170,36]
  if outer:
@@ -225,6 +229,10 @@ func scatter_tile(w,tile):
     scale*=rng.randf_range(.022,.095) if not outer and edge<1.53 else rng.randf_range(.04,.19)
    if k==1: scale*=1.22
    if k==3 and age<(.44 if outer else .71): continue
+   if frontier and camp.is_finite():
+    var rel=p-camp
+    if rel.distance_squared_to(preload("res://bodd.gd").OFFSET)<(1. if k==2 else 5.): continue
+    if rel.x> -1.83 and rel.x<4.88 and absf(rel.y)<1.67: continue
    if not frontier: pos=w.ground(p.x,p.y)
    if k==2 and outer: pos.y-=scale*.085
    var basis=Basis(Vector3.UP,rot).scaled_local(Vector3(scale,scale*(.68 if k==2 else 1.),scale))

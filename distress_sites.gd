@@ -1,6 +1,7 @@
 extends RefCounted
 # Independent of ordinary POIs. Each streamed tile owns its visuals and
 # exact static mesh collider. Position is in unshifted world metres.
+const Bodd=preload("res://bodd.gd")
 const Collision=preload("res://surface_collision.gd")
 const DARK="233039"
 const IRON="42505a"
@@ -16,7 +17,10 @@ static func build(wild,data,at,rec):
  root.name="KeeperDen" if rec.keeper else "SurvivorShelter"
  var body=StaticBody3D.new()
  root.add_child(body)
- if not rec.keeper:
+ var breakwater=not rec.keeper and rec.region==1
+ if breakwater:
+  preload("res://breakwater.gd").build(w,root,body,data.blocks,p)
+ elif not rec.keeper:
   shelter(w,root,rec.region)
   data.blocks.append(Vector3(p.x,1.95,p.y))
  else:
@@ -26,8 +30,18 @@ static func build(wild,data,at,rec):
    3: undertow(w,root)
    4: warden(w,root)
   data.blocks.append(Vector3(p.x,3.7,p.y))
- Collision.attach(body,Collision.from_model(root))
+ if not breakwater: Collision.attach(body,Collision.from_model(root))
  data.encounter=root
+ # Attach after collecting static faces so the rest pose never blocks movement.
+ if breakwater:
+  var cook=Bodd.new()
+  root.add_child(cook)
+  var offset=Bodd.OFFSET
+  cook.position=Vector3(offset.x,wild.altitude(rec.p+offset)-foot.y,offset.y)
+  data.bodd=cook
+  # Soft spill from the hatch keeps his face readable under the canopy.
+  w.lamp(root,Vector3(.82,2.05,3.85),"ffedce",1.3,2.4)
+  data.blocks.append(Vector3(p.x+offset.x,Bodd.RADIUS,p.y+offset.y))
 
 static func shelter(w,n,r):
  var trim=["","b84b28","477ea1","2d8886","8a6eaa"][r]

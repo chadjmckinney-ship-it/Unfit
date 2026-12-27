@@ -558,9 +558,23 @@ static func verify_encounters(g):
  for r in 5:
   var data={"node":row,"blocks":[]}
   preload("res://distress_sites.gd").build(g.world.wilds,data,Vector2.ZERO,{"p":Vector2.ZERO,"region":maxi(1,r),"keeper":r>0})
+  if r==0: data.bodd.position.y=0.
   data.encounter.position=Vector3(r*25.,0,0)
   fixtures.append(data.encounter)
  await g.get_tree().physics_frame
+ var cook=fixtures[0].get_node("Bodd")
+ var chest=ray(g,cook.to_global(Vector3(0,.72,1)),Vector3.FORWARD*1.4,1)
+ assert(chest and chest.collider.get_parent()==cook)
+ for y in [1.35,.72]:
+  var x=0. if y>1. else .53
+  assert(ray(g,cook.to_global(Vector3(x,y,1)),Vector3.FORWARD*1.4,1).is_empty())
+ # The post, pot and bench stop a ray, the open serving space does not.
+ var camp=fixtures[0]
+ for at in [Vector3(1.61,1.52,1.69),Vector3(2.56,.69,1.69),Vector3(3.62,.84,1.69)]:
+  var h=ray(g,camp.to_global(at),Vector3.FORWARD*1.2,1)
+  assert(h and h.collider.get_parent()==camp)
+ for at in [Vector3(2.28,1.33,1.69),Vector3(3.96,1.37,1.69),Vector3(3.99,.28,1.69)]:
+  assert(ray(g,camp.to_global(at),Vector3.FORWARD*1.4,1).is_empty())
  # Beside the antenna, between roots, between blades, through coral and between fins.
  var gaps=[Vector3(.58,4.5,3),Vector3(1.1,1.2,6),Vector3(0,5.2,9),Vector3(0,6,9),Vector3(0,15,9)]
  for i in 5:

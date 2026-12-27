@@ -77,11 +77,22 @@ func listen():
  listening=g.elapsed+8.
  g.say("Distress band "+layout().BAND[r]+". A "+strength+" signal to the "+bearing.to_lower()+". Take another reading after you move.",5.)
 
+func tick(dt):
+ if dt<=0. or not layout().pods.has(1): return
+ var p=layout().pods[1].p
+ if p.distance_squared_to(g.trip.here())>100.*100.: return
+ var wild=g.world.wilds
+ var tile=wild.tiles.get(wild.cell(p))
+ if tile and tile.has("bodd"): tile.bodd.tick(dt)
+
+func by_bodd(rec):
+ return not rec.keeper and rec.region==1 and g.trip.here().distance_to(rec.p+preload("res://bodd.gd").OFFSET)<2.9
+
 func near():
  if not g.world.rescued: return {}
  var p=g.trip.here()
  var rec=layout().cells.get(g.world.wilds.cell(p))
- if rec and p.distance_to(rec.p)<(13. if rec.keeper else 4.6):
+ if rec and (p.distance_to(rec.p)<(13. if rec.keeper else 4.6) or by_bodd(rec)):
   if absf(g.pos.y-g.world.height(rec.p.x,rec.p.y))<5.: return rec
  return {}
 
@@ -89,7 +100,7 @@ func prompt():
  var rec=near()
  if not rec: return ""
  if rec.keeper: return "E    Inspect "+layout().KEEPERS[rec.region]+" territory"
- if contacted.has(rec.region): return "E    Talk to "+layout().SURVIVORS[rec.region]
+ if by_bodd(rec) or contacted.has(rec.region): return "E    Talk to "+layout().SURVIVORS[rec.region]
  return "E    Answer shelter intercom"
 
 func clue(r):
@@ -112,7 +123,8 @@ func interact():
   g.say("I’ve logged the signs of "+layout().KEEPERS[r]+". This is its territory.",5.)
  else:
   contacted[r]=true
-  g.say(known_line(r),12.,layout().SURVIVORS[r].to_upper()+"   /   SHELTER INTERCOM")
+  var source="ORRUN COOK" if by_bodd(rec) else "SHELTER INTERCOM"
+  g.say(known_line(r),12.,layout().SURVIVORS[r].to_upper()+"   /   "+source)
  select(r)
  g.save_game()
  return true
@@ -149,7 +161,7 @@ func journal(ui):
   ui.button(Rect2(751+i*114,149,107,37),label,["distress",id],id==r)
  if contacted.has(r):
   ui.txt(751,231,layout().SURVIVORS[r],26,ui.TEXT,ui.hud.bold)
-  ui.tag(751,262,"SHELTER INTERCOM   /   TRANSCRIPT",ui.ICE)
+  ui.tag(751,262,"ORRUN COOK   /   TRANSCRIPT" if r==1 else "SHELTER INTERCOM   /   TRANSCRIPT",ui.ICE)
   ui.draw_multiline_string(ui.hud.regular,Vector2(751,303),clue(r),HORIZONTAL_ALIGNMENT_LEFT,437,18,5,ui.TEXT)
   if found.has(r): ui.txt(751,453,"Keeper territory found",17,ui.GOLD)
   else: ui.button(Rect2(751,417,437,43),"View search area on map",["search_area",r],true)

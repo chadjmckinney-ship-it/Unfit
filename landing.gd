@@ -1140,6 +1140,7 @@ func _process(delta):
  played+=delta
  move_player(dt,walk_input(),Input.is_key_pressed(KEY_SHIFT))
  rescue.tick(dt)
+ trip.radio.tick(dt)
  trip.tick()
  if trip.step_pad(): return
  find_target()

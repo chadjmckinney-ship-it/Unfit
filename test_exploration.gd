@@ -191,12 +191,38 @@ static func verify_radio(g):
    var p=sites.dens[id].p if keeper else sites.pods[id].p
    g.set_player_pos(g.world.ground(p.x,p.y+(10. if keeper else 3.85)))
    g.trip.tick()
-   assert(g.world.wilds.tiles[g.world.wilds.cell(p)].has("encounter"))
+   var tile=g.world.wilds.tiles[g.world.wilds.cell(p)]
+   assert(tile.has("encounter"))
+   assert(tile.has("bodd")==(id==1 and not keeper))
+   if tile.has("bodd"):
+    var cook=tile.bodd
+    assert(cook.player.current_animation==cook.IDLE and radio.prompt()=="E    Talk to Bodd")
+    var rig=cook.actor.get_node("Armature/Skeleton3D")
+    var head=rig.find_bone("mixamorig_Head")
+    var start=rig.get_bone_global_pose(head)
+    assert(cook.remaining>=6. and cook.remaining<=15.)
+    var until=cook.remaining
+    radio.tick(0.)
+    assert(cook.remaining==until)
+    for i in ceili(until*30.)+38: radio.tick(1./30.)
+    assert(cook.player.current_animation==cook.LOOK)
+    assert(not rig.get_bone_global_pose(head).is_equal_approx(start))
+    for i in 165:
+     radio.tick(1./30.)
+     assert(cook.player.is_playing())
+    assert(cook.player.current_animation==cook.IDLE and cook.remaining>17. and cook.remaining<=42.)
+    assert(g.world.wilds.clear(g.pos,.35))
+    print("PASS Bodd at his shelter, direct talk, random idle, dumbfounded and return")
    assert(radio.near().keeper==keeper and radio.interact())
    if keeper: assert(radio.found.has(id))
    else: assert(radio.contacted.has(id) and sites.SIGNS[id] in radio.clue(id))
  assert(g.load_game())
  assert(g.trip.radio.layout().serialize()==saved)
+ var pod=g.trip.radio.layout().pods[1].p
+ var spot=pod+preload("res://bodd.gd").OFFSET
+ g.set_player_pos(g.world.ground(spot.x,spot.y+2.45))
+ assert(g.trip.radio.prompt()=="E    Talk to Bodd")
+ assert(g.world.wilds.tiles[g.world.wilds.cell(pod)].bodd.player.current_animation=="Idle_11")
  for id in [1,2]:
   assert(g.trip.radio.found.has(id) and g.trip.radio.contacted.has(id))
  print("PASS directional SOS, both discovery orders and persistent shelter contacts")
