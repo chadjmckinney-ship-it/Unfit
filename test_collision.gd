@@ -332,6 +332,45 @@ static func verify_log_walls(g):
  await g.get_tree().physics_frame
  print("PASS timber sills, aligned log courses, reversed half walls, corner tails, doorway and reload")
 
+static func verify_pads(g):
+ var b=g.builder
+ var angle=PI/4.
+ var p=Vector3(24.,75.,-15.)
+ var pad=b.place_piece("waystone_pad",p,angle)
+ await g.get_tree().physics_frame
+ var down=func(rec,x,z): return ray(g,rec.node.to_global(Vector3(x,1.4,z)),Vector3.DOWN*1.4)
+ # Flat to walk on, with a low step below it, and nothing past its eight sides
+ for spot in [Vector3(0,.185,0),Vector3(.3,.185,.3),Vector3(-.5,.185,.2),Vector3(0,.085,.85),Vector3(.6,.085,.6)]:
+  var hit=down.call(pad,spot.x,spot.z)
+  assert(hit.collider==pad.body and absf(pad.node.to_local(hit.position).y-spot.y)<.002)
+ assert(down.call(pad,.88,.88).is_empty())
+ # Three crystals stand clear of each other, with open air over the seal
+ for turn in [PI/2.,PI,-PI/4.]:
+  var way=Vector3(sin(turn),0,cos(turn))
+  var top=down.call(pad,way.x*.65,way.z*.65)
+  assert(top.collider==pad.body and pad.node.to_local(top.position).y>.6)
+ assert(ray(g,pad.node.to_global(Vector3(-1.4,.5,0)),pad.node.global_basis.x*1.9).is_empty())
+ assert(g.trip.pad_height("pad:%d"%b.transit_pads.find(pad))>p.y+.185)
+ b.remove_piece(pad)
+ # The disk: a flat deck, a slope you can walk up, clamps on three sides, room to stand by the cell
+ p.x+=6.
+ var disk=b.place_piece("transit_pad",p,angle)
+ await g.get_tree().physics_frame
+ for spot in [Vector3(0,.12,0),Vector3(.3,.12,0),Vector3(.544,.08,0)]:
+  var hit=down.call(disk,spot.x,spot.z)
+  assert(hit.collider==disk.body and absf(disk.node.to_local(hit.position).y-spot.y)<.004)
+ assert(down.call(disk,.36,-.36).position.y>p.y+.4)
+ for way in [Vector3.BACK,Vector3.FORWARD,Vector3.LEFT]: assert(down.call(disk,way.x*.65,way.z*.65).collider==disk.body)
+ assert(down.call(disk,.65,0.).is_empty())
+ var stand=PhysicsShapeQueryParameters3D.new()
+ stand.shape=CapsuleShape3D.new()
+ stand.shape.radius=.3
+ stand.shape.height=1.8
+ stand.transform.origin=p+Vector3.UP*(b.transit_model.PADS.transit_pad.stand+.9)
+ stand.collision_mask=2
+ assert(g.get_world_3d().direct_space_state.intersect_shape(stand).is_empty())
+ b.remove_piece(disk)
+
 static func verify(g):
  assert(g.diagnostic and g.builder.pieces.is_empty())
  var w=g.world
@@ -436,6 +475,7 @@ static func verify(g):
  await verify_foundations(g)
  await verify_border(g)
  await verify_steps(g)
+ await verify_pads(g)
  await verify_log_walls(g)
  await verify_loft(g)
  print("PASS wreck, pod, spires, tree forms, ",row.size()," build pieces, roof valleys, storage contents and interaction")

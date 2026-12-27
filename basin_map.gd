@@ -32,6 +32,34 @@ func pin(h,p,col):
  h.draw_circle(p,8.,INK)
  h.draw_circle(p,5.,col)
 
+func draw_transit_pads(h,g,is_atlas):
+ var t=g.trip
+ var sel_key=list.key()
+ for i in g.builder.transit_pads.size():
+  var rec=g.builder.transit_pads[i]
+  var loc=Vector2(rec.pos.x,rec.pos.z)
+  var p=screen(loc) if is_atlas else ORIGIN+loc
+  if is_atlas and not BOUNDS.has_point(p): continue
+  var key="pad:%d"%i
+  var chosen=t.can_jump() and sel_key==key
+  var col=Color("5ef7ec")
+  var d=PackedVector2Array([p+Vector2(0,-9),p+Vector2(9,0),p+Vector2(0,9),p+Vector2(-9,0)])
+  h.draw_colored_polygon(d,INK)
+  var inner=PackedVector2Array([p+Vector2(0,-6),p+Vector2(6,0),p+Vector2(0,6),p+Vector2(-6,0)])
+  h.draw_colored_polygon(inner,GOLD if chosen else col)
+  h.draw_arc(p,12. if chosen else 9.5,0.,TAU,24,GOLD if chosen else col,2. if chosen else 1.2,true)
+  # Three crystals mark a base portal
+  if t.is_base(rec):
+   for a in 3:
+    h.draw_circle(p+Vector2.from_angle(TAU*a/3.-PI/2.)*15.,5.,INK)
+    h.draw_circle(p+Vector2.from_angle(TAU*a/3.-PI/2.)*15.,3.2,GOLD if chosen else col)
+  if not is_atlas or zoom==0:
+   var title=rec.title.to_upper()
+   var wide=h.mono.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x+14.
+   var label_at=p-Vector2(wide*.5,37 if t.is_base(rec) else 29)
+   h.rect(label_at.x,label_at.y-14,wide,20,INK)
+   h.txt(label_at,title,13,GOLD if chosen else col,h.mono,HORIZONTAL_ALIGNMENT_CENTER,wide)
+
 func draw_map(h,r):
  if r.w.rescued:
   atlas_map(h,r)
@@ -69,6 +97,7 @@ func draw_map(h,r):
   var heat=ORIGIN+Vector2(heater.pos.x,heater.pos.z)
   h.draw_rect(Rect2(heat-Vector2(6,6),Vector2(12,12)),INK)
   h.draw_rect(Rect2(heat-Vector2(4,4),Vector2(8,8)),Color("ff835c"))
+ draw_transit_pads(h,r.game,false)
  if r.stage==r.STRANDED:
   var pod=ORIGIN+w.ISSA_SITE
   var label_x=pod.x+21
@@ -100,14 +129,18 @@ func draw_map(h,r):
  h.rect(909,450,320,1,Color("254053"))
  var x=roundi(r.here().x)
  var z=roundi(r.here().y)
- h.label(909,492,"POSITION   /   %d %s   %d %s"%[absi(x),"E" if x>=0 else "W",absi(z),"N" if z<=0 else "S"],h.DIM)
- pin(h,Vector2(917,527),h.ICE)
- h.txt(Vector2(938,533),"You",17,h.PALE)
- h.rect(1038,523,9,9,Color("ff835c"))
- h.txt(Vector2(1058,533),"Nearest heater",17,h.PALE)
- h.rect(909,565,7,2,GOLD)
- h.rect(921,565,7,2,GOLD)
- h.txt(Vector2(938,572),"Crash tether",17,h.PALE)
+ var t=r.game.trip
+ if t.can_jump():
+  list.draw(h,t,cursor)
+ else:
+  h.label(909,492,"POSITION   /   %d %s   %d %s"%[absi(x),"E" if x>=0 else "W",absi(z),"N" if z<=0 else "S"],h.DIM)
+  pin(h,Vector2(917,527),h.ICE)
+  h.txt(Vector2(938,533),"You",17,h.PALE)
+  h.rect(1038,523,9,9,Color("ff835c"))
+  h.txt(Vector2(1058,533),"Nearest heater",17,h.PALE)
+  h.rect(909,565,7,2,GOLD)
+  h.rect(921,565,7,2,GOLD)
+  h.txt(Vector2(938,572),"Crash tether",17,h.PALE)
  h.label(909,648,"M  /  ESC     CLOSE MAP",h.ICE)
 
 const Wilds=preload("res://wilds.gd")
@@ -122,7 +155,7 @@ var atlas
 var preview=null
 const Settlement=preload("res://settlement.gd")
 var labels={}
-var selected=0
+var list=preload("res://pad_list.gd").new()
 var drag=false
 var anchor=Vector2.ZERO
 var start=Vector2.ZERO
@@ -135,13 +168,14 @@ func open(g,links):
  drag=false
  pan=Vector2.ZERO
  atlas=null
- selected=0
- if links or g.trip.can_jump():
-  var list=g.trip.stations()
-  for i in list.size():
-   if g.trip.pad(list[i]).distance_to(view)>16.:
-    selected=i
-    break
+ list.open(g.trip)
+
+# Move the map to the chosen stop when it is out of view
+func follow(t,was):
+ if list.key()==was: return
+ atlas=null
+ var p=t.pad(list.key())
+ if not BOUNDS.grow(-24).has_point(screen(p)): view=p
 
 func scale_factor():
  return 600./SCALES[zoom]
@@ -154,6 +188,10 @@ func button_rect(i):
 
 func handle(g,event):
  var t=g.trip
+ var was=list.key()
+ if event is InputEventKey and t.can_jump() and list.press(t,event):
+  follow(t,was)
+  return
  if event is InputEventKey and event.pressed and not event.echo:
   if event.keycode in [KEY_M,KEY_ESCAPE,KEY_TAB]:
    g.resume_play()
@@ -164,8 +202,6 @@ func handle(g,event):
    KEY_EQUAL,KEY_KP_ADD: zoom=maxi(zoom-1,0)
    KEY_HOME,KEY_C: view=t.here()
    KEY_BACKSPACE: t.has_pin=false
-   KEY_LEFT,KEY_RIGHT: selected=posmod(selected+(1 if event.keycode==KEY_RIGHT else -1),t.stations().size())
-   KEY_ENTER: t.travel(t.stations()[selected])
   atlas=null
   return
  if not (event is InputEventMouseButton or event is InputEventMouseMotion): return
@@ -173,8 +209,18 @@ func handle(g,event):
  if event is InputEventMouseMotion:
   if drag: pan=cursor-anchor
   return
+ if t.can_jump() and not drag and list.click(t,event,cursor):
+  follow(t,was)
+  return
  if not g.world.rescued:
-  if event.button_index==MOUSE_BUTTON_LEFT and event.pressed: g.resume_play()
+  if event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
+   if t.can_jump():
+    for i in g.builder.transit_pads.size():
+     var rec=g.builder.transit_pads[i]
+     var pt=ORIGIN+Vector2(rec.pos.x,rec.pos.z)
+     if pt.distance_to(cursor)<18.:
+      if list.pick("pad:%d"%i): return
+   g.resume_play()
   return
  if event.button_index==MOUSE_BUTTON_LEFT and not event.pressed and drag:
   drag=false
@@ -193,6 +239,15 @@ func handle(g,event):
     if d<closest:
      closest=d
      p=Settlement.flat(c.pos)
+   var picked_pad=-1
+   for i in g.builder.transit_pads.size():
+    var loc=Vector2(g.builder.transit_pads[i].pos.x,g.builder.transit_pads[i].pos.z)
+    var d=screen(loc).distance_to(anchor)
+    if d<closest:
+     closest=d
+     p=loc
+     picked_pad=i
+   if picked_pad>=0 and t.can_jump(): list.pick("pad:%d"%picked_pad)
    t.set_pin(p)
   pan=Vector2.ZERO
   atlas=null
@@ -210,10 +265,6 @@ func handle(g,event):
   elif button_rect(0).has_point(cursor): zoom=maxi(0,zoom-1)
   elif button_rect(1).has_point(cursor): view=t.here()
   elif button_rect(2).has_point(cursor): zoom=mini(4,zoom+1)
-  elif Rect2(909,440,314,43).has_point(cursor):
-   selected=posmod(selected+(-1 if cursor.x<1066 else 1),t.stations().size())
-  elif Rect2(909,493,314,46).has_point(cursor):
-   t.travel(t.stations()[selected])
   elif Rect2(909,610,322,54).has_point(cursor): g.resume_play()
  atlas=null
 
@@ -372,6 +423,7 @@ func atlas_map(h,r):
   if zoom==0 and p.distance_to(screen(t.here()))>20.:
    h.rect(p.x-58,p.y-36,116,21,INK)
    h.txt(p-Vector2(58,21),Wilds.SITES[s.kind].to_upper(),14,MARKERS[s.kind],h.mono,HORIZONTAL_ALIGNMENT_CENTER,116)
+ draw_transit_pads(h,r.game,true)
  var pos=screen(t.here())
  var aim=Vector2(r.game.aim.x,r.game.aim.z)
  var side=aim.orthogonal()
@@ -394,29 +446,20 @@ func atlas_map(h,r):
   var b=button_rect(i)
   h.draw_rect(b,Color("284857") if b.has_point(cursor) else Color("153041"))
   h.txt(b.position+Vector2(0,26),["Zoom +","Center","Zoom −"][i],16,h.PALE,h.bold,HORIZONTAL_ALIGNMENT_CENTER,100)
- if r.w.wilds.index_at(location)==1:
-  h.label(909,240,"ROSE   Cinder     TEAL   Gardens",h.ICE)
- else: h.label(909,240,"SURVEYED GROUND IN COLOR",h.ICE)
- for i in 5:
-  pin(h,Vector2(918,260+i*23),MARKERS[i])
-  h.txt(Vector2(938,265+i*23),["Waystation    /    Rest and travel","Survey wreck    /    Supplies","Array ruins    /    Reveal terrain","Settlement    /    Depot and travel","Cave    /    Flux crystals"][i],16,h.PALE)
- h.label(909,390,"PIN    /    "+t.distance_text(t.here().distance_to(t.direction)) if t.has_pin else "NO WAYPOINT SET",GOLD)
- h.rect(909,404,314,1,Color("274657"))
- h.label(909,430,"WAYSTATION NETWORK",h.ICE)
- if t.can_jump():
-  var list=t.stations()
-  var key=list[selected]
-  var dist=t.here().distance_to(t.pad(key))
-  var text="Crash site" if key==t.HOME else ("Depot " if t.known[key].kind==3 else "Station ")+key
-  h.rect(909,440,314,43,Color("153041"))
-  h.txt(Vector2(909,468),"‹     "+text+"     ›",18,h.PALE,h.bold,HORIZONTAL_ALIGNMENT_CENTER,314)
-  h.rect(909,493,314,46,h.ICE if dist>16. else Color("284857"))
-  h.txt(Vector2(909,522),"Travel   /   "+t.distance_text(dist) if dist>16. else "You are here",18,INK if dist>16. else h.DIM,h.bold,HORIZONTAL_ALIGNMENT_CENTER,314)
-  h.label(909,565,"Trip time    "+h.clock(ceili(dist/t.DRIVE_SPEED)),h.DIM)
+ if t.can_jump(): list.draw(h,t,cursor)
  else:
-  h.txt(Vector2(909,465),"Press E at a waystation to link it." if t.powered() else "Dead. They need your long-range relay.",17,h.PALE)
-  h.txt(Vector2(909,493),"Travel from linked stations or",17,h.DIM)
-  h.txt(Vector2(909,518),"from the wreck on M.",17,h.DIM)
+  if r.w.wilds.index_at(location)==1:
+   h.label(909,240,"ROSE   Cinder     TEAL   Gardens",h.ICE)
+  else: h.label(909,240,"SURVEYED GROUND IN COLOR",h.ICE)
+  for i in 5:
+   pin(h,Vector2(918,260+i*23),MARKERS[i])
+   h.txt(Vector2(938,265+i*23),["Waystation    /    Rest and travel","Survey wreck    /    Supplies","Array ruins    /    Reveal terrain","Settlement    /    Depot and travel","Cave    /    Flux crystals"][i],16,h.PALE)
+  h.label(909,390,"PIN    /    "+t.distance_text(t.here().distance_to(t.direction)) if t.has_pin else "NO WAYPOINT SET",GOLD)
+  h.rect(909,404,314,1,Color("274657"))
+  h.label(909,430,"WAYSTATION NETWORK",h.ICE)
+  h.txt(Vector2(909,465),"Step on a base portal to travel.",17,h.PALE)
+  h.txt(Vector2(909,493),"You can also travel from linked",17,h.DIM)
+  h.txt(Vector2(909,518),"waystations, or the wreck on M.",17,h.DIM)
  if preview!=null or not r.game.builder.cores.is_empty():
   var note="CORE PREVIEW   /   100 m" if preview!=null else "SETTLEMENT CORES   /   "+str(r.game.builder.cores.size())
   h.label(909,593,note,GOLD if preview!=null else h.ICE)

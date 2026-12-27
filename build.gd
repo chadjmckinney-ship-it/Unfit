@@ -20,9 +20,11 @@ const OUTPOST_GABLES = ["outpost_gable", "outpost_slope_l", "outpost_slope_r"]
 const STRAIGHT_WALLS = LOG_WALLS + PLANK_WALLS + OUTPOST_WALLS
 const GABLES = ["gable", "slope_wall", "slope_wall_r"]
 const WALL_SLOTS = STRAIGHT_WALLS + GABLES + OUTPOST_GABLES
+const TRANSIT_PADS = ["waystone_pad", "waystone_field", "transit_hub", "transit_pad"]
 var containers = []
 var cores = []
 var beds = []
+var transit_pads = []
 var claims_dirty = false
 const PIECES = [
 	{"id": "foundation", "name": "Stone Foundation", "short": "FOUND", "cat": "structure", "subcategory": "Foundations", "cost": [0, 4, 0, 0, 0, 0], "snaps": ["deck_center"], "snap_rot": PI * 0.5},
@@ -68,6 +70,10 @@ const PIECES = [
 	{"id":"forge", "name":"Frontier Field Forge", "short":"FORGE", "cat":"station", "subcategory":"Crafting", "cost":[6,20,0,0,0,0], "parts":{"resin":4,"spore_leather":2}, "snaps":["surface_center"], "snap_rot":PI/12.0, "description":"Smelt Capwood ore with timber. Gather amber resin at Cinder roots and spore leather in the Gardens."},
 	{"id": "heater",     "name": "Heater",           "short": "HEAT",  "cat": "station",   "subcategory": "Heating", "cost": [0, 0, 0, 1, 1, 0], "snaps": [], "snap_rot": PI / 12.0},
 	{"id": "beacon",     "name": "Distress Beacon",  "short": "BEACON","cat": "station",   "subcategory": "Signals", "cost": [0, 0, 0, 1, 1, 0], "snaps": [], "snap_rot": PI / 12.0},
+	{"id": "waystone_pad", "name": "Base Waystone", "short": "WAYSTONE", "cat": "station", "subcategory": "Signals", "cost": [2, 4, 0, 0, 2, 0], "snaps": ["surface_center"], "snap_rot": PI / 4.0, "description": "Early base portal, three crystals. Step on it to open the map and choose where to go. Outer pads come back to the nearest base."},
+	{"id": "waystone_field", "name": "Field Waystone", "short": "WAYSTONE", "cat": "station", "subcategory": "Signals", "cost": [1, 2, 0, 0, 1, 0], "snaps": ["surface_center"], "snap_rot": PI / 4.0, "description": "Early outer pad, one crystal. Step on it and you are back at your nearest base portal, with no menu. Leave them wherever you explore."},
+	{"id": "transit_hub", "name": "Transit Hub", "short": "HUB", "cat": "station", "subcategory": "Signals", "cost": [0, 0, 0, 4, 2, 0], "snaps": ["surface_center"], "snap_rot": PI / 4.0, "description": "Metal base portal, three crystal cells. Step on it to open the map and choose where to go. Outer pads come back to the nearest base."},
+	{"id": "transit_pad", "name": "Transit Disk", "short": "TRANSIT", "cat": "station", "subcategory": "Signals", "cost": [0, 0, 0, 2, 1, 0], "snaps": ["surface_center"], "snap_rot": PI / 4.0, "description": "Metal outer pad, one crystal cell. Step on it and you are back at your nearest base portal, with no menu. Leave them wherever you explore."},
 	{"id": "core", "name": "Settlement Core", "short": "CORE", "cat": "station", "subcategory": "Settlement", "cost": [0, 0, 0, 2, 1, 0], "snaps": [], "snap_rot": PI / 12.0},
 	{"id": "bed", "name": "Field Bed", "short": "BED", "cat": "station", "subcategory": "Settlement", "cost": [2, 0, 2, 0, 0, 0], "snaps": [], "snap_rot": PI / 12.0},
 	{"id":"chest","name":"Timber Chest","short":"CHEST","cat":"storage","subcategory": "Chests", "cost":[6,0,0,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"16 slots for supplies and gear. Use bulk storage for timber and stone."},
@@ -105,6 +111,7 @@ var ghost_ok_mat = StandardMaterial3D.new()
 var ghost_bad_mat = StandardMaterial3D.new()
 var furniture = preload("res://cabin_furniture.gd").new()
 var forge_model = preload("res://forge_model.gd").new()
+var transit_model = preload("res://transit_pad.gd").new()
 var masonry = preload("res://foundation.gd").new()
 var stone_steps = preload("res://stone_steps.gd").new()
 var loading_pieces = false
@@ -912,6 +919,10 @@ func build_visuals(parent, id, is_ghost = false):
 		_init_pbr()
 		forge_model.build(self, parent, is_ghost)
 		return
+	if id in TRANSIT_PADS:
+		_init_pbr()
+		transit_model.build(self, parent, id, is_ghost)
+		return
 	if id in ["chest", "large_chest", "table", "chair", "log_rack", "outpost_cabinet", "outpost_rack", "outpost_bin"]:
 		_init_pbr()
 		furniture.model(self, parent, id, Storage.SIZES.get(id, Vector3.ZERO))
@@ -1503,6 +1514,9 @@ func build_colliders(body, id):
 			if not fitted_shapes.has(id):
 				fitted_shapes[id] = SurfaceCollision.from_faces(forge_model.meshes.Hearth.get_faces())
 			SurfaceCollision.attach(body, fitted_shapes[id])
+		"waystone_pad", "waystone_field", "transit_hub", "transit_pad":
+			for shape in transit_model.solids(id):
+				SurfaceCollision.attach(body, shape)
 		"foundation":
 			_add_box_col(body, Vector3(0, -0.12, 0), Vector3(2.0, 0.24, 2.0))
 		"floor":
@@ -1700,6 +1714,8 @@ func update_preview(cam, player_pos, bag, free_place = false):
 				candidate_pos = world.ground(candidate_pos.x, candidate_pos.z)
 		elif not hit_on_build:
 			candidate_pos = world.ground(candidate_pos.x, candidate_pos.z)
+			if d.id in TRANSIT_PADS:
+				candidate_pos.y = transit_model.seat(world, d.id, candidate_pos).y
 
 	preview_pos = candidate_pos
 	preview_rot = candidate_rot
@@ -1777,11 +1793,14 @@ func validate_placement(d, p, rot_y, player_pos, bag):
 			preview_reason = "Obstructed"
 			return false
 	else:
-		if not world.clear_for_build(p, 0.65):
+		if not world.clear_for_build(p, 0.65 if not d.id in TRANSIT_PADS or d.id == "transit_pad" else 0.95):
 			preview_reason = "Obstructed"
 			return false
-	if d.id in Storage.SIZES or d.id == "forge":
-		var bounds = Storage.SIZES.get(d.id, Vector3(1.94, 1.48, 1.45))
+	if d.id in TRANSIT_PADS and transit_model.too_steep(world, d.id, p) and not _on_deck(p):
+		preview_reason = "Too steep here. Level it or lay a foundation"
+		return false
+	if d.id in Storage.SIZES or d.id == "forge" or d.id in TRANSIT_PADS:
+		var bounds = Storage.SIZES.get(d.id, transit_model.PADS[d.id].room if d.id in TRANSIT_PADS else Vector3(1.94, 1.48, 1.45))
 		var local_player = (player_pos - p).rotated(Vector3.UP, -rot_y)
 		if abs(local_player.x) < bounds.x * 0.5 + 0.32 and abs(local_player.z) < bounds.z * 0.5 + 0.32 and abs(local_player.y) < bounds.y:
 			preview_reason = "Too close to you"
@@ -1792,7 +1811,7 @@ func validate_placement(d, p, rot_y, player_pos, bag):
 		query.transform = Transform3D(Basis(Vector3.UP, rot_y), to_global(p + Vector3.UP * bounds.y * 0.5))
 		query.collision_mask = 2 | Storage.RACK_TARGET
 		if not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty():
-			preview_reason = "Leave space for the forge" if d.id == "forge" else "Leave space for storage"
+			preview_reason = "Leave space for the forge" if d.id == "forge" else ("Leave space for the pad" if d.id in TRANSIT_PADS else "Leave space for storage")
 			return false
 	# Prevent duplicate overlap in the same slot
 	for existing in pieces:
@@ -1860,6 +1879,14 @@ func place_piece(id, p, rot_y):
 		cores.append(rec)
 	elif id == "bed":
 		beds.append(rec)
+	elif id in TRANSIT_PADS:
+		var region = world.wilds.index_at(Vector2(p.x, p.z))
+		var rname = world.wilds.NAMES[region] if region >= 0 and region < world.wilds.NAMES.size() else "Field"
+		var number = transit_pads.size() + 1
+		while transit_pads.any(func(other): return other.title == "%s %02d" % [rname, number]): number += 1
+		rec.merge({"title": "%s %02d" % [rname, number], "region": region})
+		transit_pads.append(rec)
+		if not loading_pieces: sync_grass_decks()
 	claims_dirty = true
 	if id == "foundation":
 		masonry.add(rec, loading_pieces)
@@ -1895,6 +1922,9 @@ func remove_piece(rec):
 		cores.erase(rec)
 	elif rec.id == "bed":
 		beds.erase(rec)
+	elif rec.id in TRANSIT_PADS:
+		transit_pads.erase(rec)
+		sync_grass_decks()
 	claims_dirty = true
 	if is_instance_valid(rec.node):
 		rec.node.queue_free()
@@ -1919,6 +1949,7 @@ func clear_all():
 	forges.clear()
 	cores.clear()
 	beds.clear()
+	transit_pads.clear()
 	containers.clear()
 	claims_dirty = true
 	sync_grass_decks()
@@ -1935,6 +1966,9 @@ func sync_grass_decks():
 	if not world or not world.has_method("set_grass_decks"):
 		return
 	var decks = []
+	for rec in transit_pads:
+		if not _on_deck(rec.pos):
+			decks.append(Vector4(rec.pos.x, rec.pos.z, cos(rec.rot_y), sin(rec.rot_y)))
 	for rec in pieces:
 		if rec.id == "foundation":
 			decks.append(Vector4(rec.pos.x, rec.pos.z, cos(rec.rot_y), sin(rec.rot_y)))
@@ -1945,6 +1979,12 @@ func sync_grass_decks():
 				var center = rec.pos + axis * rec.run * (i + 0.5) / count
 				decks.append(Vector4(center.x, center.z, axis.z, axis.x))
 	world.set_grass_decks(decks)
+
+func _on_deck(p):
+	for rec in pieces:
+		if rec.id in ["foundation", "floor"] and absf(rec.pos.y - p.y) < 0.05 and Vector2(rec.pos.x - p.x, rec.pos.z - p.z).length() < 1.0:
+			return true
+	return false
 
 func count_of(id):
 	var c = 0
@@ -2001,6 +2041,8 @@ func serialize():
 			arr[-1].merge({"queued":rec.queued, "ready":rec.ready, "due":rec.due})
 		elif rec.id == "core":
 			arr[-1].merge({"title": rec.title, "tier": rec.tier})
+		elif rec.id in TRANSIT_PADS:
+			arr[-1].merge({"title": rec.title})
 	return arr
 
 func deserialize(arr):
@@ -2025,6 +2067,8 @@ func deserialize(arr):
 			elif rec.id == "core":
 				rec.title = row.get("title",rec.title)
 				rec.tier = int(row.get("tier",0))
+			elif rec.id in TRANSIT_PADS:
+				rec.title = row.get("title", rec.title)
 	loading_pieces = false
 	masonry.rebuild_all()
 	# Old saves anchored the top tread to the wall line. Move only

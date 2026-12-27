@@ -30,6 +30,10 @@ const DETAILS={
  "core":"Rescue Issa first. Place near a sheltered, heated bed and a workbench. Press E to manage.",
  "bed":"Rest after sunset. Add a roof, walls and a nearby heater to house a settlement.",
  "beacon":"Pick up the survivors’ distress call. Leave Build Mode and press E to listen.",
+ "waystone_pad":"Early base portal, three crystals. Step on it to open the map and choose where to go. Outer pads come back to the nearest base.",
+ "waystone_field":"Early outer pad, one crystal. Step on it and you are back at your nearest base portal, with no menu. Leave them wherever you explore.",
+ "transit_hub":"Metal base portal, three crystal cells. Step on it to open the map and choose where to go. Outer pads come back to the nearest base.",
+ "transit_pad":"Metal outer pad, one crystal cell. Step on it and you are back at your nearest base portal, with no menu. Leave them wherever you explore.",
  "table":"Crafted breadboard timber table. Lamps and gear can be placed on top.",
  "chair":"Reclined craftsman chair with a padded hide-and-reed seat.",
  "rug":"Woven reed hearth mat topped with a trimmed predator hide pelt.",
@@ -207,11 +211,13 @@ func make_preview(id):
  var model=Node3D.new()
  view.add_child(model)
  game.builder.build_visuals(model,id,true)
+ # What a slope would show of a pad's footing stays off its card
+ if model.has_node("Base"): model.get_node("Base").free()
  var camera=Camera3D.new()
  camera.projection=Camera3D.PROJECTION_ORTHOGONAL
  view.add_child(camera)
  var direction=Vector3(.54,.58,1.).normalized()
- if id in ["foundation","floor","roof","roof_ridge","roof_outer","roof_inner","roof_eave","outpost_roof","outpost_roof_ridge","outpost_roof_outer","outpost_roof_inner","outpost_eave","stairs","rug"]: direction=Vector3(.76,.72,1.).normalized()
+ if id in ["foundation","floor","roof","roof_ridge","roof_outer","roof_inner","roof_eave","outpost_roof","outpost_roof_ridge","outpost_roof_outer","outpost_roof_inner","outpost_eave","stairs","rug"] or id in game.builder.TRANSIT_PADS: direction=Vector3(.76,.72,1.).normalized()
  camera.look_at_from_position(direction*12.,Vector3.ZERO,Vector3.UP)
  var bounds=AABB()
  var first=true

@@ -16,6 +16,9 @@ var driving=false
 var relay=HOME
 var drive_ready=false
 var area=-1
+# A pad works once per visit. Stand clear of it before it works again.
+var armed=false
+var came_from=null
 var since_herd=Vector2.ZERO
 
 func setup(game):
@@ -58,6 +61,8 @@ func restore(data):
  driving=false
  has_pin=false
  area=-1
+ armed=false
+ came_from=null
  focus={}
  nearest={}
  relay=HOME
@@ -198,22 +203,124 @@ func toggle_drive():
  driving=not driving
  g.say("Suit drive engaged. V to walk." if driving else "Suit drive disengaged.",2.5)
 
+func pad_record(key):
+ if not (key is String) or not key.begins_with("pad:"): return null
+ var idx=int(key.substr(4))
+ if idx<0 or idx>=g.builder.transit_pads.size(): return null
+ return g.builder.transit_pads[idx]
+
+# Three crystals make a base portal, which opens the map. One crystal takes you straight to the nearest base.
+func is_base(rec): return g.builder.transit_model.PADS[rec.id].base
+func at_base():
+ return stations().size()>1 and g.builder.transit_pads.any(func(rec): return is_base(rec) and rec.pos.distance_to(g.pos)<3.)
+
+func base_key(p=here()):
+ var best=""
+ var far=INF
+ for i in g.builder.transit_pads.size():
+  var rec=g.builder.transit_pads[i]
+  var d=p.distance_to(Vector2(rec.pos.x,rec.pos.z))
+  if is_base(rec) and d<far:
+   far=d
+   best="pad:%d"%i
+ return best
+
+# The pad you are on, or within a margin of
+func pad_near(margin,low=.3,high=.35):
+ for rec in g.builder.transit_pads:
+  var d=g.pos-rec.pos
+  var pad=g.builder.transit_model.PADS[rec.id]
+  if d.y>-low and d.y<pad.stand+high and Vector2(d.x,d.z).length()<pad.reach+margin: return rec
+ return null
+
+# Running into an outer pad counts, whichever side you hit
+func pad_hit():
+ for i in g.player.get_slide_collision_count():
+  var body=g.player.get_slide_collision(i).get_collider()
+  for rec in g.builder.transit_pads:
+   if rec.body==body and not is_base(rec): return rec
+ return null
+
+func pad_clear(): return pad_near(.6,3.,3.)==null
+
+# True when a pad sent you somewhere or opened the map
+func step_pad():
+ if g.builder.transit_pads.is_empty(): return false
+ if not armed or g.building:
+  armed=not g.building and pad_clear()
+  return false
+ var rec=pad_near(0.)
+ if rec and is_base(rec): rec=pad_near(-.2)
+ if not rec: rec=pad_hit()
+ if not rec: return false
+ armed=false
+ if is_base(rec):
+  if stations().size()<2:
+   g.say("Nowhere to go yet. Each one-crystal pad you build shows up on this map and brings you back here.",6.)
+   return false
+  g.show_map(true)
+  return true
+ var key=base_key()
+ if key=="":
+  g.say("This pad has nowhere to go. Build a Base Waystone where you want it to bring you.",5.)
+  return false
+ hop(key)
+ return true
+
+func pad_prompt():
+ var rec=pad_near(1.9,1.5,1.)
+ if not rec: return ""
+ var again=not armed and not pad_clear()
+ var step="Step off, then back on, " if again else "Step on "
+ var title=g.builder.piece_def(rec.id).name
+ if is_base(rec): return step+"to choose where to go" if stations().size()>1 else title+"    /    Build an outer pad to travel to"
+ var key=base_key()
+ if key=="": return title+"    /    Needs a Base Waystone to go to"
+ return step+"to go to "+pad_record(key).title+"    /    Trip "+g.hud.clock(ceili(pad(key).distance_to(here())/DRIVE_SPEED))
+
 func stations():
- var keys=[HOME]
- for key in visited:
-  if known[key].kind in [0,3]: keys.append(key)
+ var keys=[]
+ if drive_ready or g.builder.transit_pads.is_empty():
+  keys.append(HOME)
+  for key in visited:
+   if known[key].kind in [0,3]: keys.append(key)
+ for i in g.builder.transit_pads.size():
+  keys.append("pad:%d"%i)
  return keys
 
+func station_label(key):
+ if key==HOME: return "Crash site"
+ var rec=pad_record(key)
+ if rec: return rec.title
+ return ("Depot " if known[key].kind==3 else "Station ")+key
+
+func min_jump_dist(key):
+ return 5. if key is String and key.begins_with("pad:") else 16.
+
 func pad(key):
- return Vector2(g.SPAWN.x,g.SPAWN.z) if key==HOME else known[key].p+Vector2(0.,4.)
+ var rec=pad_record(key)
+ if rec: return Vector2(rec.pos.x,rec.pos.z)
+ if key==HOME or not known.has(key): return Vector2(g.SPAWN.x,g.SPAWN.z)
+ return known[key].p+Vector2(0.,4.)
+
+func pad_height(key):
+ var rec=pad_record(key)
+ if rec: return rec.pos.y+g.builder.transit_model.PADS[rec.id].stand
+ var p=pad(key)
+ return g.world.height(p.x,p.y)+.15
 
 func can_jump():
- return drive_ready and (active_station() or home_pad())
+ return at_base() or (drive_ready and (active_station() or home_pad()))
 
 func travel(key):
  if not can_jump() or key not in stations(): return false
+ if pad(key).distance_to(here())<min_jump_dist(key): return false
+ hop(key)
+ return true
+
+func hop(key):
+ came_from=pad_near(.6,3.,3.)
  var p=pad(key)
- if p.distance_to(here())<16.: return false
  # A linked hop covers known ground. It advances world time, never real playtime.
  var seconds=ceil(p.distance_to(here())/DRIVE_SPEED)
  g.elapsed+=seconds
@@ -231,16 +338,22 @@ func travel(key):
  g.find_target()
  g.say("Link complete. Travel time "+g.hud.clock(seconds)+".",4.)
  g.save_game()
- return true
 
 func recover():
  var p=pad(relay)
  driving=false
  focus={}
  nearest={}
- g.set_player_pos(g.world.ground(p.x,p.y)+Vector3.UP*.15)
+ g.set_player_pos(Vector3(p.x,pad_height(relay),p.y))
  g.strider.calm()
+ g.combat.shove=Vector3.ZERO
+ armed=false
  g.yaw=0.
+ # Face the open side of a pad, so running on doesn't take you into its crystals
+ var rec=pad_record(relay)
+ if rec:
+  var way=g.builder.transit_model.PADS[rec.id].way.rotated(Vector3.UP,rec.rot_y)
+  g.yaw=atan2(-way.x,-way.z)
  g.pitch=0.
  g.update_camera()
  since_herd=p

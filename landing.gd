@@ -699,6 +699,7 @@ func find_target():
   return
  if harvest_target:
   prompt="HOLD LMB    "+cut_label() if combat.held==0 else "Switch to the cutter in your pack" if "cutter" not in inventory.hotbar else "%s    Switch to the cutter"%inventory.key_label(inventory.hotbar.find("cutter"))
+ if prompt=="": prompt=trip.pad_prompt()
 
 func harvest_amount(rec):
  return rec.amount+(rec.get("bonus",2) if has_gear("cutter_mk2") else 0)
@@ -903,6 +904,10 @@ func interact():
    say("First piece down. Tab opens the build catalog. Use R or the mouse wheel to rotate a piece.",7.)
   elif d.id=="beacon" and not heard:
    say("Distress beacon online. Press B to exit build mode, then E at the beacon to listen on the emergency band.",6.)
+  elif d.id in builder.TRANSIT_PADS:
+   if builder.transit_model.PADS[d.id].base: say(d.name+" online. Step on it to choose where to go. Every one-crystal pad brings you back to the nearest base.",7.)
+   elif trip.base_key()=="": say(d.name+" online. It needs a Base Waystone to bring you to.",6.)
+   else: say(d.name+" online. Step on it and you’re back at "+trip.pad_record(trip.base_key()).title+".",6.)
   elif d.id=="heater":
    say("Heater online. Put a roof and walls around it to hold the warmth through the night.",5.)
   else:
@@ -1047,6 +1052,7 @@ func _process(delta):
  move_player(dt,walk_input(),Input.is_key_pressed(KEY_SHIFT))
  rescue.tick(dt)
  trip.tick()
+ if trip.step_pad(): return
  find_target()
  update_harvest(dt)
  climate(dt)
@@ -1592,6 +1598,7 @@ func verify_basin():
  assert(trip.travel(trip.HOME) and pos.distance_to(SPAWN)<1.)
  assert(world.wilds.tiles.size()<=49)
  print("PASS 30 km bounds, day migration, streaming, station save and return")
+ await preload("res://test_travel.gd").verify(self)
  await preload("res://test_strider.gd").new().run(self)
  print("PASS Basin, Strider route, tether, Issa pickup, delivery and saved unlock")
 

@@ -43,6 +43,7 @@ func readable(d):
  for piece in d.pieces:
   if not piece is Dictionary or not piece.get("id") is String or not is_number(piece.get("r")): return false
   if not numbers(piece.get("p")) or piece.p.size()!=3: return false
+  if not piece.get("title","") is String: return false
   if piece.id in Inventory.STORAGE:
    if not piece.get("title","") is String or not Inventory.valid_slots(piece.get("stock"),Inventory.STORAGE[piece.id],piece.id): return false
   if piece.id=="forge":
