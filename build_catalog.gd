@@ -11,7 +11,10 @@ const DETAILS={
  "wall":"Enclose a room with a solid timber panel for shelter.",
  "doorway":"Leave a walkable opening in a timber wall.",
  "window":"Look outside through a framed opening in the wall.",
- "pillar":"Add a vertical post at a corner or along a deck.",
+ "pillar":"Full 2.5m vertical peeled-log post matching the cabin walls. Snaps to deck corners and mid-edges.",
+ "pillar_half":"Half-height 1.25m vertical peeled-log post for railings, porches, and low supports. Stacks cleanly to 2.5m.",
+ "beam":"Full 2m horizontal peeled-log beam for porch headers, loft framing, and deck rails.",
+ "beam_half":"Half-length 1m horizontal peeled-log beam for narrow spans, stair openings, and railing trim.",
  "half_wall":"Low timber wall for railings, balconies, or knee-walls.",
  "roof":"Cover a room with a sloped timber-shingle roof panel. Rotate to change pitch direction.",
  "roof_ridge":"Peaked 2m x 2m A-frame ridge cap. Closes a 2m hall in one piece or caps opposing slopes.",
@@ -30,7 +33,23 @@ const DETAILS={
  "table":"Crafted breadboard timber table. Lamps and gear can be placed on top.",
  "chair":"Reclined craftsman chair with a padded hide-and-reed seat.",
  "rug":"Woven reed hearth mat topped with a trimmed predator hide pelt.",
- "lamp":"Caged bronze-and-timber crystal lantern. Sets on tables, floors, or ground."
+ "lamp":"Caged bronze-and-timber crystal lantern. Sets on tables, floors, or ground.",
+ "outpost_wall":"Hewn timber-framed outpost wall with rough plank wainscot, weathered plaster upper panel, and Y knee-braces.",
+ "outpost_doorway":"Framed dark-timber outpost doorway with iron corner gussets and a warm hanging porch lantern.",
+ "outpost_window":"Timber-and-plaster outpost wall with a deep walnut-framed 2x2 glowing paned window.",
+ "outpost_half_wall":"1.25m timber-framed wainscot and plaster knee wall with a heavy walnut cap rail.",
+ "outpost_gable":"Peaked timber-truss gable with vertical dark boards, salvaged hull-metal rake overhang, and protruding square ridge beam.",
+ "outpost_slope_l":"Left-hand timber-framed sloped gable wall with patched hull-metal rake overhang.",
+ "outpost_slope_r":"Right-hand timber-framed sloped gable wall with patched hull-metal rake overhang.",
+ "outpost_post":"Full 2.5m square hewn timber post reinforced with riveted iron collar brackets.",
+ "outpost_post_half":"Half-height 1.25m square hewn timber post with a riveted iron base collar.",
+ "outpost_beam":"Full 2m square hewn horizontal timber beam with riveted iron end straps.",
+ "outpost_beam_half":"Half-length 1m square hewn horizontal timber beam with riveted iron end straps.",
+ "outpost_roof":"Sloped salvaged-hull roof built from overlapping riveted steel, slate, and oxidized rust metal plates with timber rafters.",
+ "outpost_roof_ridge":"Peaked 2m x 2m A-frame salvaged-hull metal roof with riveted ridge flashing and heavy square ridge beam.",
+ "outpost_roof_outer":"Hipped outer corner roof clad in salvaged ship-hull steel and slate plating.",
+ "outpost_roof_inner":"Valley inner corner roof in salvaged hull metal with a bright alloy flashing trough.",
+ "outpost_eave":"1m salvaged-hull metal porch overhang braced by heavy walnut knee-struts."
 }
 
 const COLUMNS=5
@@ -192,7 +211,7 @@ func make_preview(id):
  camera.projection=Camera3D.PROJECTION_ORTHOGONAL
  view.add_child(camera)
  var direction=Vector3(.54,.58,1.).normalized()
- if id in ["foundation","floor","roof","roof_ridge","roof_outer","roof_inner","roof_eave","stairs","rug"]: direction=Vector3(.76,.72,1.).normalized()
+ if id in ["foundation","floor","roof","roof_ridge","roof_outer","roof_inner","roof_eave","outpost_roof","outpost_roof_ridge","outpost_roof_outer","outpost_roof_inner","outpost_eave","stairs","rug"]: direction=Vector3(.76,.72,1.).normalized()
  camera.look_at_from_position(direction*12.,Vector3.ZERO,Vector3.UP)
  var bounds=AABB()
  var first=true

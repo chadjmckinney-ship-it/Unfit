@@ -8,6 +8,7 @@ var surface_shapes={}
 var nodes=[]
 var harvestables=[]
 var timber=preload("res://woodcutting.gd").new()
+var rack_timber
 var lights=[]
 var birds=[]
 var sky_mat

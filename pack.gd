@@ -155,7 +155,7 @@ func stack(ref) -> Variant:
  var key=ref[1]
  match ref[0]:
   "pack": return inv.slots[key] if key<inv.slots.size() else null
-  "box": return box.stock[key] if box else null
+  "box": return box.stock[key] if box and key<box.stock.size() else null
   "gear","quest": return [key,1]
   "hot":
    var id=inv.hotbar[key]
@@ -257,6 +257,11 @@ func finish_drag(src,dst):
   save()
 
 func transfer(ref,j=-1):
+ if ref[0]=="pack" and box.id in inv.CHESTS and stack(ref):
+  var item=stack(ref)[0]
+  if item in ["timber","stone"]:
+   notify("Store timber in a log rack." if item=="timber" else "Store stone in a pile or stone bin.")
+   return
  if inv.transfer(box,ref[0]=="box",ref[1],j):
   selected=[]
   save()
@@ -325,7 +330,7 @@ func actions(ref):
   if id in g.food.pantry and id!="haunch": list.append("Drink" if g.food.is_drink(id) else "Eat")
   if id=="capfruit": list.append("Press juice")
  if box: list.append("Take" if ref[0]=="box" else "Store")
- if s[1]>1: list.append("Split")
+ if s[1]>1 and (ref[0]!="box" or not inv.over_capacity(box)): list.append("Split")
  if ref[0]=="pack": list.append("Drop")
  return list
 
@@ -542,16 +547,21 @@ func draw_box():
  if box.id=="drop": txt(750,143,box.title,24,TEXT,hud.bold)
  else: button(Rect2(1117,110,92,40),"Rename",["rename",0])
  var info="%d / %d slots"%[inv.used(box.stock),box.stock.size()]
- if box.id in ["log_rack","stone_pile"]:
-  var id="timber" if box.id=="log_rack" else "stone"
-  info="%d / 100 %s"%[inv.total(box.stock,id),id]
- elif box.id=="cupboard": info+="     /     Food and drinks"
+ if box.id in inv.BULK:
+  var id=inv.BULK[box.id]
+  info="%d / %d %s"%[inv.total(box.stock,id),inv.bulk_capacity(box.id),id]
+  if inv.over_capacity(box): info+="    /    Withdraw only"
+ elif inv.over_capacity(box):
+  info="Remove extra stacks    /    %d of %d"%[inv.used(box.stock),inv.STORAGE[box.id]]
+ elif box.id in inv.CHESTS: info+="     /     No timber or stone"
+ elif box.id in inv.CABINETS: info+="     /     Food and drinks"
  tag(750,181,info,ICE)
  button(Rect2(1120,156,89,33),"Sort",["sort","box"])
- var columns=8 if box.stock.size()>16 else 4
- var step=57 if columns==8 else 114
+ var columns=9 if box.stock.size()==36 else 8
+ var step=459/columns
+ var height=mini(72,360/ceili(float(box.stock.size())/columns))
  for i in box.stock.size():
-  tile(Rect2(751+(i%columns)*step,202+(i/columns)*72,step-6,66),["box",i])
+  tile(Rect2(751+(i%columns)*step,202+(i/columns)*height,step-6,height-6),["box",i])
  button(Rect2(750,581,166,43),"Take All",["bulk","take"])
  button(Rect2(928,581,279,43),"Deposit Matching",["bulk","store"])
  tag(750,653,"E / TAB   CLOSE     •     SHIFT-CLICK   TRANSFER")

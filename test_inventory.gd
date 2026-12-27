@@ -20,16 +20,25 @@ static func verify(g):
  assert(inv.move(inv.slots,0,inv.slots,free,25))
  assert(inv.move(inv.slots,free,inv.slots,0) and inv.slots[0][1]==50)
  var shown=b.cat_indices(b.CATS.find("storage"))
- assert(shown.map(func(i): return b.PIECES[i].id)==["chest","cupboard","log_rack","stone_pile"])
+ assert(shown.map(func(i): return b.PIECES[i].id)==["chest","large_chest","cupboard","log_rack","stone_pile","outpost_cabinet","outpost_rack","outpost_bin"])
  var rack=b.place_piece("log_rack",p+Vector3.LEFT*3.,0.)
  var pile=b.place_piece("stone_pile",p+Vector3.LEFT*6.,0.)
  var chest=b.place_piece("chest",p+Vector3.RIGHT*165.,0.)
- # A pre-existing large chest can still load, even though its recipe is deferred.
  var large=b.place_piece("large_chest",p+Vector3.LEFT*250.,0.)
  var food=b.place_piece("cupboard",p+Vector3.BACK*4.,0.)
  chest.title="Outpost"
  assert(not inv.transfer(food,false,0) and not inv.transfer(pile,false,0))
+ for box in [chest,large]:
+  for item in ["timber","stone"]:
+   var source=inv.slots.find([item,50])
+   assert(not inv.transfer(box,false,source) and not inv.transfer(box,false,source,0))
+   box.stock[0]=[item,1]
+   assert(not inv.bulk(box,false) and box.stock[0]==[item,1])
+   assert(inv.transfer(box,true,0) and inv.total(box.stock,item)==0)
+   assert(inv.subtract(inv.slots,item,1)==0)
+   inv.publish()
  assert(inv.transfer(rack,false,0) and inv.bulk(rack,false))
+ assert(inv.transfer(rack,true,2))
  assert(g.bag[0]==10 and inv.total(rack.stock,"timber")==100)
  assert(not b.remove_piece(rack) and rack.node.get_node("Contents").get_child_count()>0)
  for i in inv.slots.size():
@@ -83,15 +92,99 @@ static func verify(g):
  assert(b.containers[2].title=="Outpost" and inv.total(b.containers[0].stock,"timber")==98)
  assert(inv.total(b.containers[1].stock,"stone")==100 and inv.total(b.containers[4].stock,"capfruit")==3)
  assert(inv.drops.size()==1 and inv.total(inv.drops[0].stock,"timber")==17)
- assert(inv.transfer(b.containers[2],false,inv.slots.find(["timber",50])))
+ assert(inv.transfer(b.containers[0],false,inv.slots.find(["timber",50])))
  assert(inv.bulk(inv.drops[0],true))
  inv.tidy()
  assert(inv.drops.is_empty() and g.bag[0]==2717)
+ verify_outpost(g)
+ b=g.builder
+ inv=g.inventory
  b.remove_piece(b.cores[0])
  assert(inv.network().is_empty())
  verify_toolbar(g)
  assert(g.records.write_slot(g.save_path,original) and g.load_game())
- print("PASS pack, overflow, 5 storage types, Core links, atomic building/cooking/crafting, saves")
+ print("PASS pack, overflow, 8 storage types, Core links, atomic building/cooking/crafting, saves")
+
+static func verify_outpost(g):
+ var b=g.builder
+ var inv=g.inventory
+ var p=g.pos+Vector3.BACK*9.
+ var large=b.place_piece("large_chest",p,0.)
+ var pantry=b.place_piece("outpost_cabinet",p+Vector3.RIGHT*3.,0.)
+ var rack=b.place_piece("outpost_rack",p+Vector3.RIGHT*6.,0.)
+ var bin=b.place_piece("outpost_bin",p+Vector3.RIGHT*9.,0.)
+ for pair in [["chest","large_chest"],["cupboard","outpost_cabinet"],["log_rack","outpost_rack"],["stone_pile","outpost_bin"]]:
+  assert(inv.STORAGE[pair[1]]*2==inv.STORAGE[pair[0]]*3)
+ assert(large.stock.size()==24 and pantry.stock.size()==36)
+ # The overflow test filled every pack slot. Leave room for the transfer.
+ g.bag[0]=50
+ g.bag[3]=2
+ inv.sync()
+ var alloy=inv.slots.find(["hull_alloy",2])
+ assert(alloy>=0 and inv.transfer(large,false,alloy,23))
+ assert(not inv.transfer(pantry,false,inv.slots.find(["timber",50])))
+ assert(inv.accepts(pantry.id,"juice") and inv.accepts(pantry.id,"capfruit"))
+ assert(not inv.valid_slots([["hull_alloy",1]],1,pantry.id))
+ pantry.stock[35]=["juice",3]
+ pantry.title="Drinks"
+ for box in [rack,bin]:
+  var material=inv.BULK[box.id]
+  var other="stone" if material=="timber" else "timber"
+  assert(not inv.accepts(box.id,other) and not inv.valid_slots([[other,1]],1,box.id))
+  assert(inv.bulk_capacity(box.id)==1800 and inv.insert(box.stock,material,1801)==1)
+  inv.refresh_model(box)
+  assert(box.shown_count==30 and not b.remove_piece(box))
+ assert(inv.ingredient("juice")>=3 and inv.stock()[1]==1900)
+ assert(g.save_game())
+ var old=g.records.read_slot(g.save_path)
+ for piece in old.pieces:
+  if piece.id=="stone_pile": piece.stock.resize(2)
+  if piece.id=="outpost_cabinet":
+   piece.stock.resize(40)
+   piece.stock[39]=["capfruit",4]
+  if piece.id=="outpost_bin":
+   piece.stock.resize(48)
+   for i in range(36,48): piece.stock[i]=["stone",50]
+  if piece.id=="outpost_rack":
+   piece.stock.resize(48)
+   for i in 48: piece.stock[i]=["timber",37]
+  if piece.id=="large_chest":
+   piece.stock.resize(32)
+   if piece.stock[0]:
+    for i in 32: piece.stock[i]=["hide",20]
+   else:
+    piece.stock[31]=piece.stock[23]
+    piece.stock[23]=null
+ assert(g.records.write_slot(g.save_path,old) and g.load_game())
+ b=g.builder
+ inv=g.inventory
+ assert(b.containers[0].stock.size()==24 and inv.total(b.containers[0].stock,"timber")==148)
+ assert(b.containers[1].stock.size()==24 and inv.total(b.containers[1].stock,"stone")==100)
+ assert(b.containers[-4].stock.size()==24 and inv.total(b.containers[-4].stock,"hull_alloy")==2)
+ assert(b.containers[-3].title=="Drinks" and b.containers[-3].stock[35]==["juice",3])
+ assert(b.containers[-3].stock.size()==36 and inv.total(b.containers[-3].stock,"capfruit")==4)
+ assert(b.containers[-2].stock.size()==36 and inv.total(b.containers[-2].stock,"timber")==1776)
+ assert(b.containers[-2].shown_count==30 and b.containers[-1].shown_count==30)
+ assert(inv.over_capacity(b.containers[-1]) and inv.total(b.containers[-1].stock,"stone")==2400)
+ g.bag[1]=1
+ inv.sync()
+ assert(not inv.transfer(b.containers[-1],false,inv.slots.find(["stone",1])))
+ # Crafting spends 1 carried, 100 Frontier and 680 from the overfull bin.
+ assert(inv.spend([0,781,0,0,0,0]) and inv.total(b.containers[-1].stock,"stone")==1720)
+ assert(b.containers[-1].stock.size()==36)
+ assert(b.containers[-1].shown_count==29)
+ # All items remain reachable. The chest shrinks as soon as 24 stacks fit.
+ var legacy=b.containers[3]
+ assert(inv.over_capacity(legacy) and inv.total(legacy.stock,"hide")==640)
+ g.bag[2]=1
+ inv.sync()
+ assert(not inv.transfer(legacy,false,inv.slots.find(["silk_reed",1])))
+ g.bag.fill(0)
+ inv.sync()
+ for i in 8: assert(inv.transfer(legacy,true,i))
+ assert(legacy.stock.size()==24 and inv.total(legacy.stock,"hide")==480)
+ assert(inv.bulk(legacy,true) and inv.total(inv.slots,"hide")==640)
+ assert(inv.transfer(legacy,false,inv.slots.find(["hide",20]),23))
 
 static func verify_toolbar(g):
  assert(g.save_game())

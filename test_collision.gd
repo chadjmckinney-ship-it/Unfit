@@ -7,6 +7,75 @@ static func ray(g,origin,delta,mask=2):
 static func across(g,rec,x,y):
  return ray(g,rec.node.to_global(Vector3(x,y,1.5)),rec.node.global_basis*Vector3.FORWARD*3.)
 
+static func verify_outpost_frame(g):
+ var b=g.builder
+ var angle=.37
+ var axis=Basis(Vector3.UP,angle)
+ var joint=Vector3(12.,75.,-15.)
+ var wall=b.place_piece("outpost_wall",joint-axis.x,angle)
+ var door=b.place_piece("outpost_doorway",joint+axis.x,angle+PI)
+ var window=b.place_piece("outpost_window",joint+axis.z,angle+PI*.5)
+ await g.get_tree().physics_frame
+ assert(wall.node.has_node("JointR") and wall.body.has_node("JointR"))
+ for other in [door,window]:
+  assert(not other.node.has_node("JointR") and not other.body.has_node("JointR"))
+  assert(other.node.has_node("JointL") and other.body.has_node("JointL"))
+ assert(across(g,door,0.,1.7).is_empty())
+ var hit=across(g,wall,1.,1.2)
+ assert(hit.collider==wall.body and absf(wall.node.to_local(hit.position).z-.145)<.002)
+ for rec in [wall,door,window]:
+  for key in ["BraceL","BraceR"]:
+   var arm=rec.node.get_node(key)
+   var run=.69 if rec==wall else .42
+   assert(absf(arm.scale.y-Vector2(run,.69).length())<.001)
+   var brace=across(g,rec,arm.position.x,2.035)
+   assert(brace.collider==rec.body and absf(rec.node.to_local(brace.position).z-.119)<.002)
+ var collar=across(g,wall,1.,1.61)
+ assert(collar.collider==wall.body and absf(wall.node.to_local(collar.position).z-.157)<.002)
+ var support=b.place_piece("outpost_post",joint,angle)
+ assert(not wall.node.has_node("JointR") and not wall.body.has_node("JointR"))
+ b.remove_piece(support)
+ assert(wall.node.has_node("JointR") and wall.body.has_node("JointR"))
+ b.remove_piece(wall)
+ await g.get_tree().process_frame
+ await g.get_tree().physics_frame
+ assert(door.node.has_node("JointR") and across(g,door,1.,1.2).collider==door.body)
+ b.remove_piece(door)
+ assert(window.node.has_node("JointR") and window.body.has_node("JointR"))
+ b.remove_piece(window)
+
+static func verify_outpost_roof(g):
+ var b=g.builder
+ var angle=.58
+ var axis=Basis(Vector3.UP,angle)
+ var p=Vector3(-16.3333,75.,-12.6667)
+ var roof=b.place_piece("outpost_roof",p,angle)
+ var valley=b.place_piece("outpost_roof_inner",p-axis.x*2.,angle)
+ var hip=b.place_piece("outpost_roof_outer",p+axis.x*2.,angle)
+ await g.get_tree().physics_frame
+ var timber=hip.node.find_child("HipTimber",true,false)
+ assert(timber and timber.material_override==roof.node.get_node("RidgePole").get_child(0).material_override)
+ assert(not valley.node.find_child("HipTimber",true,false))
+ assert(absf(timber.get_aabb().size.y-.22)<.001 and absf(timber.get_aabb().size.z-.22)<.001)
+ for x in [.35,1.75,3.4]:
+  var point=timber.to_global(Vector3(x/timber.scale.x,.11,0))
+  var hit=ray(g,point+Vector3.UP*.4,Vector3.DOWN*.6)
+  assert(hit and hit.collider==hip.body and hit.position.distance_to(point)<.001)
+ for side in [-1.,1.]:
+  for z in [-.5,0.,.5]:
+   for x in [.91,.99,1.,1.01,1.09]:
+    var start=roof.node.to_global(Vector3(x*side,2.,z))
+    var hit=ray(g,start,Vector3.DOWN*3.)
+    assert(hit,"Hole at salvaged roof joint")
+    var height=hit.position.y-p.y
+    var deck=b.HULL_DECK+b.HULL_PITCH*(1.-z)
+    assert(height>deck+.02 and height<deck+.11,"Misaligned roof sheet")
+ for rec in [valley,roof,hip]:
+  var p2=Vector3(snappedf(rec.pos.x,.001),snappedf(rec.pos.y,.001),snappedf(rec.pos.z,.001))
+  assert(b._finish_seed(rec.pos)==b._finish_seed(p2))
+  assert(rec.body.get_child(0).shape.get_faces()==b.SurfaceCollision.from_model(rec.node).get_faces())
+  b.remove_piece(rec)
+
 static func verify(g):
  assert(g.diagnostic and g.builder.pieces.is_empty())
  var w=g.world
@@ -54,32 +123,55 @@ static func verify(g):
   var rec=row[id]
   var valley=ray(g,rec.node.to_global(Vector3(.1,2.,0.)),Vector3.DOWN*3.)
   assert(valley and valley.position.y-rec.pos.y<.8)
- for id in ["chair","table","log_rack","stone_pile","heater","beacon","core","workbench"]:
+ for id in ["chair","table","log_rack","stone_pile","outpost_rack","outpost_bin","heater","beacon","core","workbench"]:
   var rec=row[id]
   var probe={"chair":[0.,.23],"table":[.24,.39],"log_rack":[0.,.8],"stone_pile":[0.,.58],
+   "outpost_rack":[0.,.8],"outpost_bin":[0.,.93],
    "heater":[.30,1.28],"beacon":[.48,1.61],"core":[.41,1.46],"workbench":[0.,.63]}[id]
   assert(across(g,rec,probe[0],probe[1]).is_empty(),id+" blocks empty space")
  var table=row.table
  var top=ray(g,table.node.to_global(Vector3(0,2.,0)),Vector3.DOWN*3.)
  assert(top and absf(top.position.y-table.pos.y-.78)<.002)
  var camera=g.cam.global_transform
- for id in ["log_rack","stone_pile"]:
+ for id in g.inventory.BULK:
   var rack=row[id]
   var point=rack.node.to_global(Vector3(0,.52,0))
   g.cam.look_at_from_position(point+rack.node.global_basis.z*2.,point)
   assert(b.Storage.aimed(g)==rack)
-  rack.stock[0]=["timber" if id=="log_rack" else "stone",50]
+  rack.stock[0]=[g.inventory.BULK[id],50]
   b.Storage.update_fill(w,rack)
   await g.get_tree().physics_frame
-  var x=0. if id=="log_rack" else -.47
-  var stored=ray(g,rack.node.to_global(Vector3(x,2.,-.28)),Vector3.DOWN*2.)
+  var x={"log_rack":0.,"stone_pile":-.47,"outpost_rack":-.668,"outpost_bin":-.556}[id]
+  var z=-.357 if id=="outpost_bin" else -.28
+  var stored=ray(g,rack.node.to_global(Vector3(x,2.,z)),Vector3.DOWN*2.)
   assert(stored and stored.position.y-rack.pos.y>.3 and stored.collider.get_meta("piece")==rack)
   rack.stock[0]=null
   b.Storage.update_fill(w,rack)
   await g.get_tree().physics_frame
-  var empty=ray(g,rack.node.to_global(Vector3(x,2.,-.28)),Vector3.DOWN*2.)
+  var empty=ray(g,rack.node.to_global(Vector3(x,2.,z)),Vector3.DOWN*2.)
   assert(empty and empty.position.y-rack.pos.y<.23)
+  if id in ["log_rack","outpost_rack"]:
+   var capacity=g.inventory.bulk_capacity(id)
+   var full=20 if id=="log_rack" else 30
+   for level in [1,2,1,0]:
+    rack.stock.fill(null)
+    assert(g.inventory.insert(rack.stock,"timber",capacity*level/2)==0)
+    b.Storage.update_fill(w,rack)
+    await g.get_tree().physics_frame
+    var pile=rack.node.get_node_or_null("Contents")
+    assert(rack.shown_count==full*level/2)
+    if level==0:
+     assert(not pile)
+     continue
+    var collider=pile.get_child(-1)
+    assert(collider.get_child(0).shape.get_faces()==b.SurfaceCollision.from_model(pile).get_faces())
+    var gap=ray(g,rack.node.to_global(Vector3(0,1.14 if id=="outpost_rack" else .84,0)),rack.node.global_basis.z*.32)
+    if level==1: assert(gap.is_empty())
+    var hit=ray(g,rack.node.to_global(Vector3(0,2.,0)),Vector3.DOWN*2.)
+    assert(hit and hit.collider==collider)
  g.cam.global_transform=camera
+ if row.has("outpost_wall"): await verify_outpost_frame(g)
+ if row.has("outpost_roof"): await verify_outpost_roof(g)
  b.clear_all()
  await g.get_tree().process_frame
  await g.get_tree().physics_frame

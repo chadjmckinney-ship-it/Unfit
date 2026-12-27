@@ -9,11 +9,15 @@ var seed_index = 0
 func model(builder, parent, id, size = Vector3.ZERO):
 	if finishes.is_empty():
 		# Share the wall palette, with finer grain for dressed boards.
-		for pair in [["oak","wall_log_a"], ["honey","wall_log_b"], ["heart","wall_log_c"], ["peg","wood_dark"]]:
+		for pair in [["oak","wall_log_a"], ["honey","wall_log_b"], ["heart","wall_log_c"], ["peg","wood_dark"],
+				["walnut","outpost_timber"], ["plank","outpost_plank_a"], ["warm","outpost_plank_b"], ["trim","outpost_trim"]]:
 			var mat = builder.pbr_mats[pair[1]].duplicate()
 			mat.set_shader_parameter("furniture_uv", true)
 			finishes[pair[0]] = mat
 		finishes.iron = _finish("413c39", .72, .62)
+		finishes.plate = builder.pbr_mats.hull_slate
+		finishes.band = builder.pbr_mats.hull_iron
+		finishes.rivet = _finish("b9a282", .64, .48)
 		finishes.stud = _finish("a77a47", .59, .57)
 		finishes.seam = _finish("482a20", .92)
 		finishes.hide = _finish("955235", .89)
@@ -21,16 +25,26 @@ func model(builder, parent, id, size = Vector3.ZERO):
 		finishes.hide.albedo_texture = texture
 		finishes.hide.uv1_scale = Vector3(2.5, 2.5, 2.5)
 		finishes.hide.uv1_triplanar = true
+		finishes.cord = finishes.hide.duplicate()
+		finishes.cord.albedo_color = Color("dfb376")
+		finishes.cord.uv1_scale = Vector3(11.,11.,11.)
 	if not meshes.has(id):
 		seed_index = 0
 		match id:
 			"table": _table()
 			"chair": _chair()
-			"chest", "large_chest": _chest(size)
+			"chest": _chest(size)
+			"large_chest": _chest(size, true)
+			"outpost_cabinet": _cabinet()
+			"log_rack": _frontier_rack()
+			"outpost_rack", "outpost_bin": _bulk_frame(size, id == "outpost_bin")
 		var mesh = ArrayMesh.new()
 		for key in surfaces:
 			var st = surfaces[key]
-			st.set_material(finishes[key])
+			var finish = key
+			if id == "large_chest":
+				finish = {"oak":"plank","honey":"warm","heart":"walnut","iron":"band","stud":"rivet"}.get(key,key)
+			st.set_material(finishes[finish])
 			st.index()
 			st.commit(mesh)
 		meshes[id] = mesh
@@ -116,6 +130,132 @@ func _pin(key, a, b, radius, sides = 10):
 				st.set_uv2(seed)
 				st.add_vertex(end + delta*radius)
 
+func _bolt(x, y, z):
+	var tip = Vector3(x,y,z)
+	_pin("rivet",tip-Vector3.BACK*signf(z)*.002,tip+Vector3.BACK*signf(z)*.009,.013,8)
+
+# Shared split collars wrap around the outside of the timber posts.
+func _post(x, z, height):
+	_board("walnut",Vector3(x,height*.5,z),Vector3(.125,height,.125),.012)
+	for y in [.138,height-.11]:
+		_board("plate",Vector3(x,y,z),Vector3(.144,.146,.144),.008)
+		for dy in [-.039,.039]:
+			_bolt(x,y+dy,z+signf(z)*.072)
+			var edge = Vector3(x+signf(x)*.071,y+dy,z)
+			_pin("rivet",edge,edge+Vector3.RIGHT*signf(x)*.01,.013,8)
+
+func _cabinet():
+	_board("seam",Vector3(0,1.,-.01),Vector3(1.17,1.78,.557))
+	_board("trim",Vector3(0,1.97,0),Vector3(1.4,.10,.76),.015)
+	_board("walnut",Vector3(0,1.886,0),Vector3(1.33,.071,.69))
+	_board("walnut",Vector3(0,.14,0),Vector3(1.32,.122,.66))
+	_board("trim",Vector3(0,.522,.298),Vector3(1.12,.063,.068))
+	for i in 8:
+		_board("plank" if i%2 else "warm",Vector3((i-3.5)*.143,1.,-.306),Vector3(.14,1.76,.055))
+	for side in [-1,1]:
+		var x = side*.272
+		for end in [-1,1]:
+			_post(side*.605,end*.276,1.92)
+		for i in 4:
+			_board("plank" if i%2 else "warm",Vector3(side*.615,1.02,(i-1.5)*.108),Vector3(.063,1.674,.105))
+		for y in [.24,1.02,1.8]:
+			_board("walnut",Vector3(side*.642,y,0),Vector3(.041,.081,.434))
+		# Two lower drawers and framed pantry doors with raked reed louvers.
+		_board("warm",Vector3(x,.348,.299),Vector3(.531,.272,.068),.011)
+		_board("band",Vector3(x,.356,.339),Vector3(.227,.074,.016))
+		for dx in [-.078,.078]:
+			_pin("rivet",Vector3(x+dx,.358,.34),Vector3(x+dx,.358,.374),.017)
+		_pin("band",Vector3(x-.08,.358,.368),Vector3(x+.08,.358,.368),.013)
+		for i in 4:
+			_board(["plank","warm","trim","plank"][i],Vector3(x+(i-1.5)*.098,.942,.294),Vector3(.095,.625,.057))
+		for i in 8:
+			_board("trim" if i%3 else "warm",Vector3(x,1.36+i*.054,.307),Vector3(.398,.053,.036),.004,Vector3(-.51,0,0))
+		for dx in [-.229,.229]:
+			_board("walnut",Vector3(x+dx,1.201,.304),Vector3(.072,1.272,.07))
+		for y in [.606,1.282,1.8]:
+			_board("walnut",Vector3(x,y,.304),Vector3(.398,.08,.07))
+		for y in [.704,1.698]:
+			_board("plate",Vector3(side*.449,y,.343),Vector3(.265,.072,.025))
+			_pin("band",Vector3(side*.545,y-.055,.355),Vector3(side*.545,y+.055,.355),.022)
+			for dx in [.342,.49]: _bolt(side*dx,y,.356)
+		_board("band",Vector3(side*.091,1.096,.335),Vector3(.092,.278,.02))
+		for y in [.993,1.199]:
+			_pin("rivet",Vector3(side*.091,y,.342),Vector3(side*.091,y,.369),.018)
+		_pin("plate",Vector3(side*.091,.99,.366),Vector3(side*.091,1.202,.366),.014)
+
+# Frontier cradle, hewn skids, mortised rails and crossed end braces.
+func _frontier_rack():
+	for i in 7:
+		_board(["heart","oak","honey"][i%3],Vector3(0,.173,(i-3)*.122),Vector3(1.668,.074,.118),.008)
+	for side in [-1,1]:
+		var x = side*.852
+		var z = side*.399
+		_board("heart",Vector3(0,.088,z),Vector3(1.781,.109,.128),.015)
+		_board("oak",Vector3(0,.285,z),Vector3(1.72,.145,.091),.014)
+		_board("honey",Vector3(0,.358,z),Vector3(1.626,.027,.097),.008)
+		_board("heart",Vector3(x,.096,0),Vector3(.125,.145,.864),.016)
+		_board("oak",Vector3(x,.936,0),Vector3(.097,.104,.831),.014)
+		for end in [-1,1]:
+			var post = Vector3(x,0,end*.399)
+			_board("oak" if side==end else "honey",post+Vector3.UP*.53,Vector3(.113,1.06,.113),.016,Vector3.ZERO,1.08)
+			_board("heart",post+Vector3.UP*.089,Vector3(.131,.071,.13),.012)
+			for y in [.275,.932]:
+				_pin("peg",post+Vector3(0,y,end*.054),post+Vector3(0,y,end*.072),.022,9)
+				_pin("peg",post+Vector3(.053*side,y,0),post+Vector3(.071*side,y,0),.021,9)
+			_lashing(post+Vector3.UP*.183, .063)
+			_lashing(post+Vector3.UP*.843, .059)
+			_board("honey" if end>0 else "heart",Vector3(x+side*end*.027,.56,0),Vector3(.047,.961,.081),.008,Vector3(end*.808,0,0))
+		_pin("peg",Vector3(x,.56,0),Vector3(side*.921,.56,0),.018)
+
+func _lashing(center, radius):
+	# Three courses of cord around the eased corners, finished with a tuck.
+	var points = []
+	for i in 4:
+		var a = i*PI*.5
+		var corner = Vector3(cos(a+PI*.25),0,sin(a+PI*.25))*(radius-.012)*sqrt(2.)
+		for j in 3:
+			var angle = a+j*PI*.25
+			points.append(corner+Vector3(cos(angle),0,sin(angle))*.018)
+	for i in points.size():
+		for winding in [-1,0,1]:
+			var p = center+Vector3.UP*(winding*.018)
+			var a = points[i]
+			var b = points[(i+1)%points.size()]
+			var extension = (b-a).normalized()*.002
+			_pin("cord",p+a-extension,p+b+extension,.010,7)
+	var tie = center+Vector3.BACK*signf(center.z)*(radius+.018)
+	_pin("cord",tie+Vector3(-.023,-.029,0),tie+Vector3(.011,.029,0),.011,8)
+	_pin("cord",tie+Vector3(-.005,-.03,0),tie+Vector3(.026,.028,0),.01,8)
+
+func _bulk_frame(size, bin):
+	var x = size.x*.5-.087
+	var z = size.z*.5-.088
+	var h = size.y
+	for i in 6:
+		_board("plank" if i%2 else "warm",Vector3(0,.164,(i-2.5)*size.z/6.),Vector3(size.x-.19,.082,size.z/6.-.006))
+	for side in [-1,1]:
+		_board("walnut",Vector3(0,.071,side*z),Vector3(x*2,.11,.13))
+		_board("walnut",Vector3(side*x,.12,0),Vector3(.122,.164,z*2))
+		for end in [-1,1]:
+			_post(side*x,end*z,h)
+		_board("warm",Vector3(side*x,h-.054,0),Vector3(.131,.104,z*2),.01)
+		if bin:
+			for i in 3:
+				_board("plank" if i%2 else "warm",Vector3(side*x,.317+i*.259,0),Vector3(.095,.199,2*z-.12))
+			for i in (2 if side>0 else 3):
+				_board("warm" if i%2 else "plank",Vector3(0,.311+i*.249,side*z),Vector3(x*2-.119,.174,.091))
+			_board("trim",Vector3(0,.704 if side>0 else 1.028,side*z),Vector3(2*x-.12,.068,.106))
+			for dx in [-.524,.524]:
+				_board("band",Vector3(dx,.394,side*(z+.055)),Vector3(.084,.665,.021))
+				for y in [.107,.311,.56,.703]: _bolt(dx,y,side*(z+.066))
+		else:
+			var span = 2*z-.12
+			var rise = h-.314
+			_board("warm",Vector3(side*x,h*.5+.046,0),Vector3(.086,Vector2(span,rise).length(),.114),.008,Vector3(atan2(span,rise),0,0))
+			_board("band",Vector3(side*x,.725,0),Vector3(.067,.104,span))
+			_board("trim",Vector3(0,.185,side*(z+.054)),Vector3(2*x-.126,.094,.048))
+			for dx in [-.608,.608]: _bolt(dx,.185,side*(z+.078))
+
 func _table():
 	# Unequal widths and eased edges, with a flat 78 cm placement surface.
 	var edges = [-.426, -.231, -.01, .196, .426]
@@ -165,7 +305,7 @@ func _chair():
 	_board("heart",Vector3(0,.936,-.244),Vector3(.48,.078,.069),.013,Vector3(-.124,0,0))
 	_board("honey",Vector3(0,.981,-.249),Vector3(.47,.026,.078),.006,Vector3(-.124,0,0))
 
-func _chest(size):
+func _chest(size, reinforced = false):
 	var x = size.x*.5
 	var z = size.z*.5
 	var h = size.y
@@ -194,11 +334,25 @@ func _chest(size):
 		# Side ring handle and its two iron eyes.
 		var grip = (x-.021)*side
 		var y = rim*.56
+		var drop = .128 if reinforced else .08
+		var gauge = .021 if reinforced else .012
+		if reinforced:
+			_board("plate",Vector3(side*(x-.049),y,0),Vector3(.019,.165,.36),.008)
+			for end in [-1,1]:
+				for level in [.143, rim+.074]:
+					var height = .137 if level>rim else .184
+					var cx = side*(x-.125)
+					_board("plate",Vector3(cx,level,end*(face+.025)),Vector3(.203,height,.022))
+					_board("plate",Vector3(side*(x-.023),level,end*(face-.064)),Vector3(.022,height,.19))
+					for dx in [-.07,.07]:
+						_bolt(cx+dx,level,end*(face+.036))
+					for dz in [.032,.128]:
+						_pin("rivet",Vector3(side*(x-.014),level,end*(face-dz)),Vector3(side*(x-.004),level,end*(face-dz)),.013)
 		_board("iron",Vector3(side*(x-.045),y,0),Vector3(.023,.087,.278))
 		for end in [-1,1]:
 			_pin("stud",Vector3(side*(x-.05),y,end*.102),Vector3(grip,y,end*.102),.021)
-			_pin("iron",Vector3(grip,y,end*.102),Vector3(grip,y-.08,end*.076),.012)
-		_pin("iron",Vector3(grip,y-.08,-.083),Vector3(grip,y-.08,.083),.013)
+			_pin("iron",Vector3(grip,y,end*.102),Vector3(grip,y-drop,end*.076),gauge)
+		_pin("iron",Vector3(grip,y-drop,-.083),Vector3(grip,y-drop,.083),gauge+.001)
 		# Reinforced lid and projecting wooden corner caps.
 		_board("oak",Vector3(0,rim+.05,side*(face-.017)),Vector3(size.x-.091,.093,.06),.009)
 		_board("heart",Vector3(sx,rim+.05,0),Vector3(.104,.093,2.*face-.064))
@@ -218,6 +372,13 @@ func _chest(size):
 		var dz = (2.*face+.04)/5.
 		_board("honey" if i%2 else "oak",Vector3(0,h-.046,(i-2)*dz),Vector3(size.x-.268,.064,dz-.004),.007)
 	# Front hasp, brass hinge pin, keeper and hanging loop.
+	if reinforced:
+		_board("plate",Vector3(0,rim-.075,face+.005),Vector3(.316,.205,.022),.009)
+		for side in [-1,1]:
+			_board("band",Vector3(side*.132,rim-.074,face+.028),Vector3(.043,.202,.029))
+			for level in [rim-.14,rim-.016]: _bolt(side*.132,level,face+.042)
+			_board("plate",Vector3(side*strap,rim*.53,face+.026),Vector3(.108,.108,.017),.006,Vector3(0,0,PI*.25))
+			_bolt(side*strap,rim*.53,face+.035)
 	_board("iron",Vector3(0,rim-.07,face+.01),Vector3(.156,.131,.035),.012)
 	_board("iron",Vector3(0,rim+.089,face+.023),Vector3(.152,.068,.02),.008)
 	_pin("stud",Vector3(-.063,rim+.067,face+.035),Vector3(.063,rim+.067,face+.035),.014)

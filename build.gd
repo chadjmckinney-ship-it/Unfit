@@ -8,12 +8,17 @@ const Settlement = preload("res://settlement.gd")
 const Storage = preload("res://storage.gd")
 const Inventory = preload("res://inventory.gd")
 const WOOD_SHADER = preload("res://build_wood.gdshader")
+const OUTPOST_SHADER = preload("res://build_outpost.gdshader")
 const WALL_LOG_TONES = ["wall_log_a", "wall_log_b", "wall_log_c"]
 const LOG_WALLS = ["wall", "doorway", "window", "half_wall"]
 const PLANK_WALLS = ["plank_wall", "plank_half_wall"]
-const STRAIGHT_WALLS = LOG_WALLS + PLANK_WALLS
+const OUTPOST_FRAMES = ["outpost_wall", "outpost_doorway", "outpost_window"]
+const OUTPOST_WALLS = OUTPOST_FRAMES + ["outpost_half_wall"]
+const JOINT_TOLERANCE = 0.01 # Allow for rounded save positions and angles.
+const OUTPOST_GABLES = ["outpost_gable", "outpost_slope_l", "outpost_slope_r"]
+const STRAIGHT_WALLS = LOG_WALLS + PLANK_WALLS + OUTPOST_WALLS
 const GABLES = ["gable", "slope_wall", "slope_wall_r"]
-const WALL_SLOTS = STRAIGHT_WALLS + GABLES
+const WALL_SLOTS = STRAIGHT_WALLS + GABLES + OUTPOST_GABLES
 var containers = []
 var cores = []
 var beds = []
@@ -24,7 +29,10 @@ const PIECES = [
 	{"id": "wall",       "name": "Timber Wall",      "short": "WALL",  "cat": "structure", "subcategory": "Walls", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
 	{"id": "doorway",    "name": "Timber Doorway",   "short": "DOOR",  "cat": "structure", "subcategory": "Doors", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
 	{"id": "window",     "name": "Window Wall",      "short": "WIN",   "cat": "structure", "subcategory": "Windows", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
-	{"id": "pillar",     "name": "Timber Pillar",    "short": "POST",  "cat": "structure", "subcategory": "Supports", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["corner"], "snap_rot": PI * 0.5},
+	{"id": "pillar",      "name": "Timber Post",      "short": "POST",      "cat": "structure", "subcategory": "Supports", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["corner"], "snap_rot": PI * 0.5},
+	{"id": "pillar_half", "name": "Half Post",        "short": "HALF POST", "cat": "structure", "subcategory": "Supports", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["corner"], "snap_rot": PI * 0.5},
+	{"id": "beam",        "name": "Timber Beam 2m",   "short": "BEAM 2M",   "cat": "structure", "subcategory": "Supports", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["beam_2m", "wall_edge"], "snap_rot": PI * 0.5},
+	{"id": "beam_half",   "name": "Timber Beam 1m",   "short": "BEAM 1M",   "cat": "structure", "subcategory": "Supports", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["beam_1m", "wall_edge"], "snap_rot": PI * 0.5},
 	{"id": "half_wall",  "name": "Half Wall",        "short": "HALF",  "cat": "structure", "subcategory": "Walls", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
 	{"id": "roof",       "name": "Sloped Roof",      "short": "ROOF",  "cat": "structure", "subcategory": "Roofs", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["roof_center", "deck_center", "surface_center"], "snap_rot": PI * 0.5},
 	{"id": "roof_ridge", "name": "Roof Ridge",       "short": "RIDGE", "cat": "structure", "subcategory": "Roofs", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["roof_center", "deck_center", "surface_center"], "snap_rot": PI * 0.5},
@@ -37,16 +45,35 @@ const PIECES = [
 	{"id": "slope_wall", "name": "Sloped Wall L",    "short": "SLOPE L","cat": "structure", "subcategory": "Walls", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
 	{"id": "slope_wall_r","name": "Sloped Wall R",   "short": "SLOPE R","cat": "structure", "subcategory": "Walls", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
 	{"id": "stairs",     "name": "Timber Stairs",    "short": "STAIR", "cat": "structure", "subcategory": "Stairs", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["deck_center", "surface_center"], "snap_rot": PI * 0.5},
+	{"id": "outpost_wall",       "name": "Outpost Wall",       "short": "OUT WALL",   "cat": "structure", "subcategory": "Walls",    "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
+	{"id": "outpost_doorway",    "name": "Outpost Doorway",    "short": "OUT DOOR",   "cat": "structure", "subcategory": "Doors",    "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
+	{"id": "outpost_window",     "name": "Outpost Window",     "short": "OUT WIN",    "cat": "structure", "subcategory": "Windows",  "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
+	{"id": "outpost_half_wall",  "name": "Outpost Half Wall",  "short": "OUT HALF",   "cat": "structure", "subcategory": "Walls",    "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
+	{"id": "outpost_gable",      "name": "Outpost Gable",      "short": "OUT GABLE",  "cat": "structure", "subcategory": "Walls",    "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
+	{"id": "outpost_slope_l",    "name": "Outpost Slope L",    "short": "OUT SL L",   "cat": "structure", "subcategory": "Walls",    "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
+	{"id": "outpost_slope_r",    "name": "Outpost Slope R",    "short": "OUT SL R",   "cat": "structure", "subcategory": "Walls",    "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
+	{"id": "outpost_post",       "name": "Outpost Post",       "short": "OUT POST",   "cat": "structure", "subcategory": "Supports", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["corner"], "snap_rot": PI * 0.5},
+	{"id": "outpost_post_half",  "name": "Outpost Half Post",  "short": "OUT HPOST",  "cat": "structure", "subcategory": "Supports", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["corner"], "snap_rot": PI * 0.5},
+	{"id": "outpost_beam",       "name": "Outpost Beam 2m",    "short": "OUT BEAM 2", "cat": "structure", "subcategory": "Supports", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["beam_2m", "wall_edge"], "snap_rot": PI * 0.5},
+	{"id": "outpost_beam_half",  "name": "Outpost Beam 1m",    "short": "OUT BEAM 1", "cat": "structure", "subcategory": "Supports", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["beam_1m", "wall_edge"], "snap_rot": PI * 0.5},
+	{"id": "outpost_roof",       "name": "Outpost Roof",       "short": "OUT ROOF",   "cat": "structure", "subcategory": "Roofs",    "cost": [1, 0, 0, 0, 0, 0], "snaps": ["roof_center", "deck_center", "surface_center"], "snap_rot": PI * 0.5},
+	{"id": "outpost_roof_ridge", "name": "Outpost Roof Ridge", "short": "OUT RIDGE",  "cat": "structure", "subcategory": "Roofs",    "cost": [1, 0, 0, 0, 0, 0], "snaps": ["roof_center", "deck_center", "surface_center"], "snap_rot": PI * 0.5},
+	{"id": "outpost_roof_outer", "name": "Outpost Hip Roof",   "short": "OUT HIP",    "cat": "structure", "subcategory": "Roofs",    "cost": [1, 0, 0, 0, 0, 0], "snaps": ["roof_center", "deck_center", "surface_center"], "snap_rot": PI * 0.5},
+	{"id": "outpost_roof_inner", "name": "Outpost Valley Roof","short": "OUT VAL",    "cat": "structure", "subcategory": "Roofs",    "cost": [1, 0, 0, 0, 0, 0], "snaps": ["roof_center", "deck_center", "surface_center"], "snap_rot": PI * 0.5},
+	{"id": "outpost_eave",       "name": "Outpost Overhang",   "short": "OUT EAVE",   "cat": "structure", "subcategory": "Roofs",    "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
 	{"id": "workbench",  "name": "Workbench",        "short": "BENCH", "cat": "station",   "subcategory": "Crafting", "cost": [2, 1, 0, 0, 0, 0], "snaps": [], "snap_rot": PI / 12.0},
 	{"id": "heater",     "name": "Heater",           "short": "HEAT",  "cat": "station",   "subcategory": "Heating", "cost": [0, 0, 0, 1, 1, 0], "snaps": [], "snap_rot": PI / 12.0},
 	{"id": "beacon",     "name": "Distress Beacon",  "short": "BEACON","cat": "station",   "subcategory": "Signals", "cost": [0, 0, 0, 1, 1, 0], "snaps": [], "snap_rot": PI / 12.0},
 	{"id": "core", "name": "Settlement Core", "short": "CORE", "cat": "station", "subcategory": "Settlement", "cost": [0, 0, 0, 2, 1, 0], "snaps": [], "snap_rot": PI / 12.0},
 	{"id": "bed", "name": "Field Bed", "short": "BED", "cat": "station", "subcategory": "Settlement", "cost": [2, 0, 2, 0, 0, 0], "snaps": [], "snap_rot": PI / 12.0},
-	{"id":"chest","name":"Timber Chest","short":"CHEST","cat":"storage","subcategory": "Chests", "cost":[6,0,0,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"16 slots for supplies and spare equipment."},
-	{"id":"large_chest","name":"Large Timber Chest","short":"LARGE CHEST","cat":"storage","deferred":true,"subcategory": "Chests", "cost":[12,0,0,2,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"32 slots with reinforced alloy fittings."},
+	{"id":"chest","name":"Timber Chest","short":"CHEST","cat":"storage","subcategory": "Chests", "cost":[6,0,0,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"16 slots for supplies and gear. Use bulk storage for timber and stone."},
+	{"id":"large_chest","name":"Reinforced Large Chest","short":"LARGE CHEST","cat":"storage","subcategory": "Chests", "cost":[12,0,0,2,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"24 slots for supplies and gear. Use bulk storage for timber and stone."},
 	{"id":"cupboard","name":"Food Cupboard","short":"CUPBOARD","cat":"storage","subcategory": "Food", "cost":[8,0,2,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"24 slots for meals, drinks and raw ingredients."},
-	{"id":"log_rack","name":"Log Rack","short":"LOG RACK","cat":"storage","subcategory": "Bulk", "cost":[4,0,0,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"Holds 100 timber. The stack grows as you fill it."},
-	{"id":"stone_pile","name":"Stone Pile","short":"STONE PILE","cat":"storage","subcategory": "Bulk", "cost":[4,0,0,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"A timber frame for storing up to 100 stone."},
+	{"id":"log_rack","name":"Log Rack","short":"LOG RACK","cat":"storage","subcategory": "Bulk", "cost":[4,0,0,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"Holds 1,200 timber. The stack grows as you fill it."},
+	{"id":"stone_pile","name":"Stone Pile","short":"STONE PILE","cat":"storage","subcategory": "Bulk", "cost":[4,0,0,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"A timber frame for storing up to 1,200 stone."},
+	{"id":"outpost_cabinet","name":"Outpost Food Cabinet","short":"FOOD CABINET","cat":"storage","subcategory":"Food","cost":[12,0,2,2,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"36 ventilated slots for meals, drinks and raw ingredients."},
+	{"id":"outpost_rack","name":"Reinforced Log Rack","short":"HEAVY LOG RACK","cat":"storage","subcategory":"Bulk","cost":[8,0,0,2,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"An alloy-bound Outpost rack for up to 1,800 timber."},
+	{"id":"outpost_bin","name":"Reinforced Stone Bin","short":"STONE BIN","cat":"storage","subcategory":"Bulk","cost":[8,0,0,2,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"A braced Outpost bin for up to 1,800 stone."},
 	{"id":"table","name":"Timber Table","short":"TABLE","cat":"decor","subcategory": "Furniture", "cost":[2,0,0,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"Crafted breadboard timber table. Lamps and gear can be placed on top."},
 	{"id":"chair","name":"Timber Chair","short":"CHAIR","cat":"decor","subcategory": "Furniture", "cost":[1,0,0,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"Slatted timber chair with a padded leather seat."},
 	{"id":"rug","name":"Hide Rug","short":"RUG","cat":"decor","subcategory": "Rugs", "cost":[0,0,1,0,0,1],"snaps":[],"snap_rot":PI/12.0,"description":"Woven reed hearth mat topped with a trimmed predator hide pelt."},
@@ -146,6 +173,17 @@ func _make_wood_mat(base_hex, dark_hex, light_hex, axis_mode = 0, bump = 0.30):
 	m.set_shader_parameter("bump_strength", bump)
 	return m
 
+func _make_outpost_mat(base_hex, dark_hex, accent_hex, mat_mode = 0, rust = 0.25, bump = 0.34):
+	var m = ShaderMaterial.new()
+	m.shader = OUTPOST_SHADER
+	m.set_shader_parameter("base_col", Color(base_hex))
+	m.set_shader_parameter("dark_col", Color(dark_hex))
+	m.set_shader_parameter("accent_col", Color(accent_hex))
+	m.set_shader_parameter("mat_mode", mat_mode)
+	m.set_shader_parameter("rust_amount", rust)
+	m.set_shader_parameter("bump_strength", bump)
+	return m
+
 func _init_pbr():
 	if pbr_ready:
 		return
@@ -168,6 +206,19 @@ func _init_pbr():
 	pbr_mats["wood_cut"]    = _make_wood_mat("c9ae92", "7d624c", "e4ccb0", 3, 0.36)
 	pbr_mats["reed_a"]      = _make_wood_mat("846355", "4e3730", "a68270", 2, 0.38)
 	pbr_mats["reed_b"]      = _make_wood_mat("926e5c", "573f36", "b58f7a", 2, 0.38)
+	# Type B Salvaged-Hull & Timber Outpost materials (plaster, aged walnut-oak, weathered pewter/slate/iron-oxide hull)
+	pbr_mats["outpost_timber"]  = _make_wood_mat("674b3b", "3a2820", "8a6852", 2, 0.34)
+	pbr_mats["outpost_plank_a"] = _make_wood_mat("785844", "453024", "9b765d", 2, 0.32)
+	pbr_mats["outpost_plank_b"] = _make_wood_mat("84624c", "4e3629", "a88166", 2, 0.32)
+	pbr_mats["outpost_trim"]    = _make_wood_mat("8f6b53", "553d2e", "b48d71", 2, 0.28)
+	pbr_mats["outpost_plaster"] = _make_outpost_mat("b1a28e", "766959", "998062", 0, 0.0, 0.29)
+	pbr_mats["hull_steel"]      = _make_outpost_mat("969396", "555153", "8b543a", 1, 0.22, 0.38)
+	pbr_mats["hull_slate"]      = _make_outpost_mat("777880", "45434b", "754633", 1, 0.26, 0.36)
+	pbr_mats["hull_pewter"]     = _make_outpost_mat("aaa394", "615a54", "915e41", 1, 0.19, 0.36)
+	pbr_mats["hull_tin"]        = _make_outpost_mat("a5a5a1", "5e5d5c", "855339", 1, 0.16, 0.34)
+	pbr_mats["hull_copper"]     = _make_outpost_mat("938175", "584b45", "65796c", 1, 0.31, 0.38)
+	pbr_mats["hull_rust"]       = _make_outpost_mat("927d70", "60473e", "90513c", 1, 0.54, 0.42)
+	pbr_mats["hull_iron"]       = _make_outpost_mat("44484e", "26292e", "52362a", 1, 0.04, 0.26)
 	var specs = {
 		"stone_dark":  {"col": "4b5966", "rough": 0.92, "metal": 0.0, "tex": stone_pair[0], "nrm": stone_pair[1], "nscale": 1.35, "uv": Vector3(0.55, 0.55, 0.55)},
 		"stone_mid":   {"col": "637482", "rough": 0.90, "metal": 0.0, "tex": stone_pair[0], "nrm": stone_pair[1], "nscale": 1.30, "uv": Vector3(0.50, 0.50, 0.50)},
@@ -220,6 +271,8 @@ func _m(key):
 func _pbox(parent, pos, sz, mat_key, rot = Vector3.ZERO):
 	var o = world.box(parent, pos, sz, "ffffff")
 	o.material_override = _m(mat_key)
+	if mat_key == "outpost_plaster":
+		o.set_instance_shader_parameter("patina", float(_finish_seed(parent.position)) + pos.x + 2.0)
 	o.rotation = rot
 	return o
 
@@ -239,9 +292,10 @@ func _porb(parent, pos, sz, mat_key):
 	o.material_override = _m(mat_key)
 	return o
 
-func _pmesh(parent, tris, mat_key):
+func _pmesh(parent, tris, mat_key, flat = false):
 	var st = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	if flat: st.set_smooth_group(-1)
 	for tri in tris:
 		for v in tri:
 			st.add_vertex(v)
@@ -336,13 +390,13 @@ func refresh_wall_ends():
 					var od = eg.get_node_or_null("Odd")
 					if ev: ev.visible = not use_odd
 					if od: od.visible = use_odd
-		elif rec.id == "roof":
+		elif rec.id in ["roof", "outpost_roof"]:
 			var rp = rec.node.get_node_or_null("RidgePole")
 			if rp:
 				var rpos = rec.pos + Basis(Vector3.UP, rec.rot_y) * Vector3(0.0, 1.32, -1.0)
 				var hide_rp = false
 				for other in pieces:
-					if other == rec or other.id != "roof":
+					if other == rec or other.id not in ["roof", "outpost_roof"]:
 						continue
 					var opos = other.pos + Basis(Vector3.UP, other.rot_y) * Vector3(0.0, 1.32, -1.0)
 					if rpos.distance_to(opos) < 0.15:
@@ -350,13 +404,13 @@ func refresh_wall_ends():
 							hide_rp = true
 							break
 				rp.visible = not hide_rp
-		elif rec.id == "slope_wall_r":
+		elif rec.id in ["slope_wall_r", "outpost_slope_r"]:
 			var rp = rec.node.get_node_or_null("RidgePole")
 			if rp:
 				var rpos = rec.pos + Basis(Vector3.UP, rec.rot_y) * Vector3(1.0, 1.32, 0.19)
 				var hide_rp = false
 				for other in pieces:
-					if other.id != "slope_wall":
+					if other.id not in ["slope_wall", "outpost_slope_l"]:
 						continue
 					var opos = other.pos + Basis(Vector3.UP, other.rot_y) * Vector3(-1.0, 1.32, 0.19)
 					if rpos.distance_to(opos) < 0.15:
@@ -464,15 +518,284 @@ func _gable_boards(parent, panel_height = 0.0):
 		var bh = panel_height if panel_height > 0.0 else maxf(0.10, (1.0 - absf(bx)) * 0.60)
 		_pbox(parent, Vector3(bx, bh * 0.5, 0), Vector3(0.23, bh, 0.15), "wood_plank1" if b % 2 == 0 else "wood_plank2")
 
+var collar_bolts = {}
+
+func _add_iron_collar(parent, y, h, w = 0.264):
+	# Flanged riveted iron collar bracket wrapped around a Type B square timber post
+	_pbox(parent, Vector3(0, y, 0), Vector3(w, h, w), "hull_iron")
+	for fy in [-h * 0.48, h * 0.48]:
+		_pbox(parent, Vector3(0, y + fy, 0), Vector3(w + 0.014, 0.022, w + 0.014), "hull_iron")
+	# One reusable mesh per collar size instead of sixteen separate bolt instances.
+	var key = Vector2(w, h)
+	if not collar_bolts.has(key):
+		var bolt = CylinderMesh.new()
+		bolt.top_radius = 0.015
+		bolt.bottom_radius = 0.016
+		bolt.height = 0.012
+		bolt.radial_segments = 6
+		bolt.rings = 0
+		var st = SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for face in 4:
+			var turn = Basis(Vector3.UP, face * PI * 0.5)
+			for dy in [-h * 0.27, h * 0.27]:
+				for dx in [-w * 0.31, w * 0.31]:
+					var pos = turn * Vector3(dx, dy, w * 0.5 + 0.005)
+					st.append_from(bolt, 0, Transform3D(turn * Basis(Vector3.RIGHT, PI * 0.5), pos))
+		collar_bolts[key] = st.commit()
+	var bolts = world.part(parent, collar_bolts[key], Vector3(0, y, 0), Vector3.ONE, "ffffff")
+	bolts.material_override = _m("alloy_mid")
+
+func _outpost_upright(parent):
+	_pbox(parent, Vector3(0, WALL_H * 0.5, 0), Vector3(0.29, WALL_H, 0.29), "outpost_timber")
+	_add_iron_collar(parent, 0.21, 0.38, 0.314)
+	_add_iron_collar(parent, 1.61, 0.25, 0.314)
+
+func _outpost_frame(parent, id, preview):
+	# Each bay contributes one arm at either end. Leave room above the openings.
+	var reach = 0.78 if id == "outpost_wall" else 0.51
+	for side in [-1.0, 1.0]:
+		var foot = Vector3(side * 0.91, 1.69, 0)
+		var top = Vector3(side * (1.0 - reach), 2.38, 0)
+		var delta = top - foot
+		var brace = _pbox(parent, (foot + top) * 0.5, Vector3(0.19, delta.length(), 0.238),
+			"outpost_timber", Vector3(0, 0, atan2(-delta.x, delta.y)))
+		brace.name = "BraceL" if side < 0 else "BraceR"
+		if preview:
+			var post = world.group(parent, Vector3(side, 0, 0))
+			post.name = "JointL" if side < 0 else "JointR"
+			_outpost_upright(post)
+
+# Posts belong to an existing piece, so saving a wall never creates another item.
+# A separate player-built support takes precedence over the shared end post.
+func _refresh_outpost_joints(changed):
+	if changed.id == "outpost_post":
+		_sync_outpost_joint(changed.pos)
+	elif changed.id in OUTPOST_FRAMES:
+		var axis = Basis(Vector3.UP, changed.rot_y).x
+		_sync_outpost_joint(changed.pos - axis)
+		_sync_outpost_joint(changed.pos + axis)
+
+# Match to the same endpoint after a save has rounded position and rotation.
+func _outpost_end(rec, point):
+	if rec.id not in OUTPOST_FRAMES or rec.pos.distance_squared_to(point) > 1.05:
+		return 0.0
+	var axis = Basis(Vector3.UP, rec.rot_y).x
+	var side = 1.0 if axis.dot(point - rec.pos) > 0.0 else -1.0
+	return side if (rec.pos + axis * side).distance_to(point) < JOINT_TOLERANCE else 0.0
+
+func _sync_outpost_joint(point, preview = false):
+	var ends = []
+	var supported = false
+	for rec in pieces:
+		if rec.id == "outpost_post" and rec.pos.distance_to(point) < JOINT_TOLERANCE:
+			if preview: return true
+			supported = true
+		var side = _outpost_end(rec, point)
+		if side != 0.0:
+			if preview: return true
+			ends.append([rec, side])
+	for end in ends:
+		var rec = end[0]
+		var side = end[1]
+		var key = "JointL" if side < 0 else "JointR"
+		var post = rec.node.get_node_or_null(key)
+		if supported:
+			if post:
+				post.free()
+				rec.body.get_node(key).free()
+			continue
+		supported = true
+		if post:
+			continue
+		post = world.group(rec.node, Vector3(side, 0, 0))
+		post.name = key
+		_outpost_upright(post)
+		if not fitted_shapes.has("outpost_post"):
+			fitted_shapes["outpost_post"] = SurfaceCollision.from_model(post)
+		var col = SurfaceCollision.attach(rec.body, fitted_shapes["outpost_post"])
+		col.name = key
+		col.position = post.position
+	return supported
+
+# A roof's worn sheets and its fitted shape must pick the same layout after reload.
+const HULL_ROOFS = ["outpost_roof", "outpost_roof_ridge", "outpost_roof_outer", "outpost_roof_inner", "outpost_eave"]
+const HULL_PITCH = 0.625
+const HULL_DECK = 0.105
+const HULL_RIDGE_WIDTH = 0.22
+const HULL_RIDGE_Y = 1.38
+const HULL_METALS = ["hull_steel", "hull_pewter", "hull_slate", "hull_steel", "hull_tin", "hull_pewter", "hull_copper"]
+
+func _finish_seed(p):
+	# Use logical coordinates, independent of floating origin or build order.
+	return hash(Vector3i(roundi(p.x * 1000.0), roundi(p.y * 1000.0), roundi(p.z * 1000.0))) % 64
+
+# Cut the sheet in its own plane. The two corner slopes meet along x = z.
+# A small overlap hides the cut underneath the flashing even on thick courses.
+func _cut_sheet(g, center, size, material, cut):
+	var half = size * 0.5
+	var xz = Vector2(half.x, half.z)
+	var corners = [-xz, Vector2(xz.x, -xz.y), xz, Vector2(-xz.x, xz.y)]
+	var poly = []
+	for i in 4:
+		var a = corners[i]
+		var b = corners[(i + 1) % 4]
+		var da = cut.dot(a + Vector2(center.x, center.z)) + 0.022
+		var db = cut.dot(b + Vector2(center.x, center.z)) + 0.022
+		if da >= 0.0: poly.append(a)
+		if (da >= 0.0) != (db >= 0.0):
+			poly.append(a.lerp(b, da / (da - db)))
+	if poly.size() < 3: return null
+	var top = []
+	var bottom = []
+	for point in poly:
+		top.append(Vector3(point.x, half.y, point.y))
+		bottom.append(Vector3(point.x, -half.y, point.y))
+	var tris = []
+	# Godot uses clockwise front faces.
+	for i in range(1, poly.size() - 1):
+		tris.append([top[0], top[i], top[i+1]])
+		tris.append([bottom[0], bottom[i+1], bottom[i]])
+	for i in poly.size():
+		var j = (i + 1) % poly.size()
+		tris.append([top[i], bottom[i], bottom[j]])
+		tris.append([top[i], bottom[j], top[j]])
+	var plate = _pmesh(g, tris, material, true)
+	plate.position = center
+	if material != "outpost_timber":
+		plate.set_instance_shader_parameter("cut_size", size)
+	return plate
+
+func _hull_sheet(g, center, size, material, cut, patina):
+	var plate = _pbox(g, center, size, material) if cut == Vector2.ZERO else _cut_sheet(g, center, size, material, cut)
+	if plate:
+		plate.set_instance_shader_parameter("patina", patina)
+	return plate
+
+func _add_hull_plates(g, rows, z_start, z_end, variant, cut = Vector2.ZERO, x_min = -1.0, x_max = 1.0):
+	var rng = RandomNumberGenerator.new()
+	rng.seed = hash(Vector2i(variant, rows))
+	var length = z_end - z_start
+	var previous = z_start
+	var patch_row = rng.randi_range(0, rows - 1)
+	var rust_index = rng.randi_range(0, 7)
+	var index = 0
+	for row in rows:
+		var t = (row + 1.0 + rng.randf_range(-0.15, 0.15)) / rows
+		var edge = z_end if row == rows - 1 else z_start + length * t
+		var cz = (previous + edge) * 0.5
+		var depth = absf(edge - previous)
+		var count = rng.randi_range(2, 3) if rows == 2 else rng.randi_range(2, 4)
+		var x = x_min
+		var repair = rng.randi_range(0, count - 1)
+		for col in count:
+			var fraction = (col + 1.0 + rng.randf_range(-0.19, 0.19)) / count
+			var right = x_max if col == count - 1 else lerpf(x_min, x_max, fraction)
+			var width = right - x
+			var cx = (x + right) * 0.5
+			# Higher courses shed water onto the next row. Offset side laps too.
+			var y = 0.014 + (rows - 1 - row) * 0.012 + col * 0.003
+			var metal = HULL_METALS[rng.randi_range(0, HULL_METALS.size() - 1)]
+			if index == rust_index: metal = "hull_rust"
+			var center = Vector3(cx, y, cz)
+			var size = Vector3(width + 0.034, 0.022, depth + 0.055)
+			if row == rows - 1:
+				# Small differences in the cut length break up the exposed drip edge.
+				var extra = 0.029 * sin(variant * 5.3 + col * 1.8)
+				size.z += extra
+				center.z += signf(length) * extra * 0.5
+			_hull_sheet(g, center, size, metal, cut, rng.randf_range(1.0, 97.0))
+			if col == repair and (row == patch_row or rng.randf() < 0.25):
+				var dx = width * rng.randf_range(-0.15, 0.15)
+				var dz = depth * rng.randf_range(-0.22, 0.22)
+				var patch = Vector3(minf(width * 0.61, 0.52), 0.016, minf(depth * 0.47, 0.39))
+				if col > 0 and repair % 2 == 1:
+					dx = -0.47 * width # Bridge a seam, resting on the upper lap.
+				var finish = "hull_slate" if rng.randf() < 0.55 else "hull_tin"
+				_hull_sheet(g, center + Vector3(dx, 0.019, dz), patch, finish, cut, rng.randf_range(1.0, 97.0))
+			x = right
+			index += 1
+		previous = edge
+
+func _hip_timber(parent, peak, toe):
+	var along = (toe - peak).normalized()
+	var across = Vector3.UP.cross(along).normalized()
+	var up = along.cross(across)
+	var half = HULL_RIDGE_WIDTH * 0.5
+	# Two plumb cuts stop at the tile edges. The mirrored hip shares the cut
+	# even at a four-way peak. Keep local X along the beam for the wood grain.
+	var seat = world.group(parent, Vector3(peak.x, HULL_RIDGE_Y + half - half / up.y, peak.z))
+	seat.basis = Basis(along, up, -across)
+	var length = peak.distance_to(toe) + 0.10
+	# One continuous face across the width, with a pointed upper end.
+	var low = []
+	var high = []
+	for z in [-half, 0.0, half]:
+		var inset = absf(z * across.x)
+		low.append(Vector3((inset + half * up.x) / along.x, -half, z))
+		high.append(Vector3((inset - half * up.x) / along.x, half, z))
+	for z in [half, -half]:
+		low.append(Vector3(length, -half, z))
+		high.append(Vector3(length, half, z))
+	# Normalize only the long axis so the timber shader follows the grain.
+	for face in [low, high]:
+		for i in face.size():
+			face[i].x /= length
+	var tris = []
+	for i in range(1, high.size() - 1):
+		tris.append([high[0], high[i+1], high[i]])
+		tris.append([low[0], low[i], low[i+1]])
+	for i in high.size():
+		var j = (i + 1) % high.size()
+		tris.append([high[i], high[j], low[i]])
+		tris.append([low[i], high[j], low[j]])
+	var beam = _pmesh(seat, tris, "outpost_timber", true)
+	beam.scale.x = length
+	beam.name = "HipTimber"
+
+func _hull_corner(parent, inner, variant):
+	var end = 1.0 if inner else 1.30
+	var angle = atan(HULL_PITCH)
+	var start = -1.0 / cos(angle)
+	var finish = end / cos(angle)
+	for side in [1.0, -1.0]:
+		var g = world.group(parent, Vector3(0, HULL_DECK + HULL_PITCH, 0))
+		g.basis = Basis(Vector3.UP, 0.0 if side > 0 else PI * 0.5) * Basis(Vector3.RIGHT, angle)
+		var left = -1.0 if side > 0 else -end
+		var right = end if side > 0 else 1.0
+		var cut = Vector2(-side, cos(angle)) * (-1.0 if inner else 1.0)
+		_cut_sheet(g, Vector3((left+right)*0.5, -0.02, (start+finish)*0.5),
+			Vector3(right-left+0.008, 0.045, finish-start+0.008), "outpost_timber", cut)
+		_add_hull_plates(g, 3, start, finish, variant + (64 if side < 0 else 0), cut, left, right)
+	var peak = Vector3(-1.0, HULL_DECK + 1.25, -1.0)
+	var toe = Vector3(end, HULL_DECK + HULL_PITCH * (1.0 - end), end)
+	if inner:
+		var lip = Vector3.UP * 0.043
+		_prod(parent, peak + lip, toe + lip, 0.076, "hull_iron")
+		_pbox(parent, Vector3(-1.0, 1.38, -0.055), Vector3(0.22, 0.22, 2.11), "outpost_timber")
+		_pbox(parent, Vector3(0.055, 1.38, -1.0), Vector3(1.89, 0.22, 0.22), "outpost_timber")
+	else:
+		_hip_timber(parent, peak, toe)
+		_pbox(parent, Vector3(0.15, toe.y - 0.08, 1.29), Vector3(2.34, 0.14, 0.09), "outpost_trim")
+		_pbox(parent, Vector3(1.29, toe.y - 0.08, 0.15), Vector3(0.09, 0.14, 2.34), "outpost_trim")
+	for corner in [Vector3(-1, peak.y if inner else toe.y, end), Vector3(end, peak.y if inner else toe.y, -1)]:
+		var drop = Vector3.DOWN * 0.11
+		_prod(parent, (toe if inner else peak) + drop, corner + drop, 0.065, "outpost_timber")
+
 func build_visuals(parent, id, is_ghost = false):
-	if id in ["chest", "large_chest", "table", "chair"]:
+	if id in ["chest", "large_chest", "table", "chair", "log_rack", "outpost_cabinet", "outpost_rack", "outpost_bin"]:
 		_init_pbr()
 		furniture.model(self, parent, id, Storage.SIZES.get(id, Vector3.ZERO))
+		if is_ghost and id in Inventory.BULK:
+			Storage.contents(world, parent, id, 16 if id == "log_rack" else 27)
 		return
 	if id in Storage.SIZES:
 		Storage.model(world, parent, id, is_ghost)
 		return
 	_init_pbr()
+	var variant = _finish_seed(parent.position) if id in HULL_ROOFS else 0
+	if id in OUTPOST_FRAMES:
+		_outpost_frame(parent, id, is_ghost)
 	match id:
 		"core", "bed":
 			Settlement.model(world, parent, id)
@@ -571,11 +894,18 @@ func build_visuals(parent, id, is_ghost = false):
 			_pbox(parent, Vector3(0, 1.52, 0), Vector3(1.06, 0.045, 0.12), "wood_dark")
 			if not is_ghost:
 				_pbox(parent, Vector3(0, 1.52, 0), Vector3(1.04, 0.90, 0.025), "glass_warm")
-		"pillar":
-			# Rough stone footing + smooth peeled log column
-			_pbox(parent, Vector3(0, 0.14, 0), Vector3(0.32, 0.28, 0.32), "stone_dark")
-			_pcyl(parent, Vector3(0, WALL_H * 0.5 + 0.05, 0), 0.135, 0.150, WALL_H - 0.28, "log_c", 12)
-			_pbox(parent, Vector3(0, WALL_H - 0.11, 0), Vector3(0.30, 0.20, 0.30), "wood_dark")
+		"pillar", "pillar_half":
+			# Clean peeled log post top-to-bottom matching wall logs (2.5m full or 1.25m half)
+			var h = WALL_H if id == "pillar" else WALL_H * 0.5
+			_pcyl(parent, Vector3(0, h * 0.5, 0), 0.128, 0.130, h, "wall_log_a", 12)
+			_pcyl(parent, Vector3(0, h + 0.002, 0), 0.114, 0.114, 0.006, "wood_cut", 10)
+			_pcyl(parent, Vector3(0, 0.002, 0), 0.116, 0.116, 0.006, "wood_cut", 10)
+		"beam", "beam_half":
+			# Horizontal peeled log beam matching wall logs (2.0m full or 1.0m half)
+			var len_x = GRID if id == "beam" else GRID * 0.5
+			_pcyl(parent, Vector3(0, 0.128, 0), 0.128, 0.128, len_x, "wall_log_b", 12, Vector3(0, 0, PI * 0.5))
+			for sx in [-len_x * 0.5 - 0.002, len_x * 0.5 + 0.002]:
+				_pcyl(parent, Vector3(sx, 0.128, 0), 0.114, 0.114, 0.006, "wood_cut", 10, Vector3(0, 0, PI * 0.5))
 		"half_wall":
 			# 2m x 1.25m course-aligned peeled-log knee-wall with thin chink seam & smart corner ends
 			_pbox(parent, Vector3(0, 0.07, 0), Vector3(2.00, 0.14, 0.24), "stone_dark")
@@ -896,11 +1226,240 @@ func build_visuals(parent, id, is_ghost = false):
 			_prod(parent, Vector3(-0.07, 0.42, 0.05), Vector3(0.07, 0.42, 0.05), 0.010, "brass")
 			if not is_ghost:
 				world.lamp(parent, Vector3(0, 0.22, 0), "ffd28a", 2.8, 9.0)
+		"outpost_wall":
+			# Concept B: bold proud walnut frame, shadow-seamed plank wainscot, deep recessed weathered plaster & sweeping Y-braces
+			_pbox(parent, Vector3(0, 0.07, 0), Vector3(2.00, 0.14, 0.23), "outpost_timber")
+			_pbox(parent, Vector3(0, 2.40, 0), Vector3(2.00, 0.20, 0.25), "outpost_timber")
+			_pbox(parent, Vector3(0, 0.55, 0), Vector3(2.00, 0.80, 0.15), "outpost_timber")
+			for i in 4:
+				var thick = 0.204 if i % 2 == 0 else 0.214
+				_pbox(parent, Vector3(0, 0.24 + i * 0.20, 0), Vector3(2.00, 0.178, thick), "outpost_plank_a" if i % 2 == 0 else "outpost_plank_b")
+			_pbox(parent, Vector3(0, 0.99, 0), Vector3(2.00, 0.08, 0.25), "outpost_timber")
+			_pbox(parent, Vector3(0, 1.66, 0), Vector3(1.94, 1.28, 0.13), "outpost_plaster")
+		"outpost_doorway":
+			# Concept B: heavy timber doorway with shadow-seamed wainscot/plaster sides, walnut lintel corbels, iron straps & glowing porch lantern
+			_pbox(parent, Vector3(0, 0.02, 0), Vector3(1.10, 0.04, 0.29), "stone_light")
+			_pbox(parent, Vector3(0, 2.40, 0), Vector3(2.00, 0.20, 0.25), "outpost_timber")
+			for side in [-1.0, 1.0]:
+				_pbox(parent, Vector3(side * 0.76, 0.07, 0), Vector3(0.48, 0.14, 0.23), "outpost_timber")
+				_pbox(parent, Vector3(side * 0.76, 0.55, 0), Vector3(0.48, 0.80, 0.15), "outpost_timber")
+				for i in 4:
+					var thick = 0.204 if i % 2 == 0 else 0.214
+					_pbox(parent, Vector3(side * 0.76, 0.24 + i * 0.20, 0), Vector3(0.48, 0.178, thick), "outpost_plank_a" if i % 2 == 0 else "outpost_plank_b")
+				_pbox(parent, Vector3(side * 0.76, 0.99, 0), Vector3(0.48, 0.08, 0.25), "outpost_timber")
+				_pbox(parent, Vector3(side * 0.76, 1.66, 0), Vector3(0.46, 1.28, 0.13), "outpost_plaster")
+				_pbox(parent, Vector3(side * 0.52, 1.10, 0), Vector3(0.12, 2.16, 0.27), "outpost_timber")
+				_pbox(parent, Vector3(side * 0.58, 2.06, 0), Vector3(0.14, 0.10, 0.28), "outpost_timber")
+				_pbox(parent, Vector3(side * 0.52, 2.18, 0), Vector3(0.15, 0.16, 0.30), "hull_iron")
+			_pbox(parent, Vector3(0, 2.18, 0), Vector3(1.32, 0.16, 0.31), "outpost_trim")
+			_pbox(parent, Vector3(0, 2.29, 0), Vector3(1.04, 0.14, 0.18), "outpost_plank_a")
+			# Wrought-iron scroll bracket + warm glowing bronze hanging porch lantern
+			for fz in [-1.0, 1.0]:
+				_pbox(parent, Vector3(0.70, 1.98, fz * 0.15), Vector3(0.036, 0.036, 0.18), "hull_iron")
+				_pbox(parent, Vector3(0.70, 1.92, fz * 0.11), Vector3(0.032, 0.14, 0.032), "hull_iron", Vector3(fz * 0.65, 0, 0))
+				_pbox(parent, Vector3(0.70, 1.91, fz * 0.23), Vector3(0.024, 0.11, 0.024), "hull_iron")
+				_pcyl(parent, Vector3(0.70, 1.84, fz * 0.23), 0.028, 0.075, 0.045, "hull_iron", 6)
+				_pcyl(parent, Vector3(0.70, 1.76, fz * 0.23), 0.052, 0.048, 0.12, "glow_warm", 6)
+				_pcyl(parent, Vector3(0.70, 1.69, fz * 0.23), 0.068, 0.045, 0.035, "bronze", 6)
+			if not is_ghost:
+				world.lamp(parent, Vector3(0.70, 1.76, 0.32), "ffb85c", 1.8, 5.8)
+		"outpost_window":
+			# Concept B: shadow-seamed wainscot, deep weathered plaster & walnut framed 2x2 glowing window with sill corbels
+			_pbox(parent, Vector3(0, 0.07, 0), Vector3(2.00, 0.14, 0.23), "outpost_timber")
+			_pbox(parent, Vector3(0, 2.40, 0), Vector3(2.00, 0.20, 0.25), "outpost_timber")
+			_pbox(parent, Vector3(0, 0.55, 0), Vector3(2.00, 0.80, 0.15), "outpost_timber")
+			for i in 4:
+				var thick = 0.204 if i % 2 == 0 else 0.214
+				_pbox(parent, Vector3(0, 0.24 + i * 0.20, 0), Vector3(2.00, 0.178, thick), "outpost_plank_a" if i % 2 == 0 else "outpost_plank_b")
+			_pbox(parent, Vector3(0, 2.18, 0), Vector3(1.94, 0.28, 0.13), "outpost_plaster")
+			for side in [-1.0, 1.0]:
+				_pbox(parent, Vector3(side * 0.77, 1.50, 0), Vector3(0.46, 1.08, 0.13), "outpost_plaster")
+				_pbox(parent, Vector3(side * 0.55, 1.50, 0), Vector3(0.11, 1.02, 0.28), "outpost_trim")
+				_pbox(parent, Vector3(side * 0.48, 0.90, 0), Vector3(0.11, 0.10, 0.28), "outpost_timber")
+			_pbox(parent, Vector3(0, 0.98, 0), Vector3(1.30, 0.10, 0.32), "outpost_trim")
+			_pbox(parent, Vector3(0, 2.02, 0), Vector3(1.32, 0.13, 0.30), "outpost_trim")
+			_pbox(parent, Vector3(0, 1.50, 0), Vector3(0.055, 0.94, 0.14), "outpost_timber")
+			_pbox(parent, Vector3(0, 1.50, 0), Vector3(1.04, 0.055, 0.14), "outpost_timber")
+			if not is_ghost:
+				_pbox(parent, Vector3(0, 1.50, 0), Vector3(1.02, 0.92, 0.025), "glass_warm")
+		"outpost_half_wall":
+			# Concept B: 1.25m timber-framed wainscot & recessed plaster knee wall with heavy walnut cap rail
+			_pbox(parent, Vector3(0, 0.07, 0), Vector3(2.00, 0.14, 0.23), "outpost_timber")
+			_pbox(parent, Vector3(0, 0.45, 0), Vector3(2.00, 0.60, 0.15), "outpost_timber")
+			for i in 3:
+				var thick = 0.204 if i % 2 == 0 else 0.214
+				_pbox(parent, Vector3(0, 0.24 + i * 0.20, 0), Vector3(2.00, 0.178, thick), "outpost_plank_a" if i % 2 == 0 else "outpost_plank_b")
+			_pbox(parent, Vector3(0, 0.77, 0), Vector3(2.00, 0.07, 0.24), "outpost_timber")
+			_pbox(parent, Vector3(0, 0.97, 0), Vector3(1.94, 0.36, 0.13), "outpost_plaster")
+			_pbox(parent, Vector3(0, 1.19, 0), Vector3(2.00, 0.12, 0.25), "outpost_timber")
+			for sx in [-0.94, 0.0, 0.94]:
+				_pbox(parent, Vector3(sx, 0.62, 0), Vector3(0.13, 1.14, 0.23), "outpost_timber")
+			_pbox(parent, Vector3(0, 1.15, 0), Vector3(0.18, 0.11, 0.26), "hull_iron")
+		"outpost_post":
+			_outpost_upright(parent)
+		"outpost_post_half":
+			_pbox(parent, Vector3(0, WALL_H * 0.25, 0), Vector3(0.25, WALL_H * 0.5, 0.25), "outpost_timber")
+			_add_iron_collar(parent, 0.20, 0.36, 0.272)
+		"outpost_beam", "outpost_beam_half":
+			# Concept B: square hewn walnut horizontal beam with flanged dome-riveted iron end straps
+			var len_x = GRID if id == "outpost_beam" else GRID * 0.5
+			_pbox(parent, Vector3(0, 0.128, 0), Vector3(len_x, 0.256, 0.23), "outpost_timber")
+			for sx in [-len_x * 0.5 + 0.13, len_x * 0.5 - 0.13]:
+				_pbox(parent, Vector3(sx, 0.128, 0), Vector3(0.15, 0.272, 0.246), "hull_iron")
+				for sz in [-0.128, 0.128]:
+					_pcyl(parent, Vector3(sx, 0.19, sz), 0.013, 0.014, 0.012, "alloy_mid", 6, Vector3(PI * 0.5, 0, 0))
+					_pcyl(parent, Vector3(sx, 0.065, sz), 0.013, 0.014, 0.012, "alloy_mid", 6, Vector3(PI * 0.5, 0, 0))
+		"outpost_roof":
+			# Concept B: asymmetric thin-gauge riveted salvaged-hull plates, square rafters, heavy square knee-braces & proud square ridge beam
+			var slope_ang = atan(HULL_PITCH)
+			var slope_len = 2.0 / cos(slope_ang)
+			var eave_ext = 0.354
+			var ext_len = slope_len + eave_ext
+			var z_off = eave_ext * 0.5
+			var g = world.group(parent, Vector3(0, HULL_DECK + HULL_PITCH, 0))
+			g.rotation.x = slope_ang
+			_pbox(g, Vector3(0, -0.02, z_off), Vector3(2.004, 0.045, ext_len), "outpost_timber")
+			for rx in [-0.82, -0.27, 0.27, 0.82]:
+				_pbox(g, Vector3(rx, -0.10, z_off + 0.04), Vector3(0.11, 0.14, ext_len + 0.10), "outpost_timber")
+			_pbox(g, Vector3(0, -0.085, z_off + ext_len * 0.5 + 0.02), Vector3(2.00, 0.13, 0.06), "outpost_trim")
+			_add_hull_plates(g, 3, -slope_len * 0.5, slope_len * 0.5 + eave_ext, variant)
+			# Heavy square angled timber eave corbel braces tucked cleanly beneath overhanging rafters
+			for sx in [-0.82, 0.82]:
+				_pbox(parent, Vector3(sx, -0.32, 1.08), Vector3(0.11, 0.11, 0.38), "outpost_timber", Vector3(-0.78, 0, 0))
+			var rp = Node3D.new()
+			rp.name = "RidgePole"
+			parent.add_child(rp)
+			_pbox(rp, Vector3(0.0, HULL_RIDGE_Y, -1.0), Vector3(2.00, HULL_RIDGE_WIDTH, HULL_RIDGE_WIDTH), "outpost_timber")
+			for fz in [-0.12, 0.12]:
+				_pbox(rp, Vector3(0.0, 1.30, -1.0 + fz), Vector3(2.00, 0.04, 0.08), "hull_iron")
+		"outpost_roof_ridge":
+			# Concept B: 2m x 2m peaked A-frame patched-metal roof with asymmetric riveted sheets & proud square ridge beam
+			var slope_ang = atan(HULL_PITCH)
+			var half_len = 1.0 / cos(slope_ang)
+			var eave_ext = 0.33
+			var ext_half = half_len + eave_ext
+			for side in [-1.0, 1.0]:
+				var z_off = side * eave_ext * 0.5
+				var g = world.group(parent, Vector3(0, HULL_DECK + HULL_PITCH * 0.5, side * 0.5))
+				g.rotation.x = side * slope_ang
+				_pbox(g, Vector3(0, -0.02, z_off), Vector3(2.004, 0.045, ext_half + 0.04), "outpost_timber")
+				for rx in [-0.82, -0.27, 0.27, 0.82]:
+					_pbox(g, Vector3(rx, -0.10, z_off + side * 0.03), Vector3(0.10, 0.13, ext_half + 0.08), "outpost_timber")
+				_pbox(g, Vector3(0, -0.08, side * (half_len * 0.5 + eave_ext + 0.01)), Vector3(2.00, 0.12, 0.06), "outpost_trim")
+				var zs = -side * half_len * 0.5
+				var ze = side * (half_len * 0.5 + eave_ext)
+				_add_hull_plates(g, 2, zs, ze, variant + (64 if side < 0 else 0))
+			_pbox(parent, Vector3(0.0, 0.75, 0.0), Vector3(2.00, 0.22, 0.22), "outpost_timber")
+			for fz in [-0.12, 0.12]:
+				_pbox(parent, Vector3(0.0, 0.67, fz), Vector3(2.00, 0.04, 0.08), "hull_iron")
+		"outpost_roof_outer", "outpost_roof_inner":
+			_hull_corner(parent, id == "outpost_roof_inner", variant)
+		"outpost_eave":
+			# Concept B: 2m x 1.05m salvaged-hull porch overhang with walnut rafters & heavy square diagonal knee-braces
+			var ang = atan2(0.50, 1.05)
+			var slen = sqrt(1.05 * 1.05 + 0.50 * 0.50)
+			var g = world.group(parent, Vector3(0, 0.17, 0.525))
+			g.rotation.x = ang
+			_pbox(g, Vector3(0, -0.02, 0), Vector3(1.98, 0.045, slen), "outpost_timber")
+			for rx in [-0.82, 0.0, 0.82]:
+				_pbox(g, Vector3(rx, -0.095, 0.02), Vector3(0.10, 0.12, slen + 0.08), "outpost_timber")
+			_pbox(g, Vector3(0, -0.08, slen * 0.5 + 0.02), Vector3(2.00, 0.12, 0.06), "outpost_trim")
+			_add_hull_plates(g, 2, -slen * 0.5, slen * 0.5, variant)
+			_pbox(parent, Vector3(0, 0.36, 0.06), Vector3(2.00, 0.15, 0.16), "outpost_timber")
+			for sx in [-0.82, 0.82]:
+				_pbox(parent, Vector3(sx, -0.27, 0.41), Vector3(0.12, 0.12, 0.88), "outpost_timber", Vector3(-0.72, 0, 0))
+				_pbox(parent, Vector3(sx, -0.54, 0.09), Vector3(0.16, 0.18, 0.10), "hull_iron")
+		"outpost_gable":
+			# Concept B: recessed vertical dark-board gable, proud A-truss framing, multi-plate hull rake & bold protruding square ridge beam
+			var tris = []
+			_add_prism(tris, Vector3(-1.0, 0.0, -0.05), Vector3(1.0, 0.0, -0.05), Vector3(0.0, 0.625, -0.05), Vector3(0, 0, 0.10))
+			_pmesh(parent, tris, "outpost_timber")
+			for b in 7:
+				var bx = -0.78 + b * 0.26
+				var bh = maxf(0.06, (1.0 - minf(0.96, absf(bx) + 0.115)) * 0.625 - 0.02)
+				_pbox(parent, Vector3(bx, bh * 0.5, 0), Vector3(0.22, bh, 0.14), "outpost_plank_a" if b % 2 == 0 else "outpost_plank_b")
+			# Proud king-post & diagonal A-truss struts
+			_pbox(parent, Vector3(0, 0.30, 0), Vector3(0.14, 0.58, 0.22), "outpost_timber")
+			_pbox(parent, Vector3(0, 0.07, 0), Vector3(2.00, 0.14, 0.23), "outpost_timber")
+			for side in [-1.0, 1.0]:
+				_pbox(parent, Vector3(side * 0.26, 0.23, 0), Vector3(0.10, 0.42, 0.20), "outpost_timber", Vector3(0, 0, side * 0.68))
+			var ra = atan2(0.625, 1.0)
+			var rlen = sqrt(1.28 * 1.28 + 0.80 * 0.80)
+			for side in [-1.0, 1.0]:
+				var rg = world.group(parent, Vector3(side * 0.64, 0.315, 0.16))
+				rg.rotation.z = -side * ra
+				_pbox(rg, Vector3(-rlen * 0.24, 0.025, 0), Vector3(rlen * 0.54, 0.016, 0.38), "hull_steel" if side < 0 else "hull_slate")
+				_pbox(rg, Vector3(rlen * 0.24, 0.019, 0), Vector3(rlen * 0.54, 0.016, 0.38), "hull_copper" if side < 0 else "hull_steel")
+				_pbox(rg, Vector3(0, -0.02, 0), Vector3(rlen, 0.045, 0.34), "outpost_timber")
+				_pbox(rg, Vector3(0, -0.065, 0.18), Vector3(rlen + 0.04, 0.14, 0.07), "outpost_trim")
+			_pbox(parent, Vector3(0.0, 0.75, 0.22), Vector3(0.22, 0.22, 0.44), "outpost_timber")
+			for fx in [-0.12, 0.12]:
+				_pbox(parent, Vector3(fx, 0.67, 0.18), Vector3(0.08, 0.04, 0.36), "hull_iron")
+		"outpost_slope_l":
+			# Concept B: left-hand recessed vertical-board gable triangle, proud truss brace, multi-plate hull rake & bold protruding square ridge beam
+			var tris = []
+			_add_prism(tris, Vector3(-1.0, 0.0, -0.05), Vector3(1.0, 0.0, -0.05), Vector3(-1.0, 1.25, -0.05), Vector3(0, 0, 0.10))
+			_pmesh(parent, tris, "outpost_timber")
+			for b in 7:
+				var bx = -0.84 + b * 0.26
+				var x_hi = minf(0.96, bx + 0.115)
+				var bh = maxf(0.06, (1.0 - (x_hi + 1.0) * 0.5) * 1.25 - 0.03)
+				_pbox(parent, Vector3(bx, bh * 0.5, 0), Vector3(0.22, bh, 0.14), "outpost_plank_a" if b % 2 == 0 else "outpost_plank_b")
+			_pbox(parent, Vector3(0, 0.07, 0), Vector3(2.00, 0.14, 0.23), "outpost_timber")
+			_pbox(parent, Vector3(-0.92, 0.58, 0), Vector3(0.15, 1.12, 0.22), "outpost_timber")
+			_pbox(parent, Vector3(-0.46, 0.40, 0), Vector3(0.11, 0.84, 0.20), "outpost_timber", Vector3(0, 0, 0.62))
+			var sa = atan2(1.25, 2.0)
+			var slen = sqrt(2.30 * 2.30 + 1.4375 * 1.4375)
+			var sg = world.group(parent, Vector3(0.15, 0.63625, 0.16))
+			sg.rotation.z = -sa
+			_pbox(sg, Vector3(-slen * 0.33, 0.030, 0), Vector3(slen * 0.36, 0.016, 0.38), "hull_steel")
+			_pbox(sg, Vector3(0.0, 0.024, 0), Vector3(slen * 0.36, 0.016, 0.38), "hull_pewter")
+			_pbox(sg, Vector3(slen * 0.33, 0.018, 0), Vector3(slen * 0.36, 0.016, 0.38), "hull_slate")
+			_pbox(sg, Vector3(0, -0.02, 0), Vector3(slen, 0.045, 0.34), "outpost_timber")
+			_pbox(sg, Vector3(0, -0.065, 0.18), Vector3(slen + 0.04, 0.14, 0.07), "outpost_trim")
+			var rp = Node3D.new()
+			rp.name = "RidgePole"
+			parent.add_child(rp)
+			_pbox(rp, Vector3(-1.0, 1.38, 0.22), Vector3(0.22, 0.22, 0.44), "outpost_timber")
+			for fx in [-0.12, 0.12]:
+				_pbox(rp, Vector3(-1.0 + fx, 1.30, 0.18), Vector3(0.08, 0.04, 0.36), "hull_iron")
+		"outpost_slope_r":
+			# Concept B: right-hand recessed vertical-board gable triangle, proud truss brace, multi-plate hull rake & bold protruding square ridge beam
+			var tris = []
+			_add_prism(tris, Vector3(1.0, 0.0, -0.05), Vector3(-1.0, 0.0, -0.05), Vector3(1.0, 1.25, -0.05), Vector3(0, 0, 0.10))
+			_pmesh(parent, tris, "outpost_timber")
+			for b in 7:
+				var bx = 0.84 - b * 0.26
+				var x_lo = maxf(-0.96, bx - 0.115)
+				var bh = maxf(0.06, (1.0 - (1.0 - x_lo) * 0.5) * 1.25 - 0.03)
+				_pbox(parent, Vector3(bx, bh * 0.5, 0), Vector3(0.22, bh, 0.14), "outpost_plank_a" if b % 2 == 0 else "outpost_plank_b")
+			_pbox(parent, Vector3(0, 0.07, 0), Vector3(2.00, 0.14, 0.23), "outpost_timber")
+			_pbox(parent, Vector3(0.92, 0.58, 0), Vector3(0.15, 1.12, 0.22), "outpost_timber")
+			_pbox(parent, Vector3(0.46, 0.40, 0), Vector3(0.11, 0.84, 0.20), "outpost_timber", Vector3(0, 0, -0.62))
+			var sa = atan2(1.25, 2.0)
+			var slen = sqrt(2.30 * 2.30 + 1.4375 * 1.4375)
+			var sg = world.group(parent, Vector3(-0.15, 0.63625, 0.16))
+			sg.rotation.z = sa
+			_pbox(sg, Vector3(slen * 0.33, 0.030, 0), Vector3(slen * 0.36, 0.016, 0.38), "hull_slate")
+			_pbox(sg, Vector3(0.0, 0.024, 0), Vector3(slen * 0.36, 0.016, 0.38), "hull_pewter")
+			_pbox(sg, Vector3(-slen * 0.33, 0.018, 0), Vector3(slen * 0.36, 0.016, 0.38), "hull_steel")
+			_pbox(sg, Vector3(0, -0.02, 0), Vector3(slen, 0.045, 0.34), "outpost_timber")
+			_pbox(sg, Vector3(0, -0.065, 0.18), Vector3(slen + 0.04, 0.14, 0.07), "outpost_trim")
+			var rp = Node3D.new()
+			rp.name = "RidgePole"
+			parent.add_child(rp)
+			_pbox(rp, Vector3(1.0, 1.38, 0.22), Vector3(0.22, 0.22, 0.44), "outpost_timber")
+			for fx in [-0.12, 0.12]:
+				_pbox(rp, Vector3(1.0 + fx, 1.30, 0.18), Vector3(0.08, 0.04, 0.36), "hull_iron")
 
 const SurfaceCollision = preload("res://surface_collision.gd")
 var fitted_shapes = {}
 
 func build_colliders(body, id):
+	if id in OUTPOST_FRAMES:
+		for key in ["BraceL", "BraceR"]:
+			var brace = body.get_parent().get_node(key)
+			_add_box_col(body, brace.position, brace.scale, brace.rotation)
 	# Smooth surfaces for walking, solid rectangular construction and glazed walls.
 	# Everything else defaults to its assembled local shape, shared across placements.
 	match id:
@@ -908,15 +1467,15 @@ func build_colliders(body, id):
 			_add_box_col(body, Vector3(0, -0.12, 0), Vector3(2.0, 0.24, 2.0))
 		"floor":
 			_add_box_col(body, Vector3(0, -0.08, 0), Vector3(2.0, 0.16, 2.0))
-		"wall", "plank_wall":
+		"wall", "plank_wall", "outpost_wall":
 			_add_box_col(body, Vector3(0, WALL_H * 0.5, 0), Vector3(2.0, WALL_H, 0.18))
-		"doorway":
+		"doorway", "outpost_doorway":
 			_add_box_col(body, Vector3(-0.75, WALL_H * 0.5, 0), Vector3(0.50, WALL_H, 0.18))
 			_add_box_col(body, Vector3(0.75, WALL_H * 0.5, 0), Vector3(0.50, WALL_H, 0.18))
 			_add_box_col(body, Vector3(0, 2.31, 0), Vector3(2.0, 0.38, 0.18))
-		"window":
+		"window", "outpost_window":
 			_add_box_col(body, Vector3(0, WALL_H * 0.5, 0), Vector3(2.0, WALL_H, 0.18))
-		"half_wall", "plank_half_wall":
+		"half_wall", "plank_half_wall", "outpost_half_wall":
 			_add_box_col(body, Vector3(0, 0.625, 0), Vector3(2.0, 1.25, 0.18))
 		"stairs":
 			# Smooth walkable ramp collider
@@ -928,9 +1487,12 @@ func build_colliders(body, id):
 		_:
 			# Old saves can contain unavailable pieces. Keep their records on reload.
 			if piece_def(id).id != id: return
-			if not fitted_shapes.has(id):
-				fitted_shapes[id] = SurfaceCollision.from_model(body.get_parent())
-			SurfaceCollision.attach(body, fitted_shapes[id])
+			var key = id
+			if id in HULL_ROOFS:
+				key = id + "_" + str(_finish_seed(body.get_parent().position))
+			if not fitted_shapes.has(key):
+				fitted_shapes[key] = SurfaceCollision.from_model(body.get_parent())
+			SurfaceCollision.attach(body, fitted_shapes[key])
 
 func local_sockets(id):
 	var s = []
@@ -946,37 +1508,73 @@ func local_sockets(id):
 			for sx in [-1.0, 1.0]:
 				for sz in [-1.0, 1.0]:
 					s.append({"pos": Vector3(sx, 0, sz), "rot": 0.0, "kind": "corner"})
-		"wall", "doorway", "window", "plank_wall":
+			for mid in [Vector3(0, 0, -1.0), Vector3(0, 0, 1.0), Vector3(-1.0, 0, 0), Vector3(1.0, 0, 0)]:
+				s.append({"pos": mid, "rot": 0.0, "kind": "corner"})
+			for hs in [-0.5, 0.5]:
+				s.append({"pos": Vector3(hs, 0, -1.0), "rot": 0.0, "kind": "beam_1m"})
+				s.append({"pos": Vector3(hs, 0, 1.0), "rot": PI, "kind": "beam_1m"})
+				s.append({"pos": Vector3(-1.0, 0, hs), "rot": PI * 0.5, "kind": "beam_1m"})
+				s.append({"pos": Vector3(1.0, 0, hs), "rot": -PI * 0.5, "kind": "beam_1m"})
+		"wall", "doorway", "window", "plank_wall", "outpost_wall", "outpost_doorway", "outpost_window":
 			s.append({"pos": Vector3(0, WALL_H, 0), "rot": 0.0, "kind": "wall_edge"})
+			s.append({"pos": Vector3(-0.5, WALL_H, 0), "rot": 0.0, "kind": "beam_1m"})
+			s.append({"pos": Vector3(0.5, WALL_H, 0), "rot": 0.0, "kind": "beam_1m"})
 			s.append({"pos": Vector3(GRID, 0, 0), "rot": 0.0, "kind": "wall_edge"})
 			s.append({"pos": Vector3(-GRID, 0, 0), "rot": 0.0, "kind": "wall_edge"})
 			s.append({"pos": Vector3(0, WALL_H, -1.0), "rot": 0.0, "kind": "deck_center"})
 			s.append({"pos": Vector3(0, WALL_H, 1.0), "rot": 0.0, "kind": "deck_center"})
 			s.append({"pos": Vector3(-1.0, 0, 0), "rot": 0.0, "kind": "corner"})
 			s.append({"pos": Vector3(1.0, 0, 0), "rot": 0.0, "kind": "corner"})
-		"pillar":
-			s.append({"pos": Vector3(0, WALL_H, 0), "rot": 0.0, "kind": "corner"})
+		"pillar", "pillar_half", "outpost_post", "outpost_post_half":
+			var h = WALL_H if id in ["pillar", "outpost_post"] else WALL_H * 0.5
+			s.append({"pos": Vector3(0, h, 0), "rot": 0.0, "kind": "corner"})
 			for sx in [-1.0, 1.0]:
 				for sz in [-1.0, 1.0]:
-					s.append({"pos": Vector3(sx, WALL_H, sz), "rot": 0.0, "kind": "deck_center"})
-		"half_wall", "plank_half_wall":
+					s.append({"pos": Vector3(sx, h, sz), "rot": 0.0, "kind": "deck_center"})
+			var beam_ys = [0.0, WALL_H * 0.5 - 0.256, WALL_H - 0.256] if id in ["pillar", "outpost_post"] else [0.0, h - 0.256]
+			for by in beam_ys:
+				for d2 in [[Vector3(1.0, by, 0), 0.0], [Vector3(-1.0, by, 0), 0.0], [Vector3(0, by, 1.0), PI * 0.5], [Vector3(0, by, -1.0), PI * 0.5]]:
+					s.append({"pos": d2[0], "rot": d2[1], "kind": "beam_2m"})
+				for d1 in [[Vector3(0.5, by, 0), 0.0], [Vector3(-0.5, by, 0), 0.0], [Vector3(0, by, 0.5), PI * 0.5], [Vector3(0, by, -0.5), PI * 0.5]]:
+					s.append({"pos": d1[0], "rot": d1[1], "kind": "beam_1m"})
+		"beam", "outpost_beam":
+			s.append({"pos": Vector3(-GRID, 0, 0), "rot": 0.0, "kind": "beam_2m"})
+			s.append({"pos": Vector3(GRID, 0, 0), "rot": 0.0, "kind": "beam_2m"})
+			s.append({"pos": Vector3(-1.5, 0, 0), "rot": 0.0, "kind": "beam_1m"})
+			s.append({"pos": Vector3(1.5, 0, 0), "rot": 0.0, "kind": "beam_1m"})
+			s.append({"pos": Vector3(0, 0.256, 0), "rot": 0.0, "kind": "wall_edge"})
+			for sx in [-1.0, 0.0, 1.0]:
+				s.append({"pos": Vector3(sx, 0.256, 0), "rot": 0.0, "kind": "corner"})
+			s.append({"pos": Vector3(0, 0.256, -1.0), "rot": 0.0, "kind": "deck_center"})
+			s.append({"pos": Vector3(0, 0.256, 1.0), "rot": 0.0, "kind": "deck_center"})
+		"beam_half", "outpost_beam_half":
+			s.append({"pos": Vector3(-1.0, 0, 0), "rot": 0.0, "kind": "beam_1m"})
+			s.append({"pos": Vector3(1.0, 0, 0), "rot": 0.0, "kind": "beam_1m"})
+			s.append({"pos": Vector3(-1.5, 0, 0), "rot": 0.0, "kind": "beam_2m"})
+			s.append({"pos": Vector3(1.5, 0, 0), "rot": 0.0, "kind": "beam_2m"})
+			s.append({"pos": Vector3(0, 0.256, 0), "rot": 0.0, "kind": "beam_1m"})
+			for sx in [-0.5, 0.5]:
+				s.append({"pos": Vector3(sx, 0.256, 0), "rot": 0.0, "kind": "corner"})
+		"half_wall", "plank_half_wall", "outpost_half_wall":
 			s.append({"pos": Vector3(0, 1.25, 0), "rot": 0.0, "kind": "wall_edge"})
+			s.append({"pos": Vector3(-0.5, 1.25, 0), "rot": 0.0, "kind": "beam_1m"})
+			s.append({"pos": Vector3(0.5, 1.25, 0), "rot": 0.0, "kind": "beam_1m"})
 			s.append({"pos": Vector3(GRID, 0, 0), "rot": 0.0, "kind": "wall_edge"})
 			s.append({"pos": Vector3(-GRID, 0, 0), "rot": 0.0, "kind": "wall_edge"})
 			s.append({"pos": Vector3(-1.0, 0, 0), "rot": 0.0, "kind": "corner"})
 			s.append({"pos": Vector3(1.0, 0, 0), "rot": 0.0, "kind": "corner"})
-		"roof":
+		"roof", "outpost_roof":
 			s.append({"pos": Vector3(GRID, 0, 0), "rot": 0.0, "kind": "roof_center"})
 			s.append({"pos": Vector3(-GRID, 0, 0), "rot": 0.0, "kind": "roof_center"})
 			s.append({"pos": Vector3(0, 0, -GRID), "rot": PI, "kind": "roof_center"})
 			s.append({"pos": Vector3(0, 1.25, -GRID), "rot": 0.0, "kind": "roof_center"})
 			s.append({"pos": Vector3(0, -1.25, GRID), "rot": 0.0, "kind": "roof_center"})
-		"roof_ridge":
+		"roof_ridge", "outpost_roof_ridge":
 			s.append({"pos": Vector3(GRID, 0, 0), "rot": 0.0, "kind": "roof_center"})
 			s.append({"pos": Vector3(-GRID, 0, 0), "rot": 0.0, "kind": "roof_center"})
 			s.append({"pos": Vector3(0, -1.25, GRID), "rot": 0.0, "kind": "roof_center"})
 			s.append({"pos": Vector3(0, -1.25, -GRID), "rot": PI, "kind": "roof_center"})
-		"roof_outer", "roof_inner":
+		"roof_outer", "roof_inner", "outpost_roof_outer", "outpost_roof_inner":
 			s.append({"pos": Vector3(GRID, 0, 0), "rot": 0.0, "kind": "roof_center"})
 			s.append({"pos": Vector3(-GRID, 0, 0), "rot": 0.0, "kind": "roof_center"})
 			s.append({"pos": Vector3(0, 0, GRID), "rot": 0.0, "kind": "roof_center"})
@@ -1056,6 +1654,10 @@ func update_preview(cam, player_pos, bag, free_place = false):
 	preview_rot = candidate_rot
 	ghost_root.position = preview_pos
 	ghost_root.rotation = Vector3(0, preview_rot, 0)
+	if d.id in OUTPOST_FRAMES:
+		var axis = ghost_root.basis.x
+		ghost_piece.get_node("JointL").visible = not _sync_outpost_joint(preview_pos - axis, true)
+		ghost_piece.get_node("JointR").visible = not _sync_outpost_joint(preview_pos + axis, true)
 
 	preview_valid = validate_placement(d, preview_pos, preview_rot, player_pos, bag)
 	apply_ghost_mat(ghost_ok_mat if preview_valid else ghost_bad_mat)
@@ -1067,8 +1669,14 @@ func _same_slot_group(a, b):
 	var decks = ["foundation", "floor"]
 	if a in decks and b in decks:
 		return true
-	var roofs = ["roof", "roof_ridge", "roof_outer", "roof_inner"]
+	var roofs = ["roof", "roof_ridge", "roof_outer", "roof_inner", "outpost_roof", "outpost_roof_ridge", "outpost_roof_outer", "outpost_roof_inner"]
 	if a in roofs and b in roofs:
+		return true
+	var posts = ["pillar", "pillar_half", "outpost_post", "outpost_post_half"]
+	if a in posts and b in posts:
+		return true
+	var beams = ["beam", "beam_half", "outpost_beam", "outpost_beam_half"]
+	if a in beams and b in beams:
 		return true
 	return a == b
 
@@ -1129,7 +1737,7 @@ func validate_placement(d, p, rot_y, player_pos, bag):
 		if absf(local_player.x) < GRID * 0.5 + 0.32 and absf(local_player.z) < 0.41 and local_player.y > -1.8 and local_player.y < height:
 			preview_reason = "Too close to you"
 			return false
-	if d.id in ["wall", "workbench", "heater", "beacon", "core", "bed"] and player_pos.distance_to(p + Vector3.UP * 0.9) < 0.72:
+	if d.id in ["wall", "outpost_wall", "workbench", "heater", "beacon", "core", "bed"] and player_pos.distance_to(p + Vector3.UP * 0.9) < 0.72:
 		preview_reason = "Too close to you"
 		return false
 	return true
@@ -1166,6 +1774,7 @@ func place_piece(id, p, rot_y):
 	}
 	body.set_meta("piece", rec)
 	pieces.append(rec)
+	_refresh_outpost_joints(rec)
 	if id in Inventory.STORAGE:
 		rec.merge({"title":piece_def(id).name, "stock":Inventory.empty(Inventory.STORAGE[id])})
 		containers.append(rec)
@@ -1180,7 +1789,7 @@ func place_piece(id, p, rot_y):
 		sync_grass_decks()
 	if id in PLANK_WALLS or id in GABLES:
 		_align_planks(rec)
-	if id in STRAIGHT_WALLS or id in ["roof", "slope_wall", "slope_wall_r"]:
+	if id in STRAIGHT_WALLS or id in ["roof", "outpost_roof", "slope_wall", "slope_wall_r", "outpost_slope_l", "outpost_slope_r"]:
 		refresh_wall_ends()
 	return rec
 
@@ -1192,6 +1801,7 @@ func remove_piece(rec):
 		containers.erase(rec)
 	var d = piece_def(rec.id)
 	pieces.erase(rec)
+	_refresh_outpost_joints(rec)
 	if rec.id == "core":
 		cores.erase(rec)
 	elif rec.id == "bed":
@@ -1203,7 +1813,7 @@ func remove_piece(rec):
 		sync_grass_decks()
 	if rec.id in PLANK_WALLS or rec.id in GABLES:
 		_align_planks(rec)
-	if rec.id in STRAIGHT_WALLS or rec.id in ["roof", "slope_wall", "slope_wall_r"]:
+	if rec.id in STRAIGHT_WALLS or rec.id in ["roof", "outpost_roof", "slope_wall", "slope_wall_r", "outpost_slope_l", "outpost_slope_r"]:
 		refresh_wall_ends()
 	return Settlement.refund(rec, d.cost) if rec.id == "core" else d.cost
 
@@ -1293,6 +1903,7 @@ func deserialize(arr):
 			if rec.has("stock"):
 				rec.title = row.get("title", rec.title)
 				rec.stock = Inventory.decode(row.get("stock", rec.stock))
+				Inventory.fit_storage(rec)
 				Storage.update_fill(world, rec)
 			elif rec.id == "core":
 				rec.title = row.get("title",rec.title)

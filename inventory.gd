@@ -7,7 +7,14 @@ const LIMITS=[50,50,40,20,20,20]
 const MATERIALS=["timber","stone","silk_reed","hull_alloy","flux_crystal","hide"]
 const BAR_KEYS=[KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9,KEY_0]
 const DEFAULT_BAR=["cutter","spear","sling","grader","","","","","",""]
-const STORAGE={"chest":16,"large_chest":32,"cupboard":24,"log_rack":2,"stone_pile":2}
+# Capacities are slots. Outpost storage adds half the Frontier capacity.
+const STORAGE={"chest":16,"large_chest":24,"cupboard":24,"log_rack":24,"stone_pile":24,
+ "outpost_cabinet":36,"outpost_rack":36,"outpost_bin":36}
+const LEGACY_SLOTS={"log_rack":2,"stone_pile":2,"large_chest":32,
+ "outpost_cabinet":40,"outpost_rack":48,"outpost_bin":48}
+const BULK={"log_rack":"timber","stone_pile":"stone","outpost_rack":"timber","outpost_bin":"stone"}
+const CABINETS=["cupboard","outpost_cabinet"]
+const CHESTS=["chest","large_chest"]
 const EQUIP={"cutter_mk2":"Cutter mod","scanner_mk2":"Visor","hide_vest":"Body","hide_cloak":"Cape","field_pack":"Backpack","spear":"Spear","sling":"Sling","grader":"Grader"}
 const GEAR_KG={"cutter_mk2":.8,"scanner_mk2":.3,"hide_vest":3.,"hide_cloak":2.,"field_pack":1.,"spear":1.5,"sling":.4,"grader":3.}
 var g
@@ -50,6 +57,31 @@ func setup(game):
 func define(id,title,group,kg,limit,desc):
  defs[id]={"id":id,"name":title,"group":group,"kg":kg,"limit":limit,"desc":desc,"icon":id}
 
+static func bulk_capacity(kind):
+ return STORAGE[kind]*LIMITS[MATERIALS.find(BULK[kind])]
+
+# Legacy containers keep occupied extra rows until the contents fit.
+static func over_capacity(box):
+ return box.id in STORAGE and box.stock.size()>STORAGE[box.id]
+
+static func fit_storage(box):
+ if box.id not in STORAGE: return
+ var n=STORAGE[box.id]
+ if box.stock.size()==n: return
+ if used(box.stock)>n:
+  # A rack can have split stacks but still fit within the new material limit.
+  if box.id not in BULK: return
+  var item=BULK[box.id]
+  var qty=total(box.stock,item)
+  if qty>bulk_capacity(box.id): return
+  var limit=LIMITS[MATERIALS.find(item)]
+  box.stock.fill(null)
+  for i in ceili(float(qty)/limit):
+   box.stock[i]=[item,mini(limit,qty-i*limit)]
+ for i in range(n,box.stock.size()):
+  if box.stock[i]: box.stock[box.stock.find(null)]=box.stock[i]
+ box.stock.resize(n)
+
 static func empty(count):
  var result=[]
  result.resize(count)
@@ -69,10 +101,9 @@ func equipped():
 
 func accepts(kind,id):
  if not defs.has(id) or id in ["relay","cutter"]: return false
- match kind:
-  "cupboard": return defs[id].group in ["Food","Drinks"]
-  "log_rack": return id=="timber"
-  "stone_pile": return id=="stone"
+ if kind in CABINETS: return defs[id].group in ["Food","Drinks"]
+ if kind in CHESTS: return id not in ["timber","stone"]
+ if kind in BULK: return id==BULK[kind]
  return true
 
 static func total(list,id):
@@ -223,13 +254,14 @@ func move(a,i,b,j,qty=0):
  if s[1]==0: a[i]=null
  return n>0
 
-func transfer(box,from_box,i,j=-1,qty=0):
+func transfer(box,from_box,i,j=-1,qty=0,refresh=true):
+ if not from_box and over_capacity(box): return false
  var src=box.stock if from_box else slots
  var dest=slots if from_box else box.stock
  if not src[i] or not accepts("pack" if from_box else box.id,src[i][0]): return false
  if not move(src,i,dest,j,qty): return false
  publish()
- refresh_model(box)
+ if refresh: refresh_model(box)
  return true
 
 func bulk(box,take):
@@ -238,7 +270,9 @@ func bulk(box,take):
  var changed=false
  for i in src.size():
   if not src[i] or (not take and not match_ids.has(src[i][0])): continue
-  if transfer(box,take,i): changed=true
+  if transfer(box,take,i,-1,0,false): changed=true
+ # Resize old containers and rebuild pile geometry only after iterating the slots.
+ if changed: refresh_model(box)
  return changed
 
 func sort_slots(list):
@@ -277,6 +311,7 @@ func tidy():
    drops.erase(box)
 
 func refresh_model(box):
+ fit_storage(box)
  if box.id!="drop": g.builder.Storage.update_fill(g.world,box)
 
 # Service follows active Core links. Wildlife protection is a separate difficulty rule.
@@ -390,20 +425,21 @@ static func decode(list):
 
 const Food=preload("res://food.gd")
 static func valid_slots(list,n,kind):
- if not list is Array or list.size()!=n: return false
+ # Chest deposit rules apply on transfer. Older saves can still contain timber and stone.
+ if not list is Array: return false
+ if list.size()!=n and list.size()!=LEGACY_SLOTS.get(kind,-1): return false
  for s in list:
   if s==null: continue
   if not s is Array or s.size()!=2 or not s[0] is String: return false
   var id=s[0]
   if not (s[1] is int or s[1] is float) or not is_finite(s[1]) or s[1]<1 or s[1]!=floor(s[1]): return false
-  if kind=="log_rack" and id!="timber": return false
-  if kind=="stone_pile" and id!="stone": return false
+  if kind in BULK and id!=BULK[kind]: return false
   if id in MATERIALS:
-   if kind=="cupboard" or s[1]>LIMITS[MATERIALS.find(id)]: return false
+   if kind in CABINETS or s[1]>LIMITS[MATERIALS.find(id)]: return false
   elif id in preload("res://capwood.gd").ITEMS:
-   if kind=="cupboard" or s[1]>30: return false
+   if kind in CABINETS or s[1]>30: return false
   elif id in EQUIP:
-   if kind=="cupboard" or s[1]!=1: return false
+   if kind in CABINETS or s[1]!=1: return false
   elif id=="haunch":
    if s[1]>20: return false
   else:
