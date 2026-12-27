@@ -9,6 +9,7 @@ var seed:int
 var material=ShaderMaterial.new()
 var meshes={}
 var picked={}
+var ore=preload("res://alloy_deposits.gd").new()
 var exposure=0.
 var concentration=0.
 var density=0.
@@ -72,6 +73,8 @@ func restore(wild,data):
  for tile in wild.tiles.values()+wild.rim_tiles.values():
   for item in tile.crops:
    set_taken(item,picked.has(item.key))
+  for item in tile.get("deposits",[]):
+   ore.set_mined(wild,item,picked.has(item.key))
 
 func set_taken(item,taken):
  item.taken=taken
@@ -93,7 +96,8 @@ func nearby(g,reach:float,scan=false):
    var id=Vector2i(x,y)
    var tile=wild.tiles.get(id,wild.rim_tiles.get(id))
    if not tile: continue
-   for item in tile.crops:
+   var candidates=tile.crops+tile.get("deposits",[]) if scan else tile.crops
+   for item in candidates:
     if item.taken: continue
     var diff=item.pos-g.pos
     var d=diff.length()
@@ -104,6 +108,17 @@ func nearby(g,reach:float,scan=false):
     found.append([d if scan else d-facing*1.48,item])
  found.sort_custom(func(a,b):return a[0]<b[0])
  return found
+
+func mine(g,item):
+ if item.taken or not is_instance_valid(item.body): return
+ var amount=g.harvest_amount(item)
+ if not g.inventory.pay({},item.id,amount,true):
+  g.say("Pack full. Make room for the ore.",3.,"SUIT   /   PACK")
+  return
+ picked[item.key]=true
+ ore.set_mined(g.world.wilds,item,true)
+ g.say("Alloy ore +%d. Smelt it with timber at a Frontier Field Forge."%amount,4.,"SUIT   /   CUTTER")
+ g.save_game()
 
 func collect(g,item):
  if item.taken: return

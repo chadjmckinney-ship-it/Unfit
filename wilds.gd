@@ -34,7 +34,7 @@ var trunk=CylinderMesh.new()
 var peak=CylinderMesh.new()
 var leaf=SphereMesh.new()
 var indices=PackedInt32Array()
-var chunks_built=0
+var chunks_built=0 # Also invalidates cached navigation when a streamed obstacle changes.
 var cap=preload("res://capwood.gd").new()
 
 func setup(basin):
@@ -354,6 +354,7 @@ func generate(id):
  data.water=water_mask
  cap.scatter(self,id,at,data,body,verts,cover,water_mask)
  scenery(id,at,data,body,verts)
+ cap.ore.scatter(self,id,at,data)
 
 func site(id:Vector2i):
  if layout.landmarks.has(id): return layout.landmarks[id]

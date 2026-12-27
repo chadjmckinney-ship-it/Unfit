@@ -34,7 +34,7 @@ func setup(game):
   [1.,"Cut fallen logs and stumps. Used for structures, stations and storage."],
   [1.5,"Mine boulders. Used for foundations, terrain grading and sling ammunition."],
   [.2,"Gather silk reeds. Used for tools, field beds and storage."],
-  [1.,"Salvage the wreck. Used for equipment upgrades and powered stations."],
+  [1.,"Salvage wrecks or smelt Capwood ore at a Frontier Field Forge. Used for gear, buildings and stations."],
   [.25,"Gather luminous crystals to power heaters, beacons and suit upgrades."],
   [.6,"Skin hunted animals. Used to craft clothing and a larger pack."]]
  for i in MATERIALS.size():
@@ -46,6 +46,7 @@ func setup(game):
   if f.id=="capfruit": desc+=" Juice requires 2 capfruits."
   define(f.id,f.name,"Drinks" if f.get("drink",false) else "Food",.25 if f.need.is_empty() else .5,20 if f.need.is_empty() else 10,desc)
  define("resin","Amber resin","Materials",.25,30,"Collect the golden sap at the roots of Cinder trees.")
+ define("alloy_ore","Alloy ore","Materials",1.,30,"Mine rusty seams in the Capwood. Smelt 3 ore with 2 timber at a Frontier Field Forge.")
  define("hardcap","Hardcap","Materials",.55,30,"Tough, red fruiting bodies gathered beneath the Cinder Canopy.")
  define("spore_leather","Spore leather","Materials",.4,30,"Flexible violet plates from the margins of Spore Gardens.")
  define("haunch","Raw haunch","Food",1.,20,"Cook at a heater or offer to a winded Grimmaw.")
@@ -353,8 +354,21 @@ func ingredient(id):
  for box in network(): amount+=total(box.stock,id)
  return amount
 
-func spend(cost):
- var need={}
+# How many of something you hold or have stored within reach
+func stash(id):
+ var amount=total(slots,id)
+ for box in network(): amount+=total(box.stock,id)
+ return amount
+
+# Put found things in the pack; what will not fit goes in a cargo bag at your feet
+func give(id,qty):
+ sync()
+ var extra=insert(slots,id,qty)
+ if extra>0: leave(id,extra)
+ publish()
+
+func spend(cost,parts={}):
+ var need=parts.duplicate()
  for i in cost.size():
   if cost[i]>0: need[MATERIALS[i]]=cost[i]
  return pay(need)
@@ -436,7 +450,7 @@ static func valid_slots(list,n,kind):
   if kind in BULK and id!=BULK[kind]: return false
   if id in MATERIALS:
    if kind in CABINETS or s[1]>LIMITS[MATERIALS.find(id)]: return false
-  elif id in preload("res://capwood.gd").ITEMS:
+  elif id=="alloy_ore" or id in preload("res://capwood.gd").ITEMS:
    if kind in CABINETS or s[1]>30: return false
   elif id in EQUIP:
    if kind in CABINETS or s[1]!=1: return false

@@ -65,7 +65,7 @@ var offset_hud=Vector2.ZERO
 func _draw():
  if not game: return
  var g=game
- if g.mode in ["menu","pause","pack","cook","catalog","bench","core","fallen"]: return
+ if g.mode in ["menu","pause","pack","cook","catalog","bench","forge","core","fallen"]: return
  var size_px=get_viewport_rect().size
  factor=min(size_px.x/1280.,size_px.y/720.)
  offset_hud=(size_px-Vector2(1280,720)*factor)*.5
@@ -198,13 +198,12 @@ func _draw():
    var pd=g.builder.PIECES[pi]
    var sx=bx+(slot-first)*(bw+gap)
    var sel=(pi==g.builder.selected)
-   var can_pay=true
-   for k in 6:
-    if supply[k]<pd.cost[k]: can_pay=false
+   var can_pay=g.builder.affordable(pd,supply)
    rect(sx,by,bw,56,Color("0d2738f0") if sel else PANEL)
    rect(sx,by,bw,3,ICE if sel else (Color("486372") if can_pay else Color("8a3b32")))
    label(sx+8,by+21,(str(slot+1)+"  " if slot<9 else "")+pd.short,ICE if sel else (PALE if can_pay else DIM))
-   txt(Vector2(sx+8,by+43),g.builder.cost_text(pd.cost),12,PALE if can_pay else ORANGE,mono)
+   var price=g.builder.cost_text(pd.cost) if not pd.has("parts") else ("Ready to build" if can_pay else "Tab: materials")
+   txt(Vector2(sx+8,by+43),price,12,PALE if can_pay else ORANGE,mono)
   if g.builder.aim_dismantle:
    var dname=g.builder.piece_def(g.builder.aim_dismantle.id).name
    var dtxt="RMB    Dismantle "+dname

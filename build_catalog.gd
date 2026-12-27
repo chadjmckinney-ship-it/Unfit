@@ -274,8 +274,7 @@ func draw_card(slot):
  var on=inspecting==idx
  var equipped=game.builder.selected==idx
  var enough=d.id!="core" or game.world.rescued
- for k in d.cost.size():
-  if supply[k]<d.cost[k]: enough=false
+ enough=enough and game.builder.affordable(d,supply)
  canvas.draw_rect(b.get_rect(),Color("183e4b" if on else "102937"))
  if on: canvas.draw_rect(b.get_rect().grow(-1),ICE,false,2.)
  if equipped: box(x+1,y+1,4,22,ICE)
@@ -311,6 +310,14 @@ func draw_details(d):
   box(854,y-12,9,9,RED if missing else Color(game.TINT[k]))
   text_at(874,y,game.LABELS[k],17,RED if missing else WHITE)
   text_at(1037,y,"%d / %d"%[count,need],16,RED if missing else ICE,hud.mono,123,HORIZONTAL_ALIGNMENT_RIGHT)
+  row+=1
+ for key in d.get("parts",{}):
+  var need=d.parts[key]
+  var count=game.inventory.stash(key)
+  var y=550+row*28
+  box(854,y-12,9,9,RED if count<need else ICE)
+  text_at(874,y,game.inventory.defs[key].name,17,RED if count<need else WHITE)
+  text_at(1037,y,"%d / %d"%[count,need],16,RED if count<need else ICE,hud.mono,123,HORIZONTAL_ALIGNMENT_RIGHT)
   row+=1
  if row<=3:
   var count=-1

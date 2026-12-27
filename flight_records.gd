@@ -45,6 +45,10 @@ func readable(d):
   if not numbers(piece.get("p")) or piece.p.size()!=3: return false
   if piece.id in Inventory.STORAGE:
    if not piece.get("title","") is String or not Inventory.valid_slots(piece.get("stock"),Inventory.STORAGE[piece.id],piece.id): return false
+  if piece.id=="forge":
+   if not numbers([piece.get("queued"),piece.get("ready"),piece.get("due")]): return false
+   if piece.queued<0 or piece.queued!=floor(piece.queued) or piece.ready<0 or piece.ready!=floor(piece.ready): return false
+   if piece.queued+piece.ready>preload("res://field_forge.gd").LIMIT or piece.due<0: return false
   if piece.id=="core":
    var tier=piece.get("tier",0)
    if not is_number(tier) or tier!=floor(tier) or tier<0 or tier>3: return false

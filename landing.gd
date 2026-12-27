@@ -10,7 +10,7 @@ var last_saved=false
 var last_save_time=0.
 var records=preload("res://flight_records.gd").new()
 var menu
-const LABELS=["Timber","Stone","Silk reed","Hull alloy","Flux crystal","Hide"]
+const LABELS=["Timber","Stone","Silk reed","Alloy","Flux crystal","Hide"]
 const TINT=["d49b6a","9bb1bf","d4f18a","ffab64","65e8ff","d68b7a"]
 const NODE_TO_BAG=[3,2,4]
 const NODE_YIELD=[2,2,1]
@@ -59,6 +59,8 @@ var pack=preload("res://pack.gd").new()
 var container_target=null
 var cap_target=null
 var workbench=preload("res://workbench.gd").new()
+var forge=preload("res://field_forge.gd").new()
+var forge_target=null
 var elapsed=0.
 var last_day_num=0
 var warmth=100.
@@ -122,6 +124,8 @@ func _ready():
  catalog.setup(self)
  add_child(workbench)
  workbench.setup(self)
+ add_child(forge)
+ forge.setup(self)
  if diagnostic: save_path="user://verify_"+str(OS.get_process_id())+".json"
  touchdown=diagnostic
  if not diagnostic:
@@ -240,6 +244,7 @@ func setup_world(key,revision=BASIN.Layout.VERSION):
  food.setup(world)
  inventory=preload("res://inventory.gd").new()
  inventory.setup(self)
+ forge.first_ingot=false
  food.inventory=inventory
  container_target=null
  add_child(rescue)
@@ -332,6 +337,8 @@ func resume_play():
  pack.hide()
  provisions.hide()
  workbench.hide()
+ forge.hide()
+ forge.station=null
  mode="play"
  if menu: menu.hide()
  Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if not diagnostic else Input.MOUSE_MODE_VISIBLE
@@ -406,6 +413,11 @@ func _input(event):
   var speed=.00235*menu.sensitivity
   yaw-=event.relative.x*speed
   pitch=clamp(pitch-event.relative.y*speed*(-1. if menu.inverted else 1.),-1.43,1.4)
+  return
+ if mode=="forge":
+  if event is InputEventKey and event.pressed and not event.echo:
+   if event.keycode in [KEY_ESCAPE,KEY_E,KEY_TAB,KEY_B]: resume_play()
+   get_viewport().set_input_as_handled()
   return
  if mode=="bench":
   if event is InputEventKey and event.pressed and not event.echo:
@@ -597,6 +609,7 @@ func try_step_up(prev_pos,horiz,delta):
 
 func find_target():
  cap_target=null
+ forge_target=null
  target=null
  beast=null
  carcass=null
@@ -610,7 +623,7 @@ func find_target():
   var d=builder.piece_def(builder.selected)
   if valid_site:
    var tag="SNAP" if builder.preview_snapped else "FREE"
-   prompt="LMB / E    Place "+d.name+" ("+builder.cost_text(d.cost)+")  ["+tag+"]"
+   prompt="LMB / E    Place "+d.name+" ("+builder.cost_text(d.cost,d.get("parts",{}))+")  ["+tag+"]"
    if d.id=="core": prompt="LMB / E    Place Core    /    2 alloy, 1 crystal"
   else:
    prompt=d.name+"    /    "+(builder.preview_reason if builder.preview_reason!="" else "Cannot place here")
@@ -620,6 +633,11 @@ func find_target():
  if container_target:
   prompt="E    Open "+container_target.title
   return
+ if not builder.forges.is_empty():
+  forge_target=forge.aimed(self)
+  if forge_target:
+   prompt=forge.prompt(forge_target,elapsed)
+   return
  prompt=trip.prompt()
  if prompt!="": return
  prompt=rescue.interaction()
@@ -660,7 +678,12 @@ func find_target():
   append_cut_prompt()
   return
  var cap=world.wilds.cap
+ find_harvest()
  if cap.density>0. or world.Landscape.distance_left(Vector2(pos.x,pos.z))<0.:
+  if harvest_target and harvest_target.kind=="ore":
+   cutter_only=true
+   prompt="HOLD LMB    "+cut_label() if combat.held==0 else "Equip the cutter to mine Alloy ore"
+   return
   var close=cap.nearby(self,3.15)
   if not close.is_empty():
    cap_target=close[0][1]
@@ -669,7 +692,6 @@ func find_target():
  if grader.active():
   prompt=grader.prompt()
   return
- find_harvest()
  if harvest_target:
   prompt="HOLD LMB    "+cut_label() if combat.held==0 else "Switch to the cutter in your pack" if "cutter" not in inventory.hotbar else "%s    Switch to the cutter"%inventory.key_label(inventory.hotbar.find("cutter"))
 
@@ -678,6 +700,7 @@ func harvest_amount(rec):
 
 func cut_label():
  match harvest_target.kind:
+  "ore": return "Mine Alloy ore    +%d"%harvest_amount(harvest_target)
   "tree": return "Fell Tree    /    %d logs"%world.timber.count_logs(harvest_target)
   "log": return "Cut Log    +%d Timber"%harvest_amount(harvest_target)
   "stump": return "Remove Stump    +1 Timber"
@@ -792,7 +815,7 @@ func update_harvest(dt):
  var spd=2.0 if has_gear("cutter_mk2") else 1.0
  var previous=harvest_progress
  harvest_progress+=(dt*spd)/harvest_target.duration
- if harvest_target.kind!="rock" and (previous==0. or int(previous*9.)!=int(harvest_progress*9.)):
+ if harvest_target.kind not in ["rock","ore"] and (previous==0. or int(previous*9.)!=int(harvest_progress*9.)):
   world.timber.spray(harvest_hit)
  aim_beam(harvest_hit)
  if harvest_progress>=1.0:
@@ -809,10 +832,13 @@ func aim_beam(at):
  beam.scale=Vector3(pulse,dist,pulse)
 
 func complete_harvest(hrec):
- var done=world.timber.collect(hrec) if hrec.kind in ["stump","log"] else world.harvest_item(hrec.id)
  harvest_progress=0.
  harvest_target=null
  beam.visible=false
+ if hrec.kind=="ore":
+  world.wilds.cap.mine(self,hrec)
+  return
+ var done=world.timber.collect(hrec) if hrec.kind in ["stump","log"] else world.harvest_item(hrec.id)
  if not done: return
  if done.kind=="tree":
   world.timber.fell(done)
@@ -836,14 +862,18 @@ func dismantle_aimed():
   return
  var rec=builder.aim_dismantle
  var d=builder.piece_def(rec.id)
+ if rec.id=="forge" and rec.queued+rec.ready>0:
+  say("Finish or cancel the queue and collect the alloy before dismantling.",4.)
+  return
  if rec.has("stock") and inventory.used(rec.stock)>0:
   say("Empty "+rec.title+" before dismantling it.",3.)
   return
  var refund=builder.remove_piece(rec)
  if refund:
   for i in 6: bag[i]+=refund[i]
+  for key in d.get("parts",{}): inventory.give(key,d.parts[key])
   builder.aim_dismantle=null
-  say("Dismantled "+d.name+"  /  Refunded "+builder.cost_text(refund),2.4,"SUIT   /   BUILD")
+  say("Dismantled "+d.name+"  /  Refunded "+builder.cost_text(refund,d.get("parts",{})),2.4,"SUIT   /   BUILD")
   save_game()
 
 func interact():
@@ -853,12 +883,14 @@ func interact():
    say(builder.preview_reason if builder.preview_reason!="" else "Find clear ground or snap to an existing piece.",3.)
    return
   var d=builder.piece_def(builder.selected)
-  if not inventory.spend(d.cost): return
+  if not inventory.spend(d.cost,d.get("parts",{})): return
   builder.place_piece(d.id,builder.preview_pos,builder.preview_rot)
   if d.id in inventory.STORAGE:
    say("Leave build mode and press E to open storage. Shift-click to transfer a stack.",5.)
   elif d.id=="core":
    say("Settlement Core placed. Leave Build Mode and press E at the Core to check its status.",6.)
+  elif d.id=="forge":
+   say("Leave build mode and aim at the forge. Press E to smelt Capwood ore with timber.",6.)
   elif d.id=="workbench":
    say("Workbench ready. Exit build mode (B) and press E at the bench to craft tools, weapons, and armor.",6.)
   elif builder.pieces.size()==1:
@@ -874,6 +906,10 @@ func interact():
   return
  if container_target:
   open_screen("pack",container_target)
+  return
+ if forge_target:
+  open_screen("forge")
+  forge.open(forge_target)
   return
  if trip.interact() or rescue.interact():
   find_target()
@@ -909,7 +945,7 @@ func interact():
   target.root.visible=false
   bag[bi]+=amt
   if t==1: food.pantry.reed_heart+=1
-  if t==0 and bag[3]==2: say("Hull alloy is scarce until we build a smelter and refinery. Save it for weapons, tools, and tech at your Workbench.",7.)
+  if t==0 and bag[3]==2: say("Alloy is scarce here. In the Capwood, look for rusty seams. A Frontier Field Forge can turn that ore into alloy.",7.)
   elif t==1 and bag[2]==2: say("Reed fiber is waterproof — good for roofing panels. The heart is edible. Tab opens your pack.",6.)
   elif t==2 and bag[4]==1: say("Flux crystal — powers heaters, beacons, and tool upgrades.",5.)
   else: say("Recovered  /  "+LABELS[bi]+"  +"+str(amt),1.8,"SUIT   /   PACK")
@@ -994,9 +1030,13 @@ func _process(delta):
    update_camera()
   return
  if mode in ["pack","cook","bench"] and message!=food.LAST_COFFEE: message_time-=delta
+ if not diagnostic and mode=="forge":
+  forge.tick(self,delta)
+  return
  if diagnostic or mode!="play": return
  var dt=min(delta,.06)
  elapsed+=dt
+ if not builder.forges.is_empty(): forge.tick(self)
  played+=delta
  move_player(dt,walk_input(),Input.is_key_pressed(KEY_SHIFT))
  rescue.tick(dt)
@@ -1036,6 +1076,7 @@ func save_game():
  return persist()
 
 func persist():
+ if not builder.forges.is_empty(): forge.tick(self)
  var cargo=inventory.serialize()
  var taken=[]
  for i in world.nodes.size():
@@ -1053,6 +1094,7 @@ func persist():
  data["issa"]=rescue.serialize()
  data["journey"]=trip.serialize()
  data["capwood"]=world.wilds.cap.serialize()
+ data["first_ingot"]=forge.first_ingot
  data["strider"]=strider.serialize()
  data["terrain"]=grader.serialize()
  data["weather_release"]=weather.released if weather.released>=0. or not world.rescued else elapsed
@@ -1115,6 +1157,7 @@ func load_game():
  strider.deserialize(data.get("strider"),not data.has("strider") and trip.had_network(data.get("journey")))
  trip.restore(data.get("journey"))
  world.wilds.cap.restore(world.wilds,data.get("capwood"))
+ forge.first_ingot=data.get("first_ingot",false)==true
  recoveries=int(data.recoveries)
  update_camera()
  inventory.restore(data.get("inventory"))
@@ -1376,6 +1419,7 @@ func verify():
  assert(save_game())
  preload("res://test_inventory.gd").verify(self)
  preload("res://test_capwood.gd").verify(self)
+ await preload("res://test_forge.gd").verify(self)
  preload("res://test_settlement.gd").verify(self)
  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
  print("PASS harvest trees/rocks, pickups, timber/stone build, workbench, gear, build tabs, snapping, dismantle, physics, shelter, heater, beacon, food, creatures, combat, save and reload")

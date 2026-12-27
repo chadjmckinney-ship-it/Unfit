@@ -392,6 +392,8 @@ func button(r,text,ref,on=false):
 func icon(id,p,s=1.):
  if id in g.food.pantry or id in inv.EQUIP or id=="cutter":
   hud.draw_item(self,id,p,s)
+ elif id in ["timber","alloy_ore","hull_alloy"]:
+  draw_material(self,id,p,s)
  else:
   draw_set_transform(p,0.,Vector2.ONE*s)
   match id:
@@ -405,13 +407,6 @@ func icon(id,p,s=1.):
      var violet=id=="spore_leather"
      poly([-20,y+3,-13,y-5,2,y-8,14,y-5,20,y+2,6,y+5,-9,y+6],"a85292" if violet else "cc432c")
      poly([-19,y+3,-6,y,5,y,18,y+2,4,y+6,-10,y+6],"e6abd6" if violet else "ffb957")
-   "timber":
-    for j in 3:
-     var a=Vector2(-12,9-j*9)
-     draw_line(a,a+Vector2(24,-6),Color("854731"),10,true)
-     draw_line(a,a+Vector2(24,-6),Color("d68746"),6,true)
-     draw_circle(a,5,Color("f9c47b"),true,-1,true)
-     draw_circle(a,2.7,Color("a7643f"),false,1.,true)
    "stone":
     poly([-21,9,-16,-7,1,-16,13,-11,21,6,11,15,-10,17],"577384")
     poly([-20,8,-16,-7,1,-16,13,-11,1,0,-11,3],"acbfcd")
@@ -421,12 +416,6 @@ func icon(id,p,s=1.):
      draw_line(Vector2(i*3,19),Vector2(i*7,-15),Color("aec878"),3,true)
      draw_line(Vector2(i*7,-10),Vector2(i*7,-17),Color("e5ee87"),4,true)
     draw_line(Vector2(-9,5),Vector2(10,1),Color("ce8354"),6,true)
-   "hull_alloy":
-    for j in 3:
-     var y=9-9*j
-     poly([-20,y,-6,y-5,20,y-3,18,y+5,7,y+8,-20,y+5],"bd6d46")
-     poly([-20,y,-6,y-5,20,y-3,8,y+2],"ffcf85")
-     poly([8,y+2,20,y-3,18,y+5,7,y+8],"865244")
    "flux_crystal":
     for j in [-1,1,0]:
      var x=j*11
@@ -443,10 +432,33 @@ func icon(id,p,s=1.):
     draw_line(Vector2(0,-21),Vector2(0,21),ICE,3)
   draw_set_transform(Vector2.ZERO,0.,Vector2.ONE)
 
-func poly(points,tone):
+func draw_material(target,id,p,s=1.):
+ target.draw_set_transform(p,0.,Vector2.ONE*s)
+ match id:
+  "timber":
+   for j in 3:
+    var a=Vector2(-12,9-j*9)
+    target.draw_line(a,a+Vector2(24,-6),Color("854731"),10,true)
+    target.draw_line(a,a+Vector2(24,-6),Color("d68746"),6,true)
+    target.draw_circle(a,5,Color("f9c47b"),true,-1,true)
+    target.draw_circle(a,2.7,Color("a7643f"),false,1.,true)
+  "alloy_ore":
+   poly([-21,5,-14,-12,2,-18,15,-12,21,8,10,17,-13,14],"696079",target)
+   poly([-21,5,-14,-12,2,-18,15,-12,0,-5,-7,7],"ac9da0",target)
+   poly([-19,0,-6,-5,2,0,14,-13,17,-6,3,6,-7,1,-21,6],"ff9253",target)
+   poly([2,3,6,4,-2,15,-6,14],"ffbf70",target)
+  "hull_alloy":
+   for j in 3:
+    var y=9-9*j
+    poly([-20,y,-6,y-5,20,y-3,18,y+5,7,y+8,-20,y+5],"bd6d46",target)
+    poly([-20,y,-6,y-5,20,y-3,8,y+2],"ffcf85",target)
+    poly([8,y+2,20,y-3,18,y+5,7,y+8],"865244",target)
+ target.draw_set_transform(Vector2.ZERO,0.,Vector2.ONE)
+
+func poly(points,tone,target=self):
  var pts=PackedVector2Array()
  for i in range(0,points.size(),2): pts.append(Vector2(points[i],points[i+1]))
- draw_colored_polygon(pts,Color(tone))
+ target.draw_colored_polygon(pts,Color(tone))
 
 func tile(rect,ref,key="",caption=""):
  regions.append([rect,ref])

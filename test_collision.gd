@@ -129,6 +129,8 @@ static func verify(g):
    "outpost_rack":[0.,.8],"outpost_bin":[0.,.93],
    "heater":[.30,1.28],"beacon":[.48,1.61],"core":[.41,1.46],"workbench":[0.,.63]}[id]
   assert(across(g,rec,probe[0],probe[1]).is_empty(),id+" blocks empty space")
+ assert(across(g,row.forge,.33,.864).get("collider")==row.forge.body)
+ assert(across(g,row.forge,-.6,.14).is_empty(),"Forge blocks space beneath the bellows")
  var table=row.table
  var top=ray(g,table.node.to_global(Vector3(0,2.,0)),Vector3.DOWN*3.)
  assert(top and absf(top.position.y-table.pos.y-.78)<.002)

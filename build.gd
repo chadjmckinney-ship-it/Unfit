@@ -7,6 +7,7 @@ const WALL_H = 2.5
 const Settlement = preload("res://settlement.gd")
 const Storage = preload("res://storage.gd")
 const Inventory = preload("res://inventory.gd")
+const Forge = preload("res://field_forge.gd")
 const WOOD_SHADER = preload("res://build_wood.gdshader")
 const OUTPOST_SHADER = preload("res://build_outpost.gdshader")
 const WALL_LOG_TONES = ["wall_log_a", "wall_log_b", "wall_log_c"]
@@ -62,6 +63,7 @@ const PIECES = [
 	{"id": "outpost_roof_inner", "name": "Outpost Valley Roof","short": "OUT VAL",    "cat": "structure", "subcategory": "Roofs",    "cost": [1, 0, 0, 0, 0, 0], "snaps": ["roof_center", "deck_center", "surface_center"], "snap_rot": PI * 0.5},
 	{"id": "outpost_eave",       "name": "Outpost Overhang",   "short": "OUT EAVE",   "cat": "structure", "subcategory": "Roofs",    "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
 	{"id": "workbench",  "name": "Workbench",        "short": "BENCH", "cat": "station",   "subcategory": "Crafting", "cost": [2, 1, 0, 0, 0, 0], "snaps": [], "snap_rot": PI / 12.0},
+	{"id":"forge", "name":"Frontier Field Forge", "short":"FORGE", "cat":"station", "subcategory":"Crafting", "cost":[6,20,0,0,0,0], "parts":{"resin":4,"spore_leather":2}, "snaps":["surface_center"], "snap_rot":PI/12.0, "description":"Smelt Capwood ore with timber. Gather amber resin at Cinder roots and spore leather in the Gardens."},
 	{"id": "heater",     "name": "Heater",           "short": "HEAT",  "cat": "station",   "subcategory": "Heating", "cost": [0, 0, 0, 1, 1, 0], "snaps": [], "snap_rot": PI / 12.0},
 	{"id": "beacon",     "name": "Distress Beacon",  "short": "BEACON","cat": "station",   "subcategory": "Signals", "cost": [0, 0, 0, 1, 1, 0], "snaps": [], "snap_rot": PI / 12.0},
 	{"id": "core", "name": "Settlement Core", "short": "CORE", "cat": "station", "subcategory": "Settlement", "cost": [0, 0, 0, 2, 1, 0], "snaps": [], "snap_rot": PI / 12.0},
@@ -100,6 +102,8 @@ var aim_dismantle = null
 var ghost_ok_mat = StandardMaterial3D.new()
 var ghost_bad_mat = StandardMaterial3D.new()
 var furniture = preload("res://cabin_furniture.gd").new()
+var forge_model = preload("res://forge_model.gd").new()
+var forges = []
 var pbr_mats = {}
 var pbr_ready = false
 
@@ -783,6 +787,10 @@ func _hull_corner(parent, inner, variant):
 		_prod(parent, (toe if inner else peak) + drop, corner + drop, 0.065, "outpost_timber")
 
 func build_visuals(parent, id, is_ghost = false):
+	if id == "forge":
+		_init_pbr()
+		forge_model.build(self, parent, is_ghost)
+		return
 	if id in ["chest", "large_chest", "table", "chair", "log_rack", "outpost_cabinet", "outpost_rack", "outpost_bin"]:
 		_init_pbr()
 		furniture.model(self, parent, id, Storage.SIZES.get(id, Vector3.ZERO))
@@ -1463,6 +1471,10 @@ func build_colliders(body, id):
 	# Smooth surfaces for walking, solid rectangular construction and glazed walls.
 	# Everything else defaults to its assembled local shape, shared across placements.
 	match id:
+		"forge":
+			if not fitted_shapes.has(id):
+				fitted_shapes[id] = SurfaceCollision.from_faces(forge_model.meshes.Hearth.get_faces())
+			SurfaceCollision.attach(body, fitted_shapes[id])
 		"foundation":
 			_add_box_col(body, Vector3(0, -0.12, 0), Vector3(2.0, 0.24, 2.0))
 		"floor":
@@ -1686,10 +1698,9 @@ func validate_placement(d, p, rot_y, player_pos, bag):
 	if d.id == "core" and not world.rescued:
 		preview_reason = "Rescue Issa to unlock the Core"
 		return false
-	for i in 6:
-		if bag[i] < d.cost[i]:
-			preview_reason = "Need " + cost_text(d.cost)
-			return false
+	if not affordable(d, bag):
+		preview_reason = "Need " + cost_text(d.cost, d.get("parts", {}))
+		return false
 	preview_reason = world.build_limit(Vector2(p.x,p.z))
 	if preview_reason != "":
 		return false
@@ -1708,8 +1719,8 @@ func validate_placement(d, p, rot_y, player_pos, bag):
 		if not world.clear_for_build(p, 0.65):
 			preview_reason = "Obstructed"
 			return false
-	if d.id in Storage.SIZES:
-		var bounds = Storage.SIZES[d.id]
+	if d.id in Storage.SIZES or d.id == "forge":
+		var bounds = Storage.SIZES.get(d.id, Vector3(1.94, 1.48, 1.45))
 		var local_player = (player_pos - p).rotated(Vector3.UP, -rot_y)
 		if abs(local_player.x) < bounds.x * 0.5 + 0.32 and abs(local_player.z) < bounds.z * 0.5 + 0.32 and abs(local_player.y) < bounds.y:
 			preview_reason = "Too close to you"
@@ -1720,11 +1731,11 @@ func validate_placement(d, p, rot_y, player_pos, bag):
 		query.transform = Transform3D(Basis(Vector3.UP, rot_y), to_global(p + Vector3.UP * bounds.y * 0.5))
 		query.collision_mask = 2 | Storage.RACK_TARGET
 		if not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty():
-			preview_reason = "Leave space for storage"
+			preview_reason = "Leave space for the forge" if d.id == "forge" else "Leave space for storage"
 			return false
 	# Prevent duplicate overlap in the same slot
 	for existing in pieces:
-		if d.id in ["core", "bed"] and existing.id in ["heater", "workbench", "beacon", "core", "bed"] and existing.pos.distance_to(p) < 1.05:
+		if d.id in ["core", "bed"] and existing.id in ["heater", "workbench", "beacon", "core", "bed", "forge"] and existing.pos.distance_to(p) < 1.05:
 			preview_reason = "Leave room between stations"
 			return false
 		if existing.pos.distance_to(p) < 0.22 and _same_slot_group(existing.id, d.id):
@@ -1779,6 +1790,10 @@ func place_piece(id, p, rot_y):
 		rec.merge({"title":piece_def(id).name, "stock":Inventory.empty(Inventory.STORAGE[id])})
 		containers.append(rec)
 		Storage.add_target(rec)
+	elif id == "forge":
+		forge_model.fit(rec)
+		Forge.install(rec)
+		forges.append(rec)
 	elif id == "core":
 		rec.merge({"title": "Settlement %02d" % (cores.size()+1), "tier": 0, "active": false, "region": world.wilds.index_at(Vector2(p.x,p.z))})
 		cores.append(rec)
@@ -1796,6 +1811,9 @@ func place_piece(id, p, rot_y):
 func remove_piece(rec):
 	if not rec or not (rec in pieces):
 		return null
+	if rec.id == "forge":
+		if rec.queued + rec.ready > 0: return null
+		forges.erase(rec)
 	if rec.has("stock"):
 		if Inventory.used(rec.stock) > 0: return null
 		containers.erase(rec)
@@ -1822,6 +1840,7 @@ func clear_all():
 		if is_instance_valid(rec.node):
 			rec.node.queue_free()
 	pieces.clear()
+	forges.clear()
 	cores.clear()
 	beds.clear()
 	containers.clear()
@@ -1888,6 +1907,8 @@ func serialize():
 		})
 		if rec.has("stock"):
 			arr[-1].merge({"title":rec.title, "stock":rec.stock.duplicate(true)})
+		elif rec.id == "forge":
+			arr[-1].merge({"queued":rec.queued, "ready":rec.ready, "due":rec.due})
 		elif rec.id == "core":
 			arr[-1].merge({"title": rec.title, "tier": rec.tier})
 	return arr
@@ -1905,15 +1926,29 @@ func deserialize(arr):
 				rec.stock = Inventory.decode(row.get("stock", rec.stock))
 				Inventory.fit_storage(rec)
 				Storage.update_fill(world, rec)
+			elif rec.id == "forge":
+				rec.queued = int(row.queued)
+				rec.ready = int(row.ready)
+				rec.due = float(row.due)
+				Forge.light(rec)
 			elif rec.id == "core":
 				rec.title = row.get("title",rec.title)
 				rec.tier = int(row.get("tier",0))
 	refresh_wall_ends()
 
-func cost_text(cost):
+func affordable(d, supply):
+	for i in 6:
+		if supply[i] < d.cost[i]: return false
+	for key in d.get("parts", {}):
+		if get_parent().inventory.stash(key) < d.parts[key]: return false
+	return true
+
+func cost_text(cost, extra = {}):
 	var names = ["timber", "stone", "reed", "alloy", "crystal", "hide"]
 	var parts = []
 	for i in 6:
 		if cost[i] > 0:
 			parts.append(str(cost[i]) + " " + names[i])
+	for key in extra:
+		parts.append(str(extra[key]) + " " + get_parent().inventory.defs[key].name.to_lower())
 	return ", ".join(parts)
