@@ -34,7 +34,10 @@ var pebble
 var strands=[]
 var bent={}
 var better
+const Guards=preload("res://models/cinder_shields.res")
 var shell
+var guard_paint=ShaderMaterial.new()
+var current_guard=""
 var guard=0.
 # The two halves of raising the spear to block
 var lift=0.
@@ -46,6 +49,16 @@ var stir=0.
 var before=null
 var clock=0.
 var struck=Vector3(0,0,-3.)
+
+func show_guard(id):
+ if current_guard==id: return
+ current_guard=id
+ if id=="shell_guard":
+  shell.mesh=preload("res://models/shell_guard.res")
+  shell.material_override=preload("res://beast.gd").coat("shell_guard",false)
+ else:
+  shell.mesh=Guards.get_meta(id)
+  shell.material_override=guard_paint
 
 static func look(kind):
  if looks.is_empty():
@@ -75,8 +88,7 @@ func setup(combat):
   c.view.add_child(arms[s])
  c.view.add_child(band)
  shell=MeshInstance3D.new()
- shell.mesh=preload("res://models/shell_guard.res")
- shell.material_override=preload("res://beast.gd").coat("shell_guard",false)
+ guard_paint.shader=preload("res://cinder_armor.gdshader")
  c.view.add_child(shell)
  # Broaden the cutter housing and lengthen its handle. Keep the nozzle
  # at the same depth so the beam still meets the muzzle.
@@ -121,8 +133,13 @@ func hold(side,on,at=Transform3D(),key="shaft",straight=false,elbow=Vector3.ZERO
   band.transform=frame*Transform3D(Basis(Vector3.BACK,atan2(-up.x,up.y)),Vector3.ZERO)
   band.update_link(c.g)
   if shell.visible:
+   show_guard(c.shield_id())
    var out=frame.basis.inverse()*(to_view.basis*Vector3(-.25,.45,-1.))
-   shell.transform=frame*Transform3D(Basis(Vector3.BACK,atan2(-out.x,out.y)).scaled_local(Vector3(1.98,1.98,.79)),Vector3(0,0,.087))
+   var turn=Basis(Vector3.BACK,atan2(-out.x,out.y))
+   if current_guard=="shell_guard":
+    shell.transform=frame*Transform3D(turn.scaled_local(Vector3(1.98,1.98,.79)),Vector3(0,0,.087))
+   else:
+    shell.transform=frame*Transform3D(turn,turn*Vector3(0,.122,.074))
 
 func shift(node,p,turn=Vector3.ZERO):
  node.position=p

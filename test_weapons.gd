@@ -13,6 +13,10 @@ func verify(g):
   bench.select(ids.find(id))
   assert(bench.craft() and f.held==i and not bench.craft())
   assert(inv.assign_key(i,id))
+  if i in [f.BOW,f.MAUL]:
+   assert(inv.worn("Off hand")=="" and inv.total(inv.slots,"shell_guard")==1)
+   assert(not inv.wear("shell_guard"))
+  if i==f.ALLOY_SPEAR: assert(inv.wear("shell_guard"))
   assert(f.guard_active()==(i in [f.HATCHET,f.ALLOY_SPEAR]))
   assert(preload("res://item_icons.gd").has(id))
  bench.select(ids.find("arrow"))

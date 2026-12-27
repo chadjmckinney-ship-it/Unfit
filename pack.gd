@@ -8,7 +8,12 @@ const INK=Color("071a25")
 const TILE=Color("102c3b")
 const EDGE=Color("234553")
 const FILTERS=["All","Materials","Food","Drinks","Gear","Special"]
-const TABS=["Inventory","Character","Crafting","Field journal"]
+const TABS=["Inventory","Character","Crafting","Field journal","Equipment"]
+const PREVIEW=Rect2(51,106,443,505)
+var preview
+var turning=false
+var rack_offset=0
+var rack_items=[]
 var g
 var inv
 var hud
@@ -92,6 +97,7 @@ func open(storage=null):
  inv=g.inventory
  inv.sync()
  box=storage
+ turning=false
  tab=0
  filter=0
  selected=[]
@@ -186,7 +192,7 @@ func resolve_food(index):
  var request=pending_food
  pending_food={}
  pressed=[]
- search.show()
+ search.visible=tab!=4
  title.visible=box!=null and box.id!="drop"
  if index>=0 and index<g.food.active.size():
   var d=g.food.def(request.id)
@@ -196,6 +202,34 @@ func resolve_food(index):
   else: notify("No "+d.name.to_lower()+" in your pack.")
  if request.from_play: close()
  queue_redraw()
+
+func preview_mode():
+ return tab==4 and not box and pending_food.is_empty()
+
+func preview_input(e):
+ if not preview_mode() or not options.is_empty() or binding!="": return false
+ if e is InputEventMouseMotion:
+  if turning:
+   preview.spin((pointer.x-press_point.x)*.013)
+   press_point=pointer
+   return true
+  return false
+ if not e is InputEventMouseButton: return false
+ if turning and not e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
+  turning=false
+  return true
+ if not e.pressed or pressed or dragging: return false
+ var wheel=int(e.button_index==MOUSE_BUTTON_WHEEL_UP)-int(e.button_index==MOUSE_BUTTON_WHEEL_DOWN)
+ if wheel and Rect2(496,140,218,476).has_point(pointer):
+  rack_offset=clampi(rack_offset-wheel,0,maxi(0,ceili(rack_items.size()/3.)-6))
+  return true
+ if not PREVIEW.has_point(pointer): return false
+ if wheel: preview.magnify(preview.zoom+wheel*.15)
+ elif e.button_index==MOUSE_BUTTON_LEFT:
+  turning=true
+  press_point=pointer
+ elif e.button_index==MOUSE_BUTTON_RIGHT: preview.reset()
+ return true
 
 func swap_input(e):
  if e is InputEventKey and e.pressed and not e.echo:
@@ -237,14 +271,16 @@ func handle(e):
    if binding!="": finish_binding(key)
    elif stack(ref) and ref[0] in ["gear","pack","hot"]: bind_key(ref,key)
    else: activate(["hot",key])
-  elif e.keycode==KEY_F and e.ctrl_pressed: search.grab_focus()
+  elif e.keycode==KEY_F and e.ctrl_pressed and search.visible: search.grab_focus()
   return true
  if e is InputEventMouseMotion:
   pointer=(e.position-position)/scale
+  if preview_input(e): return true
   if not pressed.is_empty() and pointer.distance_to(press_point)>5 and stack(pressed): dragging=true
   return dragging
  if not e is InputEventMouseButton: return false
  pointer=(e.position-position)/scale
+ if preview_input(e): return true
  if e.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
   if tab==2 and pointer.x>=728 and g.RECIPES.size()>8:
    if e.pressed: change_page(1 if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1)
@@ -262,7 +298,7 @@ func handle(e):
   options=[]
   return true
  if not e.pressed and not dragging and pressed.is_empty(): return false
- if not dragging and ((title.visible and title.get_rect().has_point(pointer)) or search.get_rect().has_point(pointer) or (scroll.visible and scroll.get_rect().has_point(pointer))):
+ if not dragging and ((title.visible and title.get_rect().has_point(pointer)) or (search.visible and search.get_rect().has_point(pointer)) or (scroll.visible and scroll.get_rect().has_point(pointer))):
   if not e.pressed: pressed=[]
   return false
  if e.pressed:
@@ -341,8 +377,24 @@ func click(ref,double_click):
  var key=ref[1]
  match ref[0]:
   "close": close()
+  "rotate":
+   if key==0: preview.reset()
+   else: preview.spin(key*PI/4.)
+  "rack":
+   rack_offset=clampi(rack_offset+key,0,maxi(0,ceili(rack_items.size()/3.)-6))
   "tab":
    tab=key
+   turning=false
+   search.visible=tab!=4
+   if tab==4:
+    search.release_focus()
+    scroll.hide()
+    rack_offset=0
+    if preview==null:
+     preview=preload("res://armor_preview.gd").new()
+     add_child(preview)
+     preview.setup()
+    preview.reset()
    selected=[]
    if tab==2 and g.builder.nearest_piece(g.pos,"workbench",3.2):
     close()
@@ -596,14 +648,26 @@ func _draw():
  panel(Rect2(26,18,1228,684),Color("071924fc"),EDGE,10)
  draw_rect(Rect2(54,18,135,3),ICE)
  tag(53,50,"AUTUMN STAR   /   FIELD KIT",ICE)
- txt(51,85,"Your pack",31,TEXT,hud.bold)
+ txt(51,85,"Equipment" if tab==4 else "Your pack",31,TEXT,hud.bold)
  if box:
   tag(751,74,"CARGO TRANSFER   /   "+("NEARBY" if box.id=="drop" else "SETTLEMENT" if box in inv.network() else "LOCAL"),ICE)
  else:
-  var x=365
+  var x=322
   for i in TABS.size():
-   button(Rect2(x+i*163,42,154,42),TABS[i],["tab",i],tab==i)
+   var index=[0,4,1,2,3][i]
+   button(Rect2(x+i*158,42,149,42),TABS[index],["tab",index],tab==index)
  button(Rect2(1126,42,100,42),"Close  ×",["close",0])
+ if preview_mode(): fitting_room()
+ else: draw_pack()
+ panel(Rect2(728,98,499,580),Color("0c2330"),EDGE,7)
+ if box: draw_box()
+ elif tab==1: character()
+ elif tab==2: recipes()
+ elif tab==3: journal()
+ else: equipment()
+ overlays()
+
+func draw_pack():
  button(Rect2(312,103,89,37),"Sort",["sort","pack"])
  var kg=inv.max_kg()
  var col=RED if inv.weight>kg else ICE
@@ -628,12 +692,8 @@ func _draw():
  if binding!="": hint="Choose a toolbar slot or press 1–9 or 0     •     Esc cancels"
  tag(52,596,hint,ICE if binding!="" else (RED if inv.weight>kg else DIM),647)
  for i in inv.hotbar.size(): tile(Rect2(52+i*64,610,58,66),["hot",i],inv.key_label(i))
- panel(Rect2(728,98,499,580),Color("0c2330"),EDGE,7)
- if box: draw_box()
- elif tab==1: character()
- elif tab==2: recipes()
- elif tab==3: journal()
- else: equipment()
+
+func overlays():
  if not pending_food.is_empty():
   draw_food_choice()
   return
@@ -703,6 +763,41 @@ func draw_box():
  button(Rect2(928,581,279,43),"Deposit Matching",["bulk","store"])
  tag(750,653,"E / TAB   CLOSE     •     SHIFT-CLICK   TRANSFER")
 
+func fitting_room():
+ var ids=[]
+ for slot in preview.SLOTS: ids.append(inv.worn(slot))
+ preview.dress(ids)
+ panel(PREVIEW,Color("102b38"),EDGE,8)
+ for i in 14:
+  draw_circle(PREVIEW.get_center()-Vector2(0,18),210-i*12,Color("51879608"))
+ draw_set_transform(Vector2(273,576),0.,Vector2(1.,.1))
+ draw_circle(Vector2.ZERO,140,Color("07151f96"))
+ draw_set_transform(Vector2.ZERO)
+ draw_texture_rect(preview.get_texture(),PREVIEW,false)
+ tag(66,132,"TITAN",ICE)
+ button(Rect2(61,625,48,40),"‹",["rotate",-1])
+ button(Rect2(116,625,78,40),"Reset",["rotate",0])
+ button(Rect2(201,625,48,40),"›",["rotate",1])
+ txt(260,651,"Drag to rotate  /  Wheel to zoom",14,DIM)
+ rack_items=[]
+ for i in inv.slots.size():
+  var s=inv.slots[i]
+  if s and s[0] in inv.EQUIP: rack_items.append(["pack",i])
+ tag(508,129,"GEAR IN PACK",ICE)
+ txt(652,129,rack_items.size(),14,DIM,hud.mono,54,HORIZONTAL_ALIGNMENT_RIGHT)
+ var limit=maxi(0,ceili(rack_items.size()/3.)-6)
+ rack_offset=mini(rack_offset,limit)
+ for i in 18:
+  var r=Rect2(507+(i%3)*69,148+(i/3)*74,63,67)
+  var index=rack_offset*3+i
+  if index<rack_items.size(): tile(r,rack_items[index])
+  else: panel(r,Color("0b2230"),EDGE)
+ if limit>0:
+  button(Rect2(508,599,96,32),"Up",["rack",-1])
+  button(Rect2(611,599,96,32),"Down",["rack",1])
+ if binding!="": tag(508,651,"Press 1-9 or 0",GOLD)
+ else: txt(507,653,"Double-click to swap",15,DIM)
+
 func equipment():
  var count=0
  for slot in Gear.WORN:
@@ -748,11 +843,21 @@ func equipment():
  else: details(s)
 
 func summary():
+ if preview_mode():
+  tag(751,414,"ARMOR & DEFENSE",ICE)
+  var f=g.combat
+  readout([["Damage reduction","%d%%"%f.damage_reduction()],
+   ["Spore resistance","%d%%"%Gear.bonus(inv,"Spore resistance")],
+   ["Knockback resistance","%d%%"%Gear.bonus(inv,"Knockback resist")],
+   ["Cold resistance",cold_rating()],["Block strength","%d%%"%f.block_strength()],
+   ["Block cost","%d stamina"%f.block_cost()],["Parry window","%.2f s"%f.parry_window()]],444)
+  txt(751,650,"Shield unavailable with this weapon." if inv.off_hand_busy() else "Select gear in your pack to compare.",16,DIM)
+  return
  tag(751,414,"SUIT READOUT",ICE)
  var rows=[["Health","%d / %d"%[g.combat.health,g.combat.max_health()]],["Stamina","%d / %d"%[g.stamina,g.food.max_stamina()]],["Damage reduction","%d%%"%g.combat.damage_reduction()],["Cold resistance",cold_rating()],["Scan range","%d m"%g.scan_range()]]
  readout(rows,446)
  if inv.off_hand_busy():
-  txt(751,607,"Both hands in use. Switch to restore your off hand.",16,GOLD)
+  txt(751,607,"Switch to a one-handed weapon to use a shield.",16,GOLD)
  else:
   txt(751,607,"Select gear in your pack to compare its stats.",16,DIM)
  txt(751,640,"Double-click to equip or remove gear.",16,DIM)
@@ -772,7 +877,8 @@ func comparison(id):
  var busy=slot=="Off hand" and inv.off_hand_busy()
  tag(750,414,slot.to_upper()+"   /   COMPARE",ICE)
  if id in Gear.TWO_HANDED: tag(750,444,"TWO HANDS",GOLD)
- if Gear.AMMO.has(id): tag(750,468,"Uses "+inv.defs[Gear.AMMO[id]].name.to_lower(),DIM)
+ if id in Gear.CLEAR_ARM and inv.worn("Off hand")!="": tag(750,468,"Stows shield",GOLD)
+ elif Gear.AMMO.has(id): tag(750,468,"Uses "+inv.defs[Gear.AMMO[id]].name.to_lower(),DIM)
  for col in 2:
   var item=current if col==0 else id
   var x=993+col*150
@@ -816,7 +922,7 @@ func details(s):
    var effect="Refreshes " if drink.id==id else "Replaces "
    info+="\n"+effect+g.food.def(drink.id).name+"  /  "+hud.clock(ceili(drink.left))+" left"
  if selected[0]=="ammo": info="The bow uses one arrow per shot directly from your pack." if selected[1]=="arrow" else "The sling uses one stone per shot directly from your pack."
- if id=="shell_guard" and inv.off_hand_busy(): info="Paused while both hands are busy. Switch to a one-handed weapon or cutter to use the guard again."
+ if Gear.slot(id)=="Off hand" and inv.off_hand_busy(): info="Blocking paused while both hands are busy. "+d.desc
  draw_multiline_string(hud.regular,Vector2(751,507),info,HORIZONTAL_ALIGNMENT_LEFT,445,17,4,DIM)
  tag(751,590,"%.2f kg each     /     %d per stack"%[d.kg,d.limit])
  var choices=actions(selected)
@@ -850,7 +956,7 @@ func character():
   txt(x,579,hud.clock(ceili(m.left)),15,ink,hud.mono,146,HORIZONTAL_ALIGNMENT_CENTER)
   draw_rect(Rect2(x+8,587,130,3),EDGE)
   draw_rect(Rect2(x+8,587,130*clampf(m.left/d.secs,0.,1.),3),ink)
- button(Rect2(751,610,455,46),"Manage equipment",["tab",0])
+ button(Rect2(751,610,455,46),"Manage equipment",["tab",4])
 
 func change_page(direction):
  recipe_page=clampi(recipe_page+direction,0,(g.RECIPES.size()-1)/8)

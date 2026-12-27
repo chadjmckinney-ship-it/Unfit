@@ -17,7 +17,10 @@ const CABINETS=["cupboard","outpost_cabinet"]
 const CHESTS=["chest","large_chest"]
 const Gear=preload("res://equipment.gd")
 const EQUIP=Gear.SLOT
-const GEAR_KG={"canopy_bow":1.2,"alloy_spear":2.,"cinder_hatchet":1.4,"breaker_maul":5.,"cutter_mk2":.8,"scanner_mk2":.3,"hide_vest":3.,"hide_cloak":2.,"field_pack":1.,"shell_guard":2.5,"spear":1.5,"sling":.4,"grader":3.}
+const GEAR_KG={
+ "scout_hood":0.8,"scout_vest":2.4,"scout_legs":1.6,"scout_boots":1.1,"canopy_buckler":1.5,
+ "amber_helm":1.8,"amber_plate":5.8,"amber_legs":3.4,"amber_boots":2.1,"amber_shield":4.5,
+ "canopy_bow":1.2,"alloy_spear":2.,"cinder_hatchet":1.4,"breaker_maul":5.,"cutter_mk2":.8,"scanner_mk2":.3,"hide_vest":3.,"hide_cloak":2.,"field_pack":1.,"shell_guard":2.5,"spear":1.5,"sling":.4,"grader":3.}
 var g
 var defs={}
 var slots=[]
@@ -202,6 +205,9 @@ func off_hand_busy():
 func accepts_gear(slot,id):
  return Gear.slot(id)==slot and slot!="" and slot!="Relay" and not (slot=="Off hand" and off_hand_busy())
 
+func displaced_guard(id):
+ return worn("Off hand") if id in Gear.CLEAR_ARM else ""
+
 # Only commit the exchange once the old item and any displaced cargo fit.
 func exchange(slot,id,source=-1,destination=-1):
  var old=worn(slot)
@@ -222,6 +228,10 @@ func exchange(slot,id,source=-1,destination=-1):
   var target=destination if destination>=0 else source
   if target>=0 and target<next.size() and not next[target]: next[target]=[old,1]
   elif insert(next,old,1)>0: return false
+ var shield=displaced_guard(id)
+ if shield!="":
+  if insert(next,shield,1)>0: return false
+  g.gear.erase(shield)
  slots.assign(next)
  g.gear.erase(old)
  if id in EQUIP: g.gear[id]=true
@@ -251,10 +261,12 @@ func craft_gear(r):
  var old=worn(slot)
  var stow=not accepts_gear(slot,r.id)
  var output=r.id if stow else (old if old in EQUIP else "")
- if not pay(need,output,1 if output!="" else 0):
+ var shield=displaced_guard(r.id)
+ if not pay(need,output,1 if output!="" else 0,false,-1,shield):
   g.say("Make room in your pack for the gear swap.",3.,"WORKBENCH")
   return false
  if not stow:
+  if shield!="": g.gear.erase(shield)
   g.gear.erase(old)
   g.gear[r.id]=true
   if slot=="Main hand": g.combat.equip(r.id)
@@ -263,12 +275,15 @@ func craft_gear(r):
  return true
 
 # Legacy saves marked each crafted weapon equipped. Keep the saved hand and
-# move the rest into real pack slots, using a recoverable cargo bag if full.
+# stow extra weapons and incompatible shields, using a cargo bag if full.
 func restore_equipment():
  var overflow=false
  var active=worn("Main hand")
  for id in EQUIP:
-  if EQUIP[id]!="Main hand" or id==active or not g.has_gear(id): continue
+  if not g.has_gear(id): continue
+  var spare=EQUIP[id]=="Main hand" and id!=active
+  var incompatible=EQUIP[id]=="Off hand" and active in Gear.CLEAR_ARM
+  if not spare and not incompatible: continue
   g.gear.erase(id)
   if insert(slots,id,1)>0:
    leave(id,1)
@@ -460,7 +475,7 @@ func stored_anywhere(id):
   if total(box.stock,id)>0: return true
  return false
 
-func pay(need,output="",quantity=0,pack_only=false,preferred=-1):
+func pay(need,output="",quantity=0,pack_only=false,preferred=-1,displaced=""):
  sync()
  var boxes=[] if pack_only else network()
  var next=slots.duplicate(true)
@@ -479,6 +494,7 @@ func pay(need,output="",quantity=0,pack_only=false,preferred=-1):
    if left>available: return false
    rest[id]=left
  if quantity>0 and insert(next,output,quantity)>0: return false
+ if displaced!="" and insert(next,displaced,1)>0: return false
  for id in rest:
   var left=rest[id]
   for box in boxes:

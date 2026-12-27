@@ -10,7 +10,16 @@ var material=ShaderMaterial.new()
 var meshes={}
 var picked={}
 var ore=preload("res://alloy_deposits.gd").new()
-var exposure=0.
+# Both the ambient haze and local spore clouds add to this meter.
+# Resist only incoming doses. Purging and save restoration are unmodified.
+var wearer
+var dose=0.
+var exposure:
+ get: return dose
+ set(value):
+  if value>dose and wearer:
+   value=dose+(value-dose)*(1.-wearer.Gear.bonus(wearer,"Spore resistance")*.01)
+  dose=clampf(value,0.,1.)
 var concentration=0.
 var density=0.
 var garden=0.
@@ -47,7 +56,7 @@ func tick(g,dt):
  var mist=habitat.banks.get_noise_2d(p.x+115.,p.y+337.)
  concentration=density*garden*smoothstep(-.09,.32,mist)
  if g.shelter.sheltered or g.trip.active_station(): concentration=0.
- exposure=clampf(exposure+dt*lerpf(-.043,.048,concentration),0.,1.)
+ exposure+=dt*lerpf(-.043,.048,concentration)
  if exposure>.16 and not announced:
   announced=true
   g.say("These spores would shut down an Orrun’s lungs. Yours are irritated. Step out of the gold haze to catch your breath.",7.)
@@ -67,8 +76,8 @@ func restore(wild,data):
   if keys is Array:
    for key in keys:
     if key is String and key.length()<32: picked[key]=true
-  var dose=data.get("dose",0.)
-  if (dose is float or dose is int) and is_finite(dose): exposure=clampf(dose,0.,1.)
+  var saved=data.get("dose",0.)
+  if (saved is float or saved is int) and is_finite(saved): dose=clampf(saved,0.,1.)
   announced=data.get("warned") is bool and data.warned
  for tile in wild.tiles.values()+wild.rim_tiles.values():
   for item in tile.crops:

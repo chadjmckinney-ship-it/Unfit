@@ -23,11 +23,9 @@ const MELEE={
  HATCHET:{"reach":2.1,"swing":.36,"hit":.16,"by":"hatchet"},
  MAUL:{"reach":2.65,"swing":.96,"hit":.48,"by":"maul"}}
 const BLOCK_COST=Gear.BASE["Block cost"]
-# A Shardback shell on the off arm: cheaper blocks that stop more
-const GUARD_COST=Gear.STATS.shell_guard["Block cost"]
-const GUARD_LEAK=(100-Gear.STATS.shell_guard["Block strength"])*.01
-# Raise the block this soon before a bite to turn it aside
-const PARRY=.25
+# Charges that allow shield protection read the equipped guard's leakage.
+var GUARD_LEAK:
+ get: return (100-block_strength())*.01
 const DODGE_COST=12.
 const DODGE_TIME=.32
 const DODGE_SPEED=11.
@@ -74,9 +72,16 @@ func setup(game):
  pose(0.)
 
 func max_health(): return BASE_HEALTH+g.food.total("health")
-func guard_active(): return g.has_gear("shell_guard") and not g.inventory.off_hand_busy()
-func block_cost(): return GUARD_COST if guard_active() else BLOCK_COST
-func damage_reduction(): return Gear.STATS.hide_vest["Damage reduction"] if g.has_gear("hide_vest") else 0
+func shield_id():
+ return "" if g.inventory.off_hand_busy() else g.inventory.worn("Off hand")
+
+func guard_active(): return shield_id()!=""
+func guard_stats(): return Gear.STATS.get(shield_id(),Gear.BASE)
+func block_cost(): return guard_stats()["Block cost"]
+func block_strength(): return guard_stats()["Block strength"]
+func parry_window(): return guard_stats()["Parry window"]
+func damage_reduction(): return Gear.protection(Gear.bonus(g.inventory,"Damage reduction"))
+func shove_scale(): return 1.-Gear.bonus(g.inventory,"Knockback resist")*.01
 func has(id): return id=="cutter" or g.has_gear(id)
 
 func select(i):
@@ -105,7 +110,7 @@ func tick(dt):
  kick=kick.lerp(Vector3.ZERO,min(1.,dt*9.))
  if shove!=Vector3.ZERO:
   # Rising ground and walls turn it, they don't end it
-  var into=g.player.move_and_collide(shove*dt)
+  var into=g.player.move_and_collide(shove*dt*shove_scale())
   if into: g.player.move_and_collide(into.get_remainder().slide(into.get_normal()))
   g.pos=g.player.position-g.position
   shove=shove.move_toward(Vector3.ZERO,dt*24.)
@@ -332,7 +337,7 @@ func take(amount,from,heavy=false,leak=.5):
  since_hit=0.
  var facing=g.aim.dot(d.normalized())>.3
  var hands=g.pos+Vector3.UP*1.35+g.aim*.9
- if blocking and facing and guard_age<=PARRY and not heavy:
+ if blocking and facing and guard_age<=parry_window() and not heavy:
   g.creatures.sound("clang")
   burst(hands,"fff0b0",14,4.5)
   kick=Vector3(.02,0,0)
@@ -346,7 +351,7 @@ func take(amount,from,heavy=false,leak=.5):
  var effort=block_cost()*(2. if heavy else 1.)
  if blocking and g.stamina>=effort and facing:
   g.stamina-=effort
-  amount*=leak if heavy else (GUARD_LEAK if guard_active() else .25)
+  amount*=leak if heavy else GUARD_LEAK
   result="blocked"
   g.creatures.sound("clang")
   burst(hands,"ffd489",6)

@@ -4,13 +4,28 @@ extends RefCounted
 const WORN=["Head","Body","Legs","Boots","Cape","Pack"]
 const HANDS=["Main hand","Off hand","Ammo"]
 const SUIT=["Visor","Cutter mod","Relay"]
-const SLOT={"cutter_mk2":"Cutter mod","scanner_mk2":"Visor","hide_vest":"Body",
+const SLOT={
+ "scout_hood":"Head","scout_vest":"Body","scout_legs":"Legs","scout_boots":"Boots","canopy_buckler":"Off hand",
+ "amber_helm":"Head","amber_plate":"Body","amber_legs":"Legs","amber_boots":"Boots","amber_shield":"Off hand",
+ "cutter_mk2":"Cutter mod","scanner_mk2":"Visor","hide_vest":"Body",
  "hide_cloak":"Cape","field_pack":"Pack","shell_guard":"Off hand",
  "canopy_bow":"Main hand","alloy_spear":"Main hand","cinder_hatchet":"Main hand","breaker_maul":"Main hand",
  "spear":"Main hand","sling":"Main hand","grader":"Main hand"}
+# The bowstring and the maul swing need a completely bare off arm.
+const CLEAR_ARM=["canopy_bow","breaker_maul"]
 const TWO_HANDED=["sling","grader","canopy_bow","breaker_maul"]
 const AMMO={"sling":"stone","canopy_bow":"arrow"}
 const STATS={
+ "scout_hood":{"Damage reduction":3,"Spore resistance":20},
+ "scout_vest":{"Damage reduction":20,"Spore resistance":15},
+ "scout_legs":{"Damage reduction":5,"Spore resistance":10},
+ "scout_boots":{"Damage reduction":2,"Spore resistance":5},
+ "canopy_buckler":{"Damage reduction":2,"Block strength":85,"Block cost":4,"Parry window":0.4},
+ "amber_helm":{"Damage reduction":5,"Knockback resist":3},
+ "amber_plate":{"Damage reduction":25,"Knockback resist":8},
+ "amber_legs":{"Damage reduction":8,"Knockback resist":6},
+ "amber_boots":{"Damage reduction":4,"Knockback resist":8},
+ "amber_shield":{"Damage reduction":4,"Block strength":95,"Block cost":6,"Parry window":0.25},
  "canopy_bow":{"Damage":32,"Stamina cost":7,"Attack delay":.48},
  "alloy_spear":{"Damage":28,"Stamina cost":8,"Attack delay":.62},
  "cinder_hatchet":{"Damage":22,"Stamina cost":5,"Attack delay":.4},
@@ -20,17 +35,30 @@ const STATS={
  "scanner_mk2":{"Scan range":55},
  "field_pack":{"Pack slots":56,"Carry limit":400},
  "cutter_mk2":{"Gather speed":2,"Bonus yield":2},
- "shell_guard":{"Block strength":90,"Block cost":5},
+ "shell_guard":{"Block strength":90,"Block cost":5,"Parry window":.25},
  "grader":{"Stamina cost":preload("res://grader.gd").STAMINA_COST},
  "spear":{"Damage":15,"Stamina cost":6,"Attack delay":.6},
  "sling":{"Damage":10,"Stamina cost":0,"Attack delay":.9},
 }
 # Values on an unmodified suit, used when comparing against an empty slot.
 const BASE={"Scan range":32,"Pack slots":40,"Carry limit":300,"Gather speed":1,
- "Block strength":75,"Block cost":10}
-const UNITS={"Damage reduction":"%","Cold protection":"%","Block strength":"%",
+ "Block strength":75,"Block cost":10,"Parry window":.25}
+const UNITS={"Parry window":" s","Spore resistance":"%","Knockback resist":"%","Damage reduction":"%","Cold protection":"%","Block strength":"%",
  "Scan range":" m","Carry limit":" kg","Weight":" kg","Gather speed":"x","Attack delay":" s"}
 const LOWER=["Weight","Block cost","Stamina cost","Attack delay"]
+
+# Only worn pieces contribute, including mixed sets. Above 50 points
+# each additional point buys less protection, with a hard ceiling at 80%.
+static func protection(points):
+ if points<=50: return points
+ return mini(80,50+roundi(30.*(points-50)/(points-20.)))
+
+static func bonus(inv,key):
+ var total=0
+ for part in ["Head","Body","Legs","Boots","Off hand"]:
+  var id=inv.worn(part)
+  if id!="": total+=STATS[id].get(key,0)
+ return total
 
 static func slot(id):
  if id=="cutter": return "Main hand"

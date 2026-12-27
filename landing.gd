@@ -32,7 +32,17 @@ const RECIPES=[
  {"id":"alloy_spear","group":"Weapons","name":"Alloy Spear","desc":"28 damage, 8 stamina. A long thrust that keeps your shield available.","cost":[3,0,0,2,0,0],"parts":{"hardcap":1,"spore_leather":1},"line":"You kept the stick. You upgraded the point. I should have predicted that."},
  {"id":"cinder_hatchet","group":"Weapons","name":"Cinder Hatchet","desc":"22 damage, 5 stamina. Quick one-handed chops at close range.","cost":[2,0,0,2,0,0],"parts":{"hardcap":2,"spore_leather":1},"line":"I see we’ve reached the part of survival where you want something with a better grip."},
  {"id":"breaker_maul","group":"Weapons","name":"Breaker Maul","desc":"55 damage, 16 stamina. A slow two-handed strike with heavy knockback.","cost":[5,0,0,4,0,0],"parts":{"hardcap":3,"spore_leather":2},"line":"I calculated the force of that swing. Please keep it away from the reactor."},
- {"id":"arrow","group":"Weapons","name":"Arrows ×12","quantity":12,"desc":"A dozen alloy-tipped arrows for the Canopy Bow. Fires from your pack.","cost":[2,0,0,1,0,0]}]
+ {"id":"arrow","group":"Weapons","name":"Arrows ×12","quantity":12,"desc":"A dozen alloy-tipped arrows for the Canopy Bow. Fires from your pack.","cost":[2,0,0,1,0,0]},
+ {"id":"scout_hood","group":"Armor","name":"Scout Hood","desc":"3% less damage. 20% slower spore buildup.","cost":[0,0,0,0,0,0],"parts":{"hardcap":1,"spore_leather":2,"resin":1}},
+ {"id":"scout_vest","group":"Armor","name":"Scout Vest","desc":"20% less damage. 15% slower spore buildup.","cost":[0,0,0,0,0,0],"parts":{"hardcap":3,"spore_leather":4,"resin":2}},
+ {"id":"scout_legs","group":"Armor","name":"Scout Leggings","desc":"5% less damage. 10% slower spore buildup.","cost":[0,0,0,0,0,0],"parts":{"hardcap":2,"spore_leather":3,"resin":1}},
+ {"id":"scout_boots","group":"Armor","name":"Scout Boots","desc":"2% less damage. 5% slower spore buildup.","cost":[0,0,0,0,0,0],"parts":{"hardcap":1,"spore_leather":2,"resin":1}},
+ {"id":"canopy_buckler","group":"Armor","name":"Canopy Buckler","desc":"2% armor. 85% block for 4 stamina. 0.40 s parry window.","cost":[0,0,0,1,0,0],"parts":{"hardcap":2,"spore_leather":1,"resin":1}},
+ {"id":"amber_helm","group":"Armor","name":"Amberguard Helm","desc":"5% less damage. 3% less knockback.","cost":[0,0,0,1,0,0],"parts":{"hardcap":2,"spore_leather":1,"resin":2}},
+ {"id":"amber_plate","group":"Armor","name":"Amberguard Plate","desc":"25% less damage. 8% less knockback.","cost":[0,0,0,3,0,0],"parts":{"hardcap":5,"spore_leather":2,"resin":4}},
+ {"id":"amber_legs","group":"Armor","name":"Amberguard Greaves","desc":"8% less damage. 6% less knockback.","cost":[0,0,0,2,0,0],"parts":{"hardcap":3,"spore_leather":2,"resin":3}},
+ {"id":"amber_boots","group":"Armor","name":"Amberguard Boots","desc":"4% less damage. 8% less knockback.","cost":[0,0,0,1,0,0],"parts":{"hardcap":2,"spore_leather":2,"resin":2}},
+ {"id":"amber_shield","group":"Armor","name":"Amberguard Shield","desc":"4% armor. 95% block for 6 stamina. 0.25 s parry window.","cost":[0,0,0,3,0,0],"parts":{"hardcap":4,"spore_leather":1,"resin":3}}]
 const INTRO=[
  ["MARA   /   EMERGENCY LINK","Autumn Star broke apart on entry. One human life sign. I’m on your wrist now. Try to keep that arm."],
  ["SURVEY   /   KHEPRI  IX","Atmosphere breathable. Gravity 1.14 g. Category 9 deathworld. Permanent habitation deemed impossible."],
@@ -222,8 +232,8 @@ func craft_recipe(idx):
   say(r.name+" is already crafted.",2.5,"WORKBENCH")
   return false
  if not can_craft(r):
-  var need=builder.cost_text(r.cost)
-  for id in r.get("parts",{}): need+=", %d %s"%[r.parts[id],inventory.defs[id].name.to_lower()]
+  var need=builder.cost_text(r.cost) if r.cost.max()>0 else ""
+  for id in r.get("parts",{}): need+=(", " if need!="" else "")+"%d %s"%[r.parts[id],inventory.defs[id].name.to_lower()]
   say("Need "+need+" for "+r.name+".",3.0,"WORKBENCH")
   return false
  if not inventory.craft_gear(r): return false
@@ -251,6 +261,7 @@ func setup_world(key,revision=BASIN.Layout.VERSION):
  food.setup(world)
  inventory=preload("res://inventory.gd").new()
  inventory.setup(self)
+ world.wilds.cap.wearer=inventory
  forge.first_ingot=false
  food.inventory=inventory
  container_target=null
@@ -1474,6 +1485,7 @@ func verify():
  assert(save_game())
  await preload("res://test_kitchen.gd").verify(self)
  preload("res://test_inventory.gd").verify(self)
+ preload("res://test_cinder_armor.gd").verify(self)
  preload("res://test_capwood.gd").verify(self)
  await preload("res://test_forge.gd").verify(self)
  preload("res://test_settlement.gd").verify(self)
