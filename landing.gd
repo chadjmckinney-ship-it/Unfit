@@ -73,6 +73,7 @@ var bag=[0,0,0,0,0,0]
 var gear={}
 var inventory=preload("res://inventory.gd").new()
 var pack=preload("res://pack.gd").new()
+var gate_target=null
 var container_target=null
 var cap_target=null
 var workbench=preload("res://workbench.gd").new()
@@ -636,6 +637,7 @@ func try_step_up(prev_pos,horiz,delta):
  player.velocity.y=0.
 
 func find_target():
+ gate_target=null
  cap_target=null
  forge_target=null
  target=null
@@ -656,6 +658,10 @@ func find_target():
   else:
    prompt=d.name+"    /    "+(builder.preview_reason if builder.preview_reason!="" else "Cannot place here")
   if d.id=="core" and world.rescued: prompt+="    /    M  Preview area"
+  return
+ gate_target=builder.fences.aimed(self)
+ if gate_target:
+  prompt="E    "+("Close " if gate_target.swing else "Open ")+builder.piece_def(gate_target.id).name
   return
  container_target=builder.Storage.aimed(self)
  if container_target:
@@ -988,6 +994,12 @@ func interact():
    say("Built "+d.name,1.5,"SUIT   /   BUILD")
   find_target()
   save_game()
+  return
+ if gate_target:
+  var issue=builder.fences.toggle(builder,gate_target,pos)
+  if issue!="": say(issue,2.)
+  else: save_game()
+  find_target()
   return
  if container_target:
   open_screen("pack",container_target)

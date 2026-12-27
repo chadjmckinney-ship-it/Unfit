@@ -585,6 +585,112 @@ static func verify_encounters(g):
  row.free()
  print("PASS shelter and all four Keeper surfaces and open gaps")
 
+static func verify_pens(g):
+ var b=g.builder
+ var f=b.fences
+ var camera=g.cam.global_transform
+ var yaw=.37
+ var axes=Basis(Vector3.UP,yaw)
+ var p=Vector3(1,70,6)
+ var count=0
+ for d in b.PIECES:
+  if not f.has(d.id): continue
+  assert(d.subcategory=="Fences" and d.cat=="structure")
+  var item=f.kind(d.id)
+  var r=b.place_piece(d.id,p,yaw)
+  count+=1
+  await g.get_tree().physics_frame
+  var slope=f.profile(b,d.id,p,yaw)
+  var dy=(slope.x+slope.y)*.5
+  if f.gate(d.id):
+   var height=maxf(0.,maxf(slope.x,slope.y))
+   var at= -f.width(d.id)*.5+.52
+   assert(across(g,r,at,1.11+height).collider.get_meta("piece")==r)
+   assert(across(g,r,at,.886+height).is_empty())
+   g.cam.look_at_from_position(r.node.to_global(Vector3(at,.886+height,2.)),r.node.to_global(Vector3(at,.886+height,0)))
+   assert(f.aimed(g)==r)
+   assert(f.toggle(b,r,p+axes.z*2.)=="")
+   for i in 35: await g.get_tree().physics_frame
+   assert(across(g,r,at,1.11+height).is_empty())
+   assert(absf(r.leaves[0].rotation.y-PI*.5)<.001)
+   assert(ray(g,r.node.to_global(Vector3(0,1.11+height,-.78)),-axes.x*2.3).collider.get_meta("piece")==r)
+   b.deserialize(b.serialize())
+   r=b.pieces[0]
+   await g.get_tree().process_frame
+   await g.get_tree().physics_frame
+   assert(r.swing==1 and across(g,r,at,1.11+height).is_empty())
+   assert(f.toggle(b,r,p-axes.z*2.)=="")
+   for i in 35: await g.get_tree().physics_frame
+   assert(r.swing==0 and across(g,r,at,1.11+height).collider.get_meta("piece")==r)
+  elif item=="stakes":
+   assert(across(g,r,0,1.1+dy).collider==r.body)
+   assert(across(g,r,0,2.49+dy).is_empty())
+  else:
+   assert(across(g,r,0,1.1+dy).collider==r.body)
+   assert(across(g,r,0,.865+dy).is_empty())
+  assert(b.remove_piece(r)==d.cost)
+  await g.get_tree().process_frame
+  await g.get_tree().physics_frame
+  assert(ray(g,b.to_global(p+axes.z+Vector3.UP*1.1),-axes.z*2.).is_empty())
+ assert(count==10 and f.runs.is_empty() and not f.gate_count)
+ var prev=b.selected
+ var d=b.piece_def("pen_frontier_rail")
+ var a=b.place_piece(d.id,b.world.ground(2,6),0.)
+ var end=a.ends[1]
+ b.select_piece(b.PIECES.find(d))
+ g.cam.look_at_from_position(b.to_global(end+Vector3(0,1.,2.4)),b.to_global(end+Vector3.UP))
+ await g.get_tree().physics_frame
+ var bag=[18,0,0,0,0,0]
+ var player=end+Vector3.BACK*2.4
+ assert(b.update_preview(g.cam,player,bag,false) and b.preview_snapped,b.preview_reason)
+ assert(absf(b.preview_pos.x-4.)<.01)
+ for i in 6: b.rotate_piece(1)
+ assert(b.update_preview(g.cam,player,bag,false) and b.preview_snapped,b.preview_reason)
+ var turn=b.place_piece(d.id,b.preview_pos,b.preview_rot)
+ assert(turn.ends[0].distance_to(end)<.01 and not turn.node.get_node("Post0").visible and turn.posts[0].disabled)
+ assert(not b.validate_placement(d,a.pos,0.,player,bag))
+ assert(not b.validate_placement(d,a.pos,PI*.5,player,bag))
+ b.remove_piece(a)
+ assert(turn.node.get_node("Post0").visible and not turn.posts[0].disabled)
+ b.clear_all()
+ b.select_piece(prev)
+ b.set_ghost_visible(false)
+ g.cam.global_transform=camera
+ await g.get_tree().process_frame
+ await g.get_tree().physics_frame
+
+ var who=g.creatures
+ var origin=b.world.ground(3.,4.)
+ var gate_at=b.world.ground(3.,6.)
+ var door=b.place_piece("pen_frontier_single",gate_at,0.)
+ for side in [-1.,1.]:
+  b.place_piece("pen_frontier_short",b.world.ground(3.+side*1.5,6.),0.)
+  b.place_piece("pen_frontier_rail",b.world.ground(3.+side,2.),0.)
+  for z in [3.,5.]: b.place_piece("pen_frontier_rail",b.world.ground(3.+side*2.,z),PI*.5)
+ var c=who.spawn("grimmaw",origin)
+ await g.get_tree().physics_frame
+ for i in 58: who.shift(c,Vector3.BACK*.06)
+ assert(c.position.z>5. and c.position.z<5.75)
+ c.position=origin
+ await g.get_tree().physics_frame
+ var result=f.toggle(b,door,origin)
+ assert(result=="")
+ for i in 36: await g.get_tree().physics_frame
+ var goal=b.world.ground(3.,8.)
+ for i in 40:
+  var dir=who.track(c,goal,.033) if who.has_method("track") else Vector3.BACK
+  who.go(c,dir,3.,.033)
+ assert(c.position.z>6.8)
+ c.position=gate_at
+ await g.get_tree().physics_frame
+ assert(f.toggle(b,door,origin)=="Clear the gate swing first")
+ who.all.erase(c)
+ c.free()
+ b.clear_all()
+ await g.get_tree().process_frame
+ await g.get_tree().physics_frame
+ print("PASS ten fence modules, rail gaps, hinged gates, aim, reload, post handoff, corner snap, removal and Grimmaw pen")
+
 static func verify(g):
  assert(g.diagnostic and g.builder.pieces.is_empty())
  var w=g.world
@@ -691,6 +797,7 @@ static func verify(g):
  b.clear_all()
  await g.get_tree().process_frame
  await g.get_tree().physics_frame
+ await verify_pens(g)
  await verify_foundations(g)
  await verify_border(g)
  await verify_steps(g)

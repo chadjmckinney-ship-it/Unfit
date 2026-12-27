@@ -106,6 +106,16 @@ const PIECES = [
 	{"id":"chair","name":"Timber Chair","short":"CHAIR","cat":"decor","subcategory": "Furniture", "cost":[1,0,0,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"Slatted timber chair with a padded leather seat."},
 	{"id":"rug","name":"Hide Rug","short":"RUG","cat":"decor","subcategory": "Rugs", "cost":[0,0,1,0,0,1],"snaps":[],"snap_rot":PI/12.0,"description":"Woven reed hearth mat topped with a trimmed predator hide pelt."},
 	{"id":"lamp","name":"Crystal Lamp","short":"LAMP","cat":"decor","subcategory": "Lighting", "cost":[1,0,0,0,1,0],"snaps":[],"snap_rot":PI/12.0,"description":"Caged bronze-and-timber crystal lantern. Sets on tables, floors, or ground."},
+	{"id":"pen_frontier_short","name":"Frontier Short Fence 1 m","short":"SHORT FENCE","cat":"structure","subcategory":"Fences","cost":[1,0,0,0,0,0],"snaps":["pen_end"],"snap_rot":PI/12.,"description":"1 m wide. Open rails. Aim at a post to extend. Rotate with the wheel or R. Hold Alt to place freely."},
+	{"id":"pen_frontier_rail","name":"Frontier Fence 2 m","short":"FENCE","cat":"structure","subcategory":"Fences","cost":[2,0,0,0,0,0],"snaps":["pen_end"],"snap_rot":PI/12.,"description":"2 m wide. Open rails. Aim at a post to extend. Rotate with the wheel or R. Hold Alt to place freely."},
+	{"id":"pen_frontier_single","name":"Frontier Gate 2 m","short":"GATE","cat":"structure","subcategory":"Fences","cost":[3,0,0,0,0,0],"snaps":["pen_end"],"snap_rot":PI/12.,"description":"2 m wide. Build on level ground. Press E to swing the gate."},
+	{"id":"pen_frontier_pair","name":"Frontier Double Gate 4 m","short":"DOUBLE GATE","cat":"structure","subcategory":"Fences","cost":[5,0,0,0,0,0],"snaps":["pen_end"],"snap_rot":PI/12.,"description":"4 m wide. Build on level ground. Press E to swing both leaves."},
+	{"id":"pen_frontier_stakes","name":"Frontier Palisade 2 m","short":"PALISADE","cat":"structure","subcategory":"Fences","cost":[5,0,0,0,0,0],"snaps":["pen_end"],"snap_rot":PI/12.,"description":"2 m wide. Defensive stakes. Aim at a post to extend. Rotate with the wheel or R. Hold Alt to place freely."},
+	{"id":"pen_outpost_short","name":"Outpost Short Fence 1 m","short":"OUT SHORT FENCE","cat":"structure","subcategory":"Fences","cost":[0,0,0,0,0,0],"snaps":["pen_end"],"snap_rot":PI/12.,"description":"1 m wide. Open rails. Aim at a post to extend. Rotate with the wheel or R. Hold Alt to place freely.","parts":{"cinderwood":1,"blackstone":1}},
+	{"id":"pen_outpost_rail","name":"Outpost Fence 2 m","short":"OUT FENCE","cat":"structure","subcategory":"Fences","cost":[0,0,0,0,0,0],"snaps":["pen_end"],"snap_rot":PI/12.,"description":"2 m wide. Open rails. Aim at a post to extend. Rotate with the wheel or R. Hold Alt to place freely.","parts":{"cinderwood":2,"blackstone":1}},
+	{"id":"pen_outpost_single","name":"Outpost Gate 2 m","short":"OUT GATE","cat":"structure","subcategory":"Fences","cost":[0,0,0,1,0,0],"snaps":["pen_end"],"snap_rot":PI/12.,"description":"2 m wide. Build on level ground. Press E to swing the gate.","parts":{"cinderwood":3,"blackstone":1}},
+	{"id":"pen_outpost_pair","name":"Outpost Double Gate 4 m","short":"OUT DOUBLE GATE","cat":"structure","subcategory":"Fences","cost":[0,0,0,2,0,0],"snaps":["pen_end"],"snap_rot":PI/12.,"description":"4 m wide. Build on level ground. Press E to swing both leaves.","parts":{"cinderwood":5,"blackstone":2}},
+	{"id":"pen_outpost_stakes","name":"Outpost Palisade 2 m","short":"OUT PALISADE","cat":"structure","subcategory":"Fences","cost":[0,0,0,1,0,0],"snaps":["pen_end"],"snap_rot":PI/12.,"description":"2 m wide. Defensive stakes. Aim at a post to extend. Rotate with the wheel or R. Hold Alt to place freely.","parts":{"cinderwood":4,"blackstone":4}},
 ]
 const CATS = ["structure", "station", "storage", "decor"]
 const CAT_NAMES = ["STRUCTURE", "STATIONS", "STORAGE", "DECOR"]
@@ -132,6 +142,7 @@ var forge_model = preload("res://forge_model.gd").new()
 var transit_model = preload("res://transit_pad.gd").new()
 var kitchen = preload("res://kitchen_model.gd").new()
 var outpost = preload("res://outpost_model.gd").new()
+var fences = preload("res://fences.gd").new()
 var masonry = preload("res://foundation.gd").new()
 var stone_steps = preload("res://stone_steps.gd").new()
 var loading_pieces = false
@@ -643,6 +654,9 @@ func select_piece(idx):
 	rebuild_ghost()
 
 func rotate_piece(dir):
+	if preview_snapped and fences.has(ghost_type) and fences.anchor!=null:
+		fences.snap_turn+=1 if dir>0 else -1
+		return
 	var d = piece_def(selected)
 	var step = d.snap_rot if preview_snapped else (PI / 12.0)
 	var base = preview_rot if preview_snapped else free_rot
@@ -654,6 +668,7 @@ func set_ghost_visible(v):
 		aim_dismantle = null
 
 func rebuild_ghost():
+	fences.reset_snap()
 	if ghost_piece:
 		ghost_piece.queue_free()
 		ghost_piece = null
@@ -742,6 +757,9 @@ func _finish_seed(p):
 	return hash(Vector3i(roundi(p.x * 1000.0), roundi(p.y * 1000.0), roundi(p.z * 1000.0))) % 64
 
 func build_visuals(parent, id, is_ghost = false):
+	if fences.has(id):
+		fences.draw(self,parent,id)
+		return
 	if id in stone_steps.WIDTH:
 		stone_steps.create(masonry, parent, id, is_ghost)
 		return
@@ -919,6 +937,7 @@ const SurfaceCollision = preload("res://surface_collision.gd")
 var fitted_shapes = {}
 
 func build_colliders(body, id):
+	if fences.has(id): return # Fitted after the record exists.
 	if id in stone_steps.WIDTH:
 		# Each flight gets its own terrain-fitted solid when placed.
 		body.add_child(CollisionShape3D.new())
@@ -1112,7 +1131,16 @@ func update_preview(cam, player_pos, bag, free_place = false):
 	var candidate_rot = free_rot
 	preview_snapped = false
 
-	if not free_place and d.snaps.size() > 0 and pieces.size() > 0:
+	if fences.gate_count:
+		var pick = space.intersect_ray(PhysicsRayQueryParameters3D.create(ray_from, hit.position if hit else ray_to, fences.HIT))
+		if pick: aim_dismantle = pick.collider.get_meta("piece")
+
+	var pen = fences.has(d.id)
+	if pen:
+		var placement = fences.preview(self,d.id,hit_pos,free_place)
+		candidate_pos = placement[0]
+		candidate_rot = placement[1]
+	elif not free_place and d.snaps.size() > 0 and pieces.size() > 0:
 		var best_dist = 1.55
 		var best_sock = null
 		for p in pieces:
@@ -1146,7 +1174,7 @@ func update_preview(cam, player_pos, bag, free_place = false):
 			candidate_rot = wrapf(best_sock.world_rot + float(roundi(diff / step)) * step, -PI, PI)
 			preview_snapped = true
 
-	if not preview_snapped:
+	if not pen and not preview_snapped:
 		if d.id == "foundation":
 			var g = world.ground(candidate_pos.x, candidate_pos.z)
 			candidate_pos = Vector3(g.x, g.y + 0.20, g.z)
@@ -1164,7 +1192,9 @@ func update_preview(cam, player_pos, bag, free_place = false):
 	preview_rot = candidate_rot
 	ghost_root.position = preview_pos
 	ghost_root.rotation = Vector3(0, preview_rot, 0)
-	if d.id == "foundation":
+	if pen:
+		fences.fit(ghost_piece,d.id,fences.profile(self,d.id,preview_pos,preview_rot))
+	elif d.id == "foundation":
 		masonry.preview(ghost_piece, preview_pos, preview_rot)
 	elif d.id in LOG_WALLS:
 		ghost_piece.get_node("Sill").visible = _on_stone(preview_pos, preview_rot)
@@ -1218,6 +1248,9 @@ func validate_placement(d, p, rot_y, player_pos, bag):
 	preview_reason = world.build_limit(Vector2(p.x,p.z))
 	if preview_reason != "":
 		return false
+	if fences.has(d.id):
+		preview_reason = fences.check(self,d.id,p,rot_y,player_pos)
+		return preview_reason.is_empty()
 	if d.id in stone_steps.WIDTH:
 		if not preview_snapped:
 			preview_reason = "Aim at a stone foundation edge"
@@ -1341,6 +1374,9 @@ func place_piece(id, p, rot_y):
 	}
 	body.set_meta("piece", rec)
 	pieces.append(rec)
+	if fences.has(id):
+		fences.install(self,rec)
+		if fences.gate(id) and not loading_pieces: sync_grass_decks()
 	if not loading_pieces: _refresh_headers(rec)
 	_refresh_outpost_joints(rec)
 	if id in Inventory.STORAGE:
@@ -1394,6 +1430,7 @@ func remove_piece(rec):
 		containers.erase(rec)
 	var d = piece_def(rec.id)
 	pieces.erase(rec)
+	if fences.has(rec.id): fences.remove(rec)
 	_refresh_headers(rec)
 	_refresh_outpost_joints(rec)
 	if rec.id == "core":
@@ -1410,7 +1447,7 @@ func remove_piece(rec):
 		masonry.remove(rec)
 		_refresh_sills(rec.pos)
 		sync_grass_decks()
-	elif rec.id in stone_steps.WIDTH:
+	elif rec.id in stone_steps.WIDTH or fences.gate(rec.id):
 		sync_grass_decks()
 	if rec.id in PLANK_WALLS or rec.id in GABLES:
 		_align_planks(rec)
@@ -1423,6 +1460,7 @@ func clear_all():
 		if is_instance_valid(rec.node):
 			rec.node.queue_free()
 	pieces.clear()
+	fences.clear()
 	masonry.clear()
 	forges.clear()
 	cores.clear()
@@ -1433,6 +1471,7 @@ func clear_all():
 	sync_grass_decks()
 
 func _grade_steps(area):
+	fences.graded(self,area)
 	var changed = false
 	for rec in pieces:
 		if rec.id in stone_steps.WIDTH and area.grow(stone_steps.MAX_RUN + 1.).has_point(Vector2(rec.pos.x, rec.pos.z)):
@@ -1456,6 +1495,12 @@ func sync_grass_decks():
 			for i in count:
 				var center = rec.pos + axis * rec.run * (i + 0.5) / count
 				decks.append(Vector4(center.x, center.z, axis.z, axis.x))
+	# Keep grass out of the swing. Foundations and steps get first claim.
+	for rec in fences.runs:
+		if fences.gate(rec.id):
+			for offset in ([-1., 1.] if fences.kind(rec.id)=="pair" else [0.]):
+				var center=rec.pos+rec.node.basis.x*offset
+				decks.append(Vector4(center.x,center.z,cos(rec.rot_y),sin(rec.rot_y)))
 	world.set_grass_decks(decks)
 
 func _on_deck(p):
@@ -1524,6 +1569,7 @@ func serialize():
 			"p": [snappedf(rec.pos.x, 0.001), snappedf(rec.pos.y, 0.001), snappedf(rec.pos.z, 0.001)],
 			"r": snappedf(rec.rot_y, 0.0001)
 		})
+		if rec.has("swing"): arr[-1].swing = rec.swing
 		if rec.id in frontier.BEAMS: arr[-1].beam_depth = LOG_PITCH
 		if rec.has("stock"):
 			arr[-1].merge({"title":rec.title, "stock":rec.stock.duplicate(true)})
@@ -1595,6 +1641,7 @@ func deserialize(arr):
 		if row is Dictionary and row.has("id") and row.has("p") and row.has("r"):
 			var p = row.p
 			var rec = place_piece(str(row.id), Vector3(float(p[0]), float(p[1]), float(p[2])), float(row.r))
+			if rec.has("swing"): fences.restore(rec,row.get("swing",0))
 			if rec.id in frontier.BEAMS and not row.has("beam_depth"): old_beams.append(rec)
 			if rec.has("stock"):
 				rec.title = row.get("title", rec.title)
