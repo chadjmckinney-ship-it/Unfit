@@ -3,7 +3,7 @@ extends SceneTree
 # with simpler versions for distance and the skin kept inside the model.
 # Run: godot --headless --path . -s art/bake_painted.gd -- <folder> <name>...
 # How many times the bare-muscle texture repeats in a metre once the hide is off
-const REPEAT={"grimmaw":2.1,"strider":1.3,"relay":1.,"fleetling":3.,"shardback":4.2,"shardback_ball":4.2,"shell_guard":4.2}
+const REPEAT={"grimmaw":2.1,"strider":1.3,"relay":1.,"fleetling":3.,"shardback":4.2,"shardback_ball":4.2,"shell_guard":4.2,"ambermaw":1.6}
 func _init():
  var from=OS.get_cmdline_user_args()[0]
  for name in Array(OS.get_cmdline_user_args()).slice(1):
@@ -57,6 +57,16 @@ func _init():
    pic.generate_mipmaps()
    pic.compress(Image.COMPRESS_S3TC,Image.COMPRESS_SOURCE_GENERIC)
    skin.append(pic)
+  # How much of the sheet a metre of animal takes up, for skins you can see into
+  var flat_=0.
+  var true_=0.
+  var ids=a[Mesh.ARRAY_INDEX]
+  for i in range(0,ids.size(),3):
+   var u=a[Mesh.ARRAY_TEX_UV]
+   flat_+=absf((u[ids[i+1]]-u[ids[i]]).cross(u[ids[i+2]]-u[ids[i]]))
+   true_+=(P[ids[i+1]]-P[ids[i]]).cross(P[ids[i+2]]-P[ids[i]]).length()
+  mesh.set_meta("metre",sqrt(flat_/true_))
+  mesh.set_meta("lod_count",im.get_surface_lod_count(0))
   # Kept as pictures: a texture comes out empty when saved without a screen
   mesh.set_meta("skin",skin)
   var steps=[]

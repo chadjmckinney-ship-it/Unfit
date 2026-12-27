@@ -7,12 +7,18 @@ const FORMS={
  "drape":preload("res://models/drape.res"),
  "hushcap":preload("res://models/hushcap.res")}
 const WOOD=preload("res://capwood_beast.gdshader")
+# The ones with a painted skin of their own, kept inside the model: how it is lit, and where the eyes sit
+const PAINT={"ambermaw":preload("res://ambermaw.gdshader")}
+const EYES={"ambermaw":[Vector3(.268,1.085,-1.266),.046,Vector3(.80,.10,-.60)]}
 const STEPS={
  "lanternback":{"toe":[Vector3(0,-.655,-.21),Vector3(0,-.748,-.29)],"tip":-.086,"lock":.03,"fold":[.72,1.21,.62,1.14],"runs":[3.,7.],"stride":[1.65,4.3],"trot":.32,"top":11.,"duty":[.63,.31],"lift":[.21,.38,.31],"bounce":.105,"pitch":.075,"arch":.082,"gallop":[.44,0.,.58,.13]},
- "ambermaw":{"toe":[Vector3(0,-.148,-.17),Vector3(0,-.137,-.17)],"runs":[2.,5.5],"stride":[.96,2.3],"trot":.19,"top":7.,"duty":[.69,.4],"lift":[.178,.232,.22],"bounce":.058,"pitch":.054,"arch":.045,"gallop":[.46,0.,.56,.09]}}
+ "ambermaw":{"toe":[Vector3(0,-.148,-.17),Vector3(0,-.137,-.17)],"runs":[2.,5.5],"stride":[.96,2.3],"trot":.19,"top":7.,"duty":[.69,.4],"lift":[.178,.232,.22],"bounce":.085,"pitch":.1,"arch":.085,"gallop":[.46,0.,.56,.09],"steps_round":.75,"sway":.045,"kneels":true}}
 # How big each one stands in the world, against the size it was sculpted
 const SIZE={"lanternback":1.2,"cinderling":1.7,"ambermaw":1.3,"drape":1.5,"hushcap":1.2}
 static var finish:ShaderMaterial
+static var painted={}
+var eyes=[]
+var awake=3.
 var species:String
 # Goals from the controller. One means fan open, frill flared, curled or standing.
 var display:=0.
@@ -42,16 +48,36 @@ func setup(kind):
  bones.reset_bone_poses()
  body=MeshInstance3D.new()
  body.mesh=mesh
- if not finish:
+ if PAINT.has(kind): body.material_override=own(kind)
+ elif not finish:
   finish=ShaderMaterial.new()
   finish.shader=WOOD
   preload("res://landing_surfaces.gd").bind_material(finish,1)
   finish.set_shader_parameter("skins",material(false).get_shader_parameter("skins"))
- body.material_override=finish
+ if not PAINT.has(kind): body.material_override=finish
  body.extra_cull_margin=1.2
  bones.add_child(body)
  body.skin=bones.create_skin_from_rest_transforms()
  body.skeleton=NodePath("..")
+ stands=SIZE[kind]
+ if EYES.has(kind):
+  var e=EYES[kind]
+  for m in [-1.,1.]:
+   var hold=BoneAttachment3D.new()
+   bones.add_child(hold)
+   hold.bone_name="head"
+   var ball_=MeshInstance3D.new()
+   ball_.mesh=SphereMesh.new()
+   ball_.mesh.radius=e[1]
+   ball_.mesh.height=e[1]*2.
+   ball_.mesh.radial_segments=24
+   ball_.mesh.rings=12
+   ball_.material_override=gaze(kind)
+   ball_.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+   hold.add_child(ball_)
+   var out=Vector3(e[2].x*m,e[2].y,e[2].z)
+   ball_.transform=Transform3D(Basis.looking_at(out),Vector3(e[0].x*m,e[0].y,e[0].z)-at("head"))
+   eyes.append(ball_)
  if STEPS.has(kind):
   way=STEPS[kind]
   measure()
@@ -66,6 +92,18 @@ func setup(kind):
    var v=Vector2(c.y-b.y,c.z-b.z)
    limbs.append({"n":n,"front":false,"root":a,"ankle":c,"la":u.length(),"lb":v.length(),"ua":u.angle(),"ub":v.angle(),"i":index[n+"1"],"j":index[n+"2"],"k":index[n+"3"]})
  pose(0.,0.,0.)
+
+static func own(kind):
+ if not painted.has(kind):
+  var skin=FORMS[kind].get_meta("skin")
+  var m=ShaderMaterial.new()
+  m.shader=PAINT[kind]
+  m.set_shader_parameter("paint",ImageTexture.create_from_image(skin[0]))
+  m.set_shader_parameter("relief",ImageTexture.create_from_image(skin[1]))
+  m.set_shader_parameter("skins",material(false).get_shader_parameter("skins"))
+  m.set_shader_parameter("metre",FORMS[kind].get_meta("metre"))
+  painted[kind]=m
+ return painted[kind]
 
 func skinned():
  shorn=species=="cinderling"
@@ -83,11 +121,18 @@ func follow(c,dt,open):
   c.head.position*=size
   features(dt)
   if species=="ambermaw": bend("jaw",-jaw*.53)
+  if not eyes.is_empty(): lids(c,dt)
  else:
   var dead=c.state=="dead"
   if dead: open=0.
   pose(dt,0. if dead else c.pace/size,open,c.head.rotation if c.head else Vector3.ZERO,dead)
   if c.head: c.head.position=bones.get_bone_global_pose(index.head).origin*size
+
+# Closed lids are painted behind the eyes, so to shut them the eyes step out of the way
+func lids(c,dt):
+ awake-=dt
+ if awake<-.14: awake=2.2+4.2*fposmod(breath*3.71,1.)
+ for e in eyes: e.visible=awake>0. and c.state!="dead"
 
 func grazing(c):
  return 1. if c.state=="eat" or (c.state=="idle" and c.head.rotation.x<-.5) else 0.

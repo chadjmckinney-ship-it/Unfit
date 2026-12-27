@@ -104,7 +104,9 @@ func tick(dt):
  mark=max(0.,mark-dt*4.)
  kick=kick.lerp(Vector3.ZERO,min(1.,dt*9.))
  if shove!=Vector3.ZERO:
-  g.player.move_and_collide(shove*dt)
+  # Rising ground and walls turn it, they don't end it
+  var into=g.player.move_and_collide(shove*dt)
+  if into: g.player.move_and_collide(into.get_remainder().slide(into.get_normal()))
   g.pos=g.player.position-g.position
   shove=shove.move_toward(Vector3.ZERO,dt*24.)
  scatter(dt)
@@ -322,8 +324,8 @@ func fly(dt):
  shots=shots.filter(func(s): return s.life>0.)
 
 # Returns "dodged", "parried", "blocked" or "hit". A block has to face the attacker and costs stamina.
-# Heavy blows can't be parried, and a block only takes half.
-func take(amount,from,heavy=false):
+# Heavy blows can't be parried, and a block lets part of them through.
+func take(amount,from,heavy=false,leak=.5):
  var d=from-g.pos
  d.y=0.
  if dodging>0.: return "dodged"
@@ -344,7 +346,7 @@ func take(amount,from,heavy=false):
  var effort=block_cost()*(2. if heavy else 1.)
  if blocking and g.stamina>=effort and facing:
   g.stamina-=effort
-  amount*=.5 if heavy else (GUARD_LEAK if guard_active() else .25)
+  amount*=leak if heavy else (GUARD_LEAK if guard_active() else .25)
   result="blocked"
   g.creatures.sound("clang")
   burst(hands,"ffd489",6)

@@ -127,6 +127,7 @@ func collect(g,item):
   return
  picked[item.key]=true
  set_taken(item,true)
+ if item.id=="resin": g.creatures.life.maw.robbed(item.pos)
  g.say("+%d   %s"%[item.amount,g.inventory.defs[item.id].name],2.,"SUIT   /   PACK")
  g.save_game()
 

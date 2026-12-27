@@ -482,8 +482,9 @@ func creature_bars(g):
   if c.kind=="grimmaw" and not c.pet and c.state in ["crouch","lunge"] and d<14.: threat(g,c.position,c.state=="lunge" or c.t<=g.creatures.FLARE)
   if c.kind=="cinderling" and c.state in ["flare","leap"] and d<14.: threat(g,c.position,c.state=="leap" or c.t<.25)
   if c.kind=="shardback" and c.state in ["curl","roll"] and d<14.: threat(g,c.position,c.state=="roll")
+  if c.kind=="ambermaw" and c.state in ["scrape","charge","swipe"] and d<18.: threat(g,c.position,c.state=="charge" or c.t<.3)
   if d>(8. if c.pet else 22.) or (c.kind=="shardback" and c.state=="sleep") or c.state=="roost": continue
-  var xy=projection(c.global_position+Vector3.UP*{"grimmaw":1.75,"shardback":.95,"lanternback":2.95,"cinderling":1.2}.get(c.kind,2.15))
+  var xy=projection(c.global_position+Vector3.UP*{"grimmaw":1.75,"shardback":.95,"lanternback":2.95,"cinderling":1.2,"ambermaw":2.75}.get(c.kind,2.15))
   if xy.x<60 or xy.x>1220 or xy.y<20 or xy.y>620: continue
   if c.pet:
    txt(xy-Vector2(100,0),g.creatures.pet_name,14,ICE,bold,HORIZONTAL_ALIGNMENT_CENTER,200)
@@ -491,10 +492,14 @@ func creature_bars(g):
   if not g.creatures.can_reach(c,g.pos): continue
   rect(xy.x-37,xy.y,74,13,Color("07151fcc"))
   rect(xy.x-35,xy.y+2,70.*clampf(c.hp/c.max_hp,0.,1.),4,Color("ff6f61"))
-  rect(xy.x-35,xy.y+8,70.*clampf(c.wind/100.,0.,1.),3,ICE)
-  if c.state=="stagger": txt(xy-Vector2(100,6),{"shardback":"ON ITS BACK","cinderling":"FLAT OUT"}.get(c.kind,"STAGGERED"),14,ICE,bold,HORIZONTAL_ALIGNMENT_CENTER,200)
+  # An Ambermaw's second bar is the resin it has left
+  rect(xy.x-35,xy.y+8,70.*clampf(c.wind/100.,0.,1.),3,Color("ffe9a0") if c.kind=="ambermaw" else ICE)
+  if c.state=="stagger": txt(xy-Vector2(100,6),{"shardback":"ON ITS BACK","cinderling":"FLAT OUT","ambermaw":"STUNNED"}.get(c.kind,"STAGGERED"),14,ICE,bold,HORIZONTAL_ALIGNMENT_CENTER,200)
   elif c.state=="winded": txt(xy-Vector2(100,6),"WINDED",14,ORANGE,bold,HORIZONTAL_ALIGNMENT_CENTER,200)
-  elif c.state in ["crouch","curl","flare","kick"]: txt(xy-Vector2(100,6),"!",26,Color("ff6f61"),bold,HORIZONTAL_ALIGNMENT_CENTER,200)
+  elif c.state in ["crouch","curl","flare","kick","scrape","swipe"]:
+   # The Capwood is as red as the warning, so it gets a plate behind it
+   rect(xy.x-13,xy.y-30,26,28,Color("07151fe0"))
+   txt(xy-Vector2(100,7),"!",26,Color("ff6f61"),bold,HORIZONTAL_ALIGNMENT_CENTER,200)
 # Something out of view is about to lunge: an arc on the side it is coming from
 func threat(g,at,hot):
  var to=at-g.pos

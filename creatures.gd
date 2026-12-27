@@ -19,9 +19,11 @@ const Clock=preload("res://planet_clock.gd")
 const DUSK=Clock.SUNSET
 const DAWN=Clock.DAY
 const CARCASS_LIFE=300.
-const CUT_TIME={"fleetling":3.,"grimmaw":5.,"shardback":3.,"lanternback":5.,"cinderling":1.6}
+const CUT_TIME={"fleetling":3.,"grimmaw":5.,"shardback":3.,"lanternback":5.,"cinderling":1.6,"ambermaw":6.}
 # Middle of the body: to aim at, for a sling stone to hit, and for sparks
-const MIDDLE={"fleetling":[1.,1.1,1.1],"grimmaw":[.75,.8,.95],"shardback":[.32,.34,.36],"lanternback":[1.8,1.95,1.95],"cinderling":[.5,.45,.5]}
+const MIDDLE={"fleetling":[1.,1.1,1.1],"grimmaw":[.75,.8,.95],"shardback":[.32,.34,.36],"lanternback":[1.8,1.95,1.95],"cinderling":[.5,.45,.5],"ambermaw":[1.25,1.2,1.3]}
+# Long backs, not balls: how far each reaches ahead of and behind its middle, and how thick it is
+const LONG={"lanternback":[1.15,.95,.55],"ambermaw":[1.75,1.3,.8]}
 const SCENT=12.
 const Settlement=preload("res://settlement.gd")
 const Beast=preload("res://beast.gd")
@@ -83,6 +85,8 @@ class Creature extends CharacterBody3D:
  var anchor=Vector3.ZERO
  var stare=0.
  var hold=0.
+ # Speed it still carries once it stops trying to run
+ var slide=0.
  var push=Vector3.ZERO
  var flared=false
  var growl=0.
@@ -194,10 +198,10 @@ func spawn(kind,p):
  var cs=CollisionShape3D.new()
  var cap=CapsuleShape3D.new()
  # The capsule floats above the feet, so a foundation lip never stops a creature
- cap.radius=.42 if kind=="grimmaw" else .32
- cap.height=1.0
+ cap.radius={"grimmaw":.42,"ambermaw":.9}.get(kind,.32)
+ cap.height=maxf(1.,cap.radius*2.)
  cs.shape=cap
- cs.position.y=1.0
+ cs.position.y=1.25 if kind=="ambermaw" else 1.0
  c.add_child(cs)
  c.rig=Node3D.new()
  c.add_child(c.rig)
@@ -334,6 +338,7 @@ func trunks_near(p):
 # Move, sliding along walls and round trunks
 func shift(c,step):
  var was=c.position
+ var wide=girth(c)*.7
  var hit=c.move_and_collide(step)
  if hit:
   var rest=hit.get_remainder().slide(hit.get_normal())
@@ -342,24 +347,26 @@ func shift(c,step):
  var p=c.position
  var out=maxf(absf(p.x),absf(p.z))
  if out>421. and out<=445.:
-  if not clear_at(p,.35) and clear_at(was,.35): c.position=was
+  if not clear_at(p,wide) and clear_at(was,wide): c.position=was
   return
  for b in trunks_near(p) if out>445. else blocks_near(p).map(func(i): return g.world.blockers[i]):
   var gap=Vector2(p.x-b.x,p.z-b.z)
-  if b.y<=0. or gap.length()>=b.y+.35: continue
-  gap=(gap.normalized() if gap.length()>.01 else Vector2.RIGHT)*(b.y+.35)
+  if b.y<=0. or gap.length()>=b.y+wide: continue
+  gap=(gap.normalized() if gap.length()>.01 else Vector2.RIGHT)*(b.y+wide)
   # Through the body, so being pushed off a trunk can't push it through a wall
   c.move_and_collide(Vector3(b.x+gap.x-p.x,0,b.z+gap.y-p.z))
   p=c.position
-func open_way(p,d,reach):
+# How much room it needs beside a trunk
+func girth(c): return 1.3 if c.kind=="ambermaw" else .5
+func open_way(p,d,reach,wide=.5):
  var end=p+d*reach
  if g.world.margin(Vector2(end.x,end.z))<2.: return false
- if not clear_at(p+d*min(reach,1.6),.5) or not clear_at(end,.5): return false
+ if not clear_at(p+d*min(reach,1.6),wide) or not clear_at(end,wide): return false
  return ray(p+Vector3.UP*1.,end+Vector3.UP*1.,2).is_empty()
 func steer(c,want,reach=2.6):
  for a in [0.,.45,-.45,.9,-.9,1.4,-1.4,2.,-2.]:
   var d=want.rotated(Vector3.UP,a*c.side)
-  if open_way(c.position,d,reach): return d
+  if open_way(c.position,d,reach,girth(c)): return d
  return want
 func turn(c,d,dt,rate=8.):
  if d==Vector3.ZERO: return
@@ -856,7 +863,7 @@ func carcass_near():
   to.y=0.
   var d=to.length()
   var facing=g.aim.dot(to.normalized())
-  if d>2.5 or (facing<.45 and d>1.) or abs(c.position.y-g.pos.y)>1.5: continue
+  if d>(3.4 if c.kind=="ambermaw" else 2.5) or (facing<.45 and d>1.) or abs(c.position.y-g.pos.y)>1.5: continue
   if facing-d*.3>score:
    score=facing-d*.3
    best=c
@@ -910,7 +917,7 @@ func dress(c):
    n+=1
  elif c.cuts==2:
   c.rig.visible=false
-  var big={"grimmaw":1.3,"shardback":.72,"lanternback":1.7,"cinderling":.62}.get(c.kind,1.)
+  var big={"grimmaw":1.3,"shardback":.72,"lanternback":1.7,"cinderling":.62,"ambermaw":2.1}.get(c.kind,1.)
   var b=Node3D.new()
   c.add_child(b)
   b.scale=Vector3.ONE*big
@@ -962,7 +969,7 @@ func run_pet(c,dt):
  if enemy:
   c.state="guard"
   var to=flat(enemy.position-c.position)
-  if c.position.distance_to(enemy.position)>1.9: 
+  if c.position.distance_to(enemy.position)>(2.7 if enemy.kind=="ambermaw" else 1.9): 
    var way=steer(c,to)
    turn(c,way,dt)
    go(c,way,8.,dt)
@@ -1045,7 +1052,7 @@ func aimed(reach,wide=.78):
  var look=-g.cam.global_basis.z
  for c in all:
   if c.state in ["dead","gone"]: continue
-  var to=c.position+Vector3.UP*MIDDLE[c.kind][0]-g.cam.global_position+g.position
+  var to=nearest(c,g.pos)+Vector3.UP*MIDDLE[c.kind][0]-g.cam.global_position+g.position
   if to.length()>reach+.5: continue
   var s=look.dot(to.normalized())
   # Up close, facing it is enough; nobody should have to stare at its feet
@@ -1054,6 +1061,10 @@ func aimed(reach,wide=.78):
    score=s
    best=c
  return best
+# The part of it closest to you, along the ground. Up to the shoulders of something this long is close enough.
+func nearest(c,from):
+ if c.kind!="ambermaw": return c.position
+ return Geometry3D.get_closest_point_to_segment(from,c.position+c.dir*LONG.ambermaw[0],c.position-c.dir*LONG.ambermaw[1])
 func in_reach(reach,wide=.78):
  var c=aimed(reach,wide)
  return null if c and c.pet else c
@@ -1061,10 +1072,10 @@ func on_path(a,b):
  for c in all:
   if c.pet or c.state in ["dead","gone"]: continue
   var mid=c.position+Vector3.UP*(MIDDLE[c.kind][1]+(c.rig.position.y if c.kind=="cinderling" else 0.))
-  if c.kind=="lanternback":
-   # A long back, not a ball
-   var near=Geometry3D.get_closest_points_between_segments(a,b,mid+c.dir*1.15,mid-c.dir*.95)
-   if near[0].distance_to(near[1])<.55: return c
+  if LONG.has(c.kind):
+   var long=LONG[c.kind]
+   var near=Geometry3D.get_closest_points_between_segments(a,b,mid+c.dir*long[0],mid-c.dir*long[1])
+   if near[0].distance_to(near[1])<long[2]: return c
    continue
   if Geometry3D.get_closest_point_to_segment(mid,a,b).distance_to(mid)<{"shardback":.5,"cinderling":.48}.get(c.kind,.72): return c
  return null
@@ -1077,6 +1088,7 @@ func hurt(c,amount,by=""):
  if plated:
   amount*=.5
   sound("clink",c.position)
+ elif c.kind=="ambermaw": amount=life.maw.soak(c,amount,by)
  c.hp-=amount
  if by=="sling": c.stoned+=amount
  c.knock=1.
@@ -1146,6 +1158,9 @@ func interact(c):
 
 # Tip the body onto its side, keeping it centered where it stood
 func fall(c,amount):
+ if c.kind=="ambermaw":
+  life.maw.slump(c,amount)
+  return
  var a=move_toward(c.rig.rotation.z,1.45,amount)
  var h={"grimmaw":.9,"shardback":.36,"lanternback":1.95,"cinderling":.42}.get(c.kind,1.05)
  var half={"grimmaw":.43,"shardback":.27,"lanternback":.3,"cinderling":.15}.get(c.kind,.17)

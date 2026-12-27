@@ -16,7 +16,7 @@ const SHADER=preload("res://beast.gdshader")
 const PAINTED=preload("res://beast_painted.gdshader")
 const EYE=preload("res://beast_eye.gdshader")
 # An iris, its paler middle, half the width and height of the pupil, and how far round the ball the iris reaches
-const GAZES={"fleetling":["145a74","56b3c2",Vector2(.64,.19),1.2],"shardback":["a8540f","f2bd4e",Vector2(.22,.44),1.12]}
+const GAZES={"fleetling":["145a74","56b3c2",Vector2(.64,.19),1.2],"shardback":["a8540f","f2bd4e",Vector2(.22,.44),1.12],"ambermaw":["6e2e08","d8902e",Vector2(.42,.27),1.2]}
 static var gazes={}
 static func gaze(kind):
  if not gazes.has(kind):
@@ -70,6 +70,12 @@ const LIE={"f":[-.6,2.1,-1.5],"h":[.9,-1.45,1.95]}
 var breath=randf()*6.
 # Where the game wants each foot, on top of the walk: front left, hind left, front right, hind right
 var paws=[Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO]
+# How big it stands against its sculpt, for the few things measured in both
+var stands=1.
+# Radians a second it is coming round, for the ones that step round instead of swivelling
+var coming=0.
+var faced=null
+var gone=1.
 # The Shardback curls until its other model, the ball, can take over
 var ball=null
 var curled=0.
@@ -158,8 +164,16 @@ func follow(c,dt,open):
  for n in ["neck","fl1","fr1"]: bones.set_bone_pose_scale(index[n],Vector3(1./(1.+puff),1./(1.+puff*.6),1.))
  # Speed and direction of travel, eased so it never snaps from stand to run
  var pace=0. if dead or c.state=="sleep" else c.pace
+ var walks=pace
+ if way.has("steps_round") and not dead:
+  var now=c.global_rotation.y
+  if faced!=null and dt>0.: coming=lerpf(coming,clampf(angle_difference(faced,now)/dt,-3.,3.),1.-exp(-dt*10.))
+  faced=now
+  pace=maxf(pace,absf(coming)*way.steps_round)
  speed=lerpf(speed,pace,1.-exp(-dt*9.))
  going=lerpf(going,1. if pace>.2 else 0.,1.-exp(-dt*9.))
+ # The part of its steps that takes it anywhere
+ if way.has("steps_round"): gone=lerpf(gone,walks/maxf(pace,.01) if pace>.2 else 1.,1.-exp(-dt*9.))
  if last!=null:
   var moved=c.global_basis.inverse()*(c.global_position-last)
   moved.y=0.
@@ -180,7 +194,7 @@ func follow(c,dt,open):
  arch-=graze*.3
  dip-=graze*.15
  bones.set_bone_pose_position(index.body,at("body")+Vector3(0,dip,0))
- bend("body",pitch,0.,going*(1.-run)*.03*sin(turn))
+ bend("body",pitch,0.,going*(1.-run)*way.get("sway",.03)*sin(turn))
  bend("chest",arch,going*(1.-run)*.04*sin(turn))
  var steady=-(pitch+arch)
  if index.has("neck2"): crane(c,dt,graze,run,steady,turn)
@@ -188,12 +202,13 @@ func follow(c,dt,open):
   bend("neck",c.head.rotation.x*.35+steady*.5+going*(1.-run)*.035*cos(turn*2.+1.))
   bend("head",c.head.rotation.x*.65+steady*.5,c.head.rotation.y,c.head.rotation.z)
  lying=lerpf(lying,1. if c.state=="sleep" and not ball else 0.,1.-exp(-dt*5.))
- if dead: limp(dt)
+ if dead and not way.has("kneels"): limp(dt)
  elif ball and c.turned>.6: kick(c)
  else:
   var hips=Transform3D(Basis(Vector3.RIGHT,pitch),at("body")+Vector3(0,dip,0))
   var ribs=hips*Transform3D(Basis(Vector3.RIGHT,arch),at("chest")-at("body"))
-  var ground=c.rig.transform.affine_inverse()
+  var ground=Transform3D(c.rig.basis,c.rig.position/stands).affine_inverse()
+  var planted=duty*long/maxf(speed,.2)
   tilt(c,dt)
   for i in 4:
    var l=limbs[i]
@@ -217,7 +232,8 @@ func follow(c,dt,open):
     foot=1.4*smoothstep(.38,.84,u)-.2*smoothstep(.84,1.,u)
    # The heel peels up late in the step and folds on into the swing without a pause
    foot=(foot-1.2*smoothstep(duty*lerpf(.62,.2,run),duty+.38*(1.-duty),p))*going
-   var spot=l.ankle+l.toe+(heading*along+Vector3.UP*up)*going+paws[i]
+   var spot=l.ankle+l.toe+(heading*along*gone+Vector3.UP*up)*going+paws[i]
+   if coming!=0.: spot+=Vector3(coming*spot.z,0,-coming*spot.x)*(along/sweep*planted*going)
    if not l.front: spot.z-=.06*size*run
    spot.y+=spot.x*slope.x+spot.z*slope.y
    var parent=ribs if l.front else hips

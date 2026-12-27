@@ -32,14 +32,18 @@ func run():
    m.display=0. if state in ["eat","winded"] else 1.
    m.damage=m.display
    stage.grade=Vector2(.11,-.19) if state=="run" else Vector2.ZERO
+   var watching=0
    for i in 90:
     c.position.z-=c.pace/60.
     c.position.y=stage.height(c.position.x,c.position.z)
     m.follow(c,1./60.,.2 if state=="eat" else 0.)
+    if m.eyes.any(func(e): return e.visible): watching+=1
     for j in m.index.size():
      var x=m.bones.get_bone_global_pose(j)
      assert(x.is_finite() and x.basis.determinant()>.0001)
     assert(c.head.position.distance_to(m.bones.get_bone_global_pose(m.index.head).origin*m.SIZE[kind])<.0001)
+   # Its own eyes blink, and shut for good when it dies
+   if not m.eyes.is_empty(): assert(watching==0 if state=="dead" else watching>75)
    if state in ["idle","eat"]:
     var bounds=extent(m,verts,ids,weights)
     results.append(bounds)

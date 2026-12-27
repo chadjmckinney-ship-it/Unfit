@@ -1,15 +1,17 @@
 extends RefCounted
 # The Capwood's own animals. Lanternbacks wade the Spore Gardens by day in twos and threes, and run into the gold
-# haze when you come close. Cinderlings hunt the Cinder Canopy in fives, and only two ever jump at once.
+# haze when you come close. Cinderlings hunt the Cinder Canopy in fives, and only two ever jump at once. The Ambermaw
+# has a file of its own.
 # creatures.gd (h) runs these alongside its own; g is landing.gd.
 
 const Body=preload("res://capwood_beast.gd")
-const KINDS=["lanternback","cinderling"]
-const HP={"lanternback":60.,"cinderling":15.}
+const Maw=preload("res://ambermaw.gd")
+const KINDS=["lanternback","cinderling","ambermaw"]
+const HP={"lanternback":60.,"cinderling":15.,"ambermaw":Maw.HP}
 # A Settlement Core clears the same ground of these as it does of this Basin animal
-const LIKE={"lanternback":"fleetling","cinderling":"grimmaw"}
+const LIKE={"lanternback":"fleetling","cinderling":"grimmaw","ambermaw":"grimmaw"}
 # How hard a hit shoves each one, against a Grimmaw
-const LIGHT={"lanternback":.2,"cinderling":1.25}
+const LIGHT={"lanternback":.2,"cinderling":1.25,"ambermaw":.04}
 const HEARTH=8.
 const FAR_OFF=140.
 
@@ -61,6 +63,7 @@ const DOSE=.16
 
 var h
 var g
+var maw=Maw.new()
 var pack=null
 var herd_wait=0.
 var pack_wait=0.
@@ -82,6 +85,7 @@ func setup(creatures):
  h.sounds.chirp=h.tone(.15,func(u): return 820.+560.*u,.28,.18)
  h.sounds.rattle=h.tone(FLARE,func(u): return 240.+190.*u+46.*sin(u*120.),.5,.55)
  h.sounds.pop=h.tone(.3,func(u): return 190.-130.*u,.95,.75)
+ maw.setup(self)
 
 func say(id,words,secs=7.):
  if told.has(id): return false
@@ -118,7 +122,7 @@ func spot(kind,near,far):
 func herd(): return h.all.filter(func(c): return c.kind=="lanternback" and c.state!="dead" and c.state!="gone")
 func mob(): return h.all.filter(func(c): return c.kind=="cinderling" and c.state!="dead" and c.state!="gone")
 # Something a bonded Grimmaw should take an interest in
-func menacing(c): return c.kind=="cinderling" and c.state in ["alert","circle","flare","leap","recover","stagger"]
+func menacing(c): return (c.kind=="cinderling" and c.state in ["alert","circle","flare","leap","recover","stagger"]) or (c.kind=="ambermaw" and c.state in Maw.FIGHTING)
 
 # Is the player in the Capwood? Asked before anything, here or in the Basin, decides to turn up.
 func sense(dt):
@@ -137,10 +141,11 @@ func tick(dt,night):
  if inside and herd_wait<=0. and not night:
   herd_wait=2.
   if herd().is_empty(): spawn_herd()
- if inside and pack_wait<=0. and pack==null:
+ if inside and pack_wait<=0. and pack==null and maw.bull()==null:
   pack_wait=2.
   spawn_pack()
  if pack!=null: lead(dt,night)
+ maw.tick(dt)
  drift(dt)
 
 func spawn(kind,p):
@@ -195,6 +200,7 @@ func reset():
  pack=null
  for p in puffs: p.node.queue_free()
  puffs.clear()
+ maw.reset()
  look=0.
 
 func run(c,dt,night):
@@ -202,6 +208,7 @@ func run(c,dt,night):
  c.since+=dt
  c.rest-=dt
  if c.kind=="lanternback": graze(c,dt,night)
+ elif c.kind=="ambermaw": maw.run(c,dt)
  else: scamper(c,dt)
 
 # ---- Lanternback ----
@@ -567,6 +574,7 @@ func circle(c,way,d,dt):
 # ---- hits and deaths ----
 
 func struck(c):
+ if c.kind=="ambermaw": return maw.struck(c)
  if c.kind=="lanternback":
   if c.state in ["idle","eat","roost"]: bolt(c)
   return
@@ -575,6 +583,7 @@ func struck(c):
  # Stones out of nowhere: they know where you are now
  if pack.state in ["roam","alert"]: hunt(mob())
 func died(c):
+ if c.kind=="ambermaw": return maw.died(c)
  if c.kind=="lanternback":
   herd_wait=HERD_AGAIN
   g.say("Lanternback down. Hold E to take its leather.",4.,"SUIT   /   MOTION")
@@ -622,9 +631,11 @@ func drift(dt):
 # ---- what you take from them ----
 
 func prompt(c):
+ if c.kind=="ambermaw": return maw.prompt(c)
  if c.cuts==1: return "HOLD E    Butcher the "+c.kind.capitalize()
  return "HOLD E    Take the spore leather" if c.kind=="lanternback" else "HOLD E    Cut out the hardcap"
 func reward(c):
+ if c.kind=="ambermaw": return maw.reward(c)
  if c.kind=="lanternback":
   if c.cuts==1:
    var n=1 if c.ragged else 2
@@ -660,6 +671,7 @@ func watching(c,most):
 func animate(c,dt):
  c.knock=maxf(0.,c.knock-dt*4.)
  if c.kind=="lanternback": pose_lanternback(c,dt)
+ elif c.kind=="ambermaw": maw.pose(c,dt)
  else: pose_cinderling(c,dt)
 func pose_lanternback(c,dt):
  var nose=0.
@@ -751,16 +763,18 @@ func pose_cinderling(c,dt):
 func serialize():
  var said=told.keys()
  said.sort()
- return {"herd":snappedf(maxf(0.,herd_wait),.1),"pack":snappedf(maxf(0.,pack_wait),.1),"told":said}
+ return {"herd":snappedf(maxf(0.,herd_wait),.1),"pack":snappedf(maxf(0.,pack_wait),.1),"maw":snappedf(maxf(0.,maw.wait),.1),"told":said}
 func deserialize(d):
  reset()
  herd_wait=0.
  pack_wait=0.
+ maw.wait=0.
  told.clear()
  if not d is Dictionary: return
  if g.records.numbers([d.get("herd"),d.get("pack")]):
   herd_wait=clampf(float(d.herd),0.,HERD_AGAIN)
   pack_wait=clampf(float(d.pack),0.,PACK_AGAIN)
+ if g.records.numbers([d.get("maw")]): maw.wait=clampf(float(d.maw),0.,Maw.AGAIN)
  var said=d.get("told")
  for id in said if said is Array else []:
   if id is String and id.length()<24: told[id]=true

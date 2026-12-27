@@ -47,6 +47,7 @@ func ready():
  hush()
  s.herd_wait=INF
  s.pack_wait=INF
+ s.maw.wait=INF
  s.drifting=Vector3.ZERO
  var f=g.combat
  f.health=60.
@@ -125,6 +126,7 @@ func run(game,_home=null):
  clouds()
  loot()
  await saves()
+ await preload("res://test_ambermaw.gd").new().fight(self)
  await enter(pools)
  assert(clearing(pools,9.),"No open ground in the garden")
  await herd()
@@ -425,6 +427,7 @@ func saves():
  s.gather(along(12.))
  s.herd_wait=120.
  s.pack_wait=33.
+ s.maw.wait=55.
  s.told={"puff":true,"lanternback":true}
  var kept=JSON.stringify(b.serialize())
  b.deserialize(JSON.parse_string(kept))
@@ -477,10 +480,12 @@ func herd():
 # Twice: five bolts, each slower, and it is spent in the gold
 func flight():
  var thick=0.
- for n in 3:
+ # One run can end up anywhere, so take six, and the same six whatever was tested before
+ s.rng.seed=200
+ for n in 6:
   ready()
-  var c=s.spawn("lanternback",along(8.+n))
-  var mate=s.spawn("lanternback",along(8.+n,-2.))
+  var c=s.spawn("lanternback",along(8.+n%3))
+  var mate=s.spawn("lanternback",along(8.+n%3,-2.))
   await beat(1)
   step(300.)
   assert(c.state=="bolt" and mate.state=="bolt","They stood there")
@@ -496,7 +501,7 @@ func flight():
    secs+=DT
   assert(c.state=="winded" and fast.size()==5 and is_equal_approx(fast[0],s.FAST),"Bolts "+str(fast))
   assert(secs>10. and secs<60.,"Caught after "+str(secs))
-  thick+=s.haze(c.position)/3.
+  thick+=s.haze(c.position)/6.
   # Let it be and it gets its breath back
   if n==0:
    var back=until(func(): return c.state!="winded",10.)
