@@ -52,7 +52,6 @@ var length=0.
 var marks=PackedFloat32Array()
 var rig
 var body
-var glows=[]
 var eyes=[]
 var prop
 var lamp
@@ -214,10 +213,10 @@ const YOU=.3
 var footing=null
 func bump(dt):
  if dt<=0.: return
- if dist()>8.:
+ if dist()>9.5:
   footing=null
   return
- var parts=body.solid() if bones==null else bones.get_child(0).solid(true)
+ var parts=body.solid(false,cuts>0) if bones==null else bones.get_child(0).solid(true)
  var from=g.pos
  var at=g.pos
  var clear=false
@@ -320,7 +319,7 @@ func stomp(d):
  state="square"
  t=1.8
  sound("step",160.)
- g.combat.burst(p+face*1.6+Vector3.UP*.2,"8f7a68",16,5.)
+ g.combat.burst(p+face*2.4+Vector3.UP*.2,"8f7a68",16,5.)
  shake(d,.05)
  # Jumping clear works as well as dodging
  var up=g.pos.y-w.height(g.pos.x,g.pos.z)
@@ -328,7 +327,8 @@ func stomp(d):
  wear(7.)
 func charge(dt,d):
  move(aim_dir,CHARGE_SPEED,dt)
- if not struck_player and d<2.3:
+ # It is longer than it is wide: what reaches you first is its chest
+ if not struck_player and minf(d,Vector2(p.x+aim_dir.x-g.pos.x,p.z+aim_dir.z-g.pos.z).length())<2.3:
   var result=g.combat.take(28.,p-aim_dir*4.,true)
   if state!="charge": return # the player went down and it has moved on
   if result!="dodged": struck_player=true
@@ -377,8 +377,8 @@ func calm():
 
 func feet():
  var out=[]
- for z in [-1.5,1.5]:
-  for x in [-1.05,1.05]: out.append(p+Vector3(x,0,z).rotated(Vector3.UP,rotation_y()))
+ for z in [-2.4,2.2]:
+  for x in [-1.42,1.42]: out.append(p+Vector3(x,0,z).rotated(Vector3.UP,rotation_y()))
  return out
 func rotation_y(): return atan2(-face.x,-face.z)
 func low(): return state in ["down","dead"]
@@ -393,9 +393,11 @@ func in_reach(reach):
  return null
 func on_path(a,b):
  if state=="dead": return false
- var middle=p+Vector3.UP*(1.5 if low() else HIP+.2)
+ var long=Vector3.FORWARD.rotated(Vector3.UP,rotation_y())*2.
+ var middle=p+Vector3.UP*(1.6 if low() else HIP)
+ var near=Geometry3D.get_closest_points_between_segments(middle-long,middle+long,a,b)
  var crown=body.crown()
- return Geometry3D.get_closest_point_to_segment(middle,a,b).distance_to(middle)<2. or Geometry3D.get_closest_point_to_segment(crown,a,b).distance_to(crown)<.9
+ return near[0].distance_to(near[1])<1.6 or Geometry3D.get_closest_point_to_segment(crown,a,b).distance_to(crown)<1.
 func hurt(amount,by,at):
  if state=="dead" or not w.rescued: return
  knock=1.
@@ -473,38 +475,32 @@ func take_relay():
 # ---- how it looks ----
 
 const Body=preload("res://strider_body.gd")
-const RELAY=preload("res://models/relay.res")
+const EYE="0c0a09"
+# Where the relay rides, on the standing animal
+const RIDE=Vector3(0,5.98,1.2)
 func draw():
  rig=w.group(self,Vector3(0,HIP,0))
  body=Body.new()
  rig.add_child(body)
  body.position.y=-HIP
  body.setup("strider")
- # Lines along its sides fade as it tires
- var chest=body.mount("chest")
  var hull=body.mount("body")
  var skull=body.mount("head")
  for side in [-1,1]:
-  for q in Body.GLOWS:
-   var on=chest if q[2]<-.32 else hull
-   var o=w.orb(on,Vector3(side*(q[0]+.004),q[1],q[2])-body.at("chest" if on==chest else "body"),Vector3(.05,.075,.2),"2fc4dd",1.15)
-   o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-   glows.append(o)
-  for q in Body.EYES: eyes.append(w.orb(skull,Vector3(side*q[0],q[1],q[2])-body.at("head"),Vector3(.8,1.,1.25)*q[3]*1.35,"1fb3cc",.9))
+  for q in Body.EYES: eyes.append(w.orb(skull,Vector3(side*q[0],q[1],q[2])-body.at("head"),Vector3.ONE*q[3]*1.9,EYE))
+ # A gold glint deep in each black eye
  for e in eyes:
-  var slit=w.orb(e,Vector3(signf(e.position.x)*.36,0,-.08),Vector3(.36,.84,.2),"0b1418")
-  slit.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
- # The relay, jammed in between two slabs at an angle, still calling
- prop=w.group(hull,Vector3(.28,HIP+1.62,.55)-body.at("body"))
- prop.rotation=Vector3(-.28,.3,-.34)
+  var glint=w.orb(e,Vector3(signf(e.position.x)*.27,.16,-.31),Vector3(.24,.34,.24),"e8a63c",1.6)
+  glint.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ # The relay, its legs dug into the slate behind the shoulders, still calling
+ prop=w.group(hull,RIDE-body.at("body"))
+ prop.rotation=Vector3(.25,.05,.05)
  var case=MeshInstance3D.new()
- case.mesh=RELAY
- var worn=Body.material(false).duplicate()
- preload("res://landing_surfaces.gd").bind_material(worn,3)
- worn.set_shader_parameter("metal",1.)
- case.material_override=worn
+ case.mesh=Body.MODELS.relay
+ case.material_override=Body.coat("relay",false)
+ case.material_override.set_shader_parameter("machine",1.)
  prop.add_child(case)
- lamp=w.orb(prop,Vector3(0,2.6,0),Vector3.ONE*.42,"ff5a12",2.2)
+ lamp=w.orb(prop,Vector3(0,2.36,.16),Vector3.ONE*.42,"ff5a12",2.2)
  ring=MeshInstance3D.new()
  var torus=TorusMesh.new()
  torus.inner_radius=.965
@@ -528,7 +524,7 @@ func skeleton():
  var across=w.ground(p.x+side.x*3.5,p.z+side.z*3.5)-w.ground(p.x-side.x,p.z-side.z)
  var up=across.cross(ahead).normalized()
  var lie=Basis(across.normalized(),up,-ahead.slide(across.normalized()).normalized()).orthonormalized()
- bones.transform=Transform3D(lie*Basis(Vector3.BACK,1.45),Vector3(p.x,w.height(p.x,p.z),p.z)+up*.8)
+ bones.transform=Transform3D(lie*Basis(Vector3.BACK,1.45),Vector3(p.x,w.height(p.x,p.z),p.z)+up*1.1)
 func footsteps(d):
  var foot=body.beat()
  if foot==last_foot: return
@@ -545,24 +541,24 @@ func pose(dt):
  var quick=min(1.,dt*3.2) if dt>0. else 1.
  pose_down=lerpf(pose_down,1. if low() else 0.,quick)
  pose_dead=lerpf(pose_dead,1. if state=="dead" else 0.,quick)
- rig.position=Vector3(p.x,w.height(p.x,p.z)+lerpf(HIP,1.25,pose_down),p.z)
+ rig.position=Vector3(p.x,w.height(p.x,p.z)+lerpf(HIP,lerpf(1.72,1.55,pose_dead),pose_down),p.z)
  var rear=0.
  if state=="stomp_up": rear=.26*clampf((STOMP_UP-t)/.5,0.,1.)
  elif state=="charge_up": rear=-.13*clampf((CHARGE_UP-t)/.6,0.,1.)
  elif state=="charge": rear=-.1
  rig.rotation=Vector3(lerpf(rig.rotation.x,rear,quick*2. if quick<.5 else 1.),rotation_y(),pose_dead*1.28+sin(knock*18.)*.03*knock)
  body.drive(self,dt)
- body.body.material_override=Body.flesh() if cuts>0 else Body.material(false)
+ body.body.material_override=Body.coat("strider",cuts>0)
  var tired=clampf(wind/100.,0.,1.)
- body.body.set_instance_shader_parameter("lit",ceilf(tired*6.) if alive() else 0.)
- for i in glows.size(): glows[i].visible=alive() and float(i%6)<ceilf(tired*6.)
+ # Four cells down each side burn low one after another as it tires, the thigh first, the shoulder last
+ body.body.set_instance_shader_parameter("lit",tired*4. if alive() else 0.)
  var hot=(state=="charge_up" and t<=LOCK) or state=="charge" or (state=="stomp_up" and t<.35)
  for e in eyes:
   e.visible=alive()
-  e.material_override=w.paint("ff1c10" if hot else "1fb3cc",2.4 if hot else .9)
+  e.material_override=w.paint("ff1c10",2.8) if hot else w.paint(EYE)
  prop.visible=not relay
  lamp.visible=not relay and fmod(w.world_time,1.5)<.8
- lamp.scale=Vector3.ONE*.42*(1.+clampf(dist()/170.,0.,2.4))
+ lamp.scale=Vector3.ONE*(.17+.55*clampf(dist()/170.,0.,2.4))
  ring.visible=state=="stomp_up"
  if ring.visible:
   var full=STOMP_REACH*clampf(1.-t/STOMP_UP,.15,1.)

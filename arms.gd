@@ -79,7 +79,7 @@ func setup(combat):
  part(arms.l,"pad")
  shell=MeshInstance3D.new()
  shell.mesh=preload("res://models/shell_guard.res")
- shell.material_override=preload("res://beast.gd").material(false)
+ shell.material_override=preload("res://beast.gd").coat("shell_guard",false)
  arms.l.add_child(shell)
  part(c.models[0],"cutter")
  better=part(c.models[0],"cutter_mk2")

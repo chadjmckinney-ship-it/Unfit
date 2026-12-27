@@ -343,12 +343,10 @@ func draw(c):
  skull.bone_name="head"
  c.beast.bones.add_child(skull)
  for s in [-1,1]:
-  var socket=w.group(skull,Vector3(s*.08,.023,-.135))
-  socket.rotation=Vector3(.1,-s*1.0,s*.2)
-  socket.scale=Vector3(1.1,.95,.8)
-  c.eyes.append(w.orb(socket,Vector3.ZERO,Vector3.ONE*.044,"e8901f",.35))
-  var slit=w.orb(c.eyes[-1],Vector3(0,0,-.34),Vector3(.62,.34,.4),"120a08")
-  slit.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  var socket=w.group(skull,Vector3(s*.084,.025,-.137))
+  socket.rotation=Vector3(.16,-s*.94,0)
+  c.eyes.append(w.orb(socket,Vector3.ZERO,Vector3.ONE*.05,"e8901f"))
+  c.eyes[-1].material_override=h.Beast.gaze("shardback")
 func animate(c,dt):
  c.knock=maxf(0.,c.knock-dt*4.)
  var clock=g.world.world_time+c.get_instance_id()%17

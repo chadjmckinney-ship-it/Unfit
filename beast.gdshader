@@ -3,7 +3,7 @@ shader_type spatial;
 // Vertex colour carries the paint (square-rooted, so darks stay smooth) and shading in alpha.
 // UV.x is 1 where the hide comes off, 2 on hair and spines, which go with it. UV.y is the tame mark.
 // CUSTOM0 is the point on the resting animal, in texture repeats, and what it is made of:
-// 0 hide, 1 horn and bone, 2 short coat, 3 stone, 4 slate in its own colours. CUSTOM1 is which way it faced, and light nearby.
+// 0 hide, 1 horn and bone, 2 short coat, 3 stone, 4 slate in its own colours. CUSTOM1 is which way it faced.
 uniform float skinned=0.;
 // How fine the muscle fibre is, against the skin's own texture
 uniform float fibre=.5;
@@ -13,16 +13,13 @@ uniform sampler2DArray skins : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform float metal=0.;
 instance uniform float blaze=0.;
 // How many of the Strider's six lights are on
-instance uniform float lit=0.;
 varying vec3 rest;
 varying vec3 faced;
 varying float made;
-varying float halo;
 void vertex(){
  rest=CUSTOM0.xyz;
  made=CUSTOM0.w;
  faced=CUSTOM1.xyz*2.-1.;
- halo=CUSTOM1.a;
 }
 // Reads one texture from three sides. Hair and grain run back and down along the flanks.
 vec4 wrap(float kind,vec3 q,vec3 w,out vec3 tilt){
@@ -120,5 +117,4 @@ void fragment(){
  RIM_TINT=.6;
  // Light spilling out of the pits onto the skin, one pit at a time; .8 repeats to the metre
  float which=floor((rest.z/.8+.8)/.42+.5);
- EMISSION=vec3(.03,.42,.56)*halo*halo*.8*step(which,lit-.5)*(1.-bare);
 }

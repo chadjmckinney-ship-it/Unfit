@@ -2,11 +2,9 @@ extends "res://beast.gd"
 # The Strider's skeleton. strider.gd decides where it is and what it is doing; drive() works out how
 # a four-metre leg gets there: hooves stay where they were put down, on whatever ground is there.
 
-const GLOWS=[[1.08,4.8,-.8],[1.02,4.85,-.38],[.99,4.78,.04],[.98,4.65,.46],[1.17,4.6,.88],[1.29,4.66,1.3]]
-const EYES=[[.344,7.568,-4.12,.12],[.36,7.608,-3.78,.084]]
+const EYES=[[.368,7.328,-5.16,.084],[.424,7.048,-5.18,.088],[.264,6.848,-5.408,.072]]
 # When each hoof lands in a stride: front left, hind left, front right, hind right
 const STEP=[.25,0.,.75,.5]
-static var raw
 var facing=null
 var spin=0.
 var hang=0.
@@ -16,12 +14,6 @@ var raise=0.
 var paw=0.
 var bow=[0.,0.,0.]
 var tail=0.
-
-static func flesh():
- if raw==null:
-  raw=material(true).duplicate()
-  raw.set_shader_parameter("fibre",.8)
- return raw
 
 func mount(bone):
  var a=BoneAttachment3D.new()
@@ -103,17 +95,17 @@ func drive(b,dt):
   var stands=home*Vector3(ball.x,0,ball.z)
   var land=clampf(b.w.height(stands.x,stands.z)-home.origin.y,-1.1,1.1)
   stand(l,parent,frame,ball+Vector3.UP*land,foot,fold,along*going)
-  # Lying down it folds like a camel: front hooves back under it, hind hooves forward along the belly
+  # Lying down it folds like a cow: front shins back under it, hind feet flat beside the belly
   if kneel>.001:
    var was=[]
    for q in [l.i,l.j,l.k,l.m]: was.append(bones.get_bone_pose_rotation(q))
-   var tuck=Vector3(ball.x*1.04,land+.2,-.35) if l.front else Vector3(ball.x*1.1,land+.2,.35)
-   var rolled=-1.42 if l.front else 1.36
+   var tuck=Vector3(ball.x*1.04,land+.15,-.45) if l.front else Vector3(ball.x*1.1,land+.93,.4)
+   var rolled=-1.5 if l.front else 1.75
    var goal=parent.affine_inverse()*(frame*(tuck-Basis(Vector3.RIGHT,rolled)*l.toe))
    reach(l,goal-(l.root-at("chest" if l.front else "body")),0.)
    var above=parent.basis*Basis(bones.get_bone_pose_rotation(l.i)*bones.get_bone_pose_rotation(l.j))
    bones.set_bone_pose_rotation(l.k,(above.inverse()*frame.basis*Basis(Vector3.RIGHT,rolled)).orthonormalized().get_rotation_quaternion())
-   bones.set_bone_pose_rotation(l.m,Quaternion(Vector3.RIGHT,-.3 if l.front else .2))
+   bones.set_bone_pose_rotation(l.m,Quaternion(Vector3.RIGHT,-1.35 if l.front else -1.7))
    var n=0
    for q in [l.i,l.j,l.k,l.m]:
     bones.set_bone_pose_rotation(q,was[n].slerp(bones.get_bone_pose_rotation(q),smoothstep(0.,1.,kneel)))
@@ -121,7 +113,7 @@ func drive(b,dt):
   if fallen>.01:
    var to=([.25,-.35,-.3] if l.n=="fl" else [.6,-.8,-.7]) if l.front else ([-.1,-.2,.1] if l.n=="hl" else [-.4,.15,.35])
    for q in [[l.i,to[0]],[l.j,to[1]],[l.k,to[2]],[l.m,-.2]]:
-    bones.set_bone_pose_rotation(q[0],bones.get_bone_pose_rotation(q[0]).slerp(Quaternion(Vector3.BACK,(-.42 if l.n[1]=="r" else .06) if q[0]==l.i else 0.)*Quaternion(Vector3.RIGHT,q[1]),fallen))
+    bones.set_bone_pose_rotation(q[0],bones.get_bone_pose_rotation(q[0]).slerp(Quaternion(Vector3.BACK,(-.42 if l.n[1]=="r" else .40) if q[0]==l.i else 0.)*Quaternion(Vector3.RIGHT,q[1]),fallen))
 
 # Neck, head, jaw and tail
 func carry(b,dt,run,turn,tired,steady):
@@ -133,7 +125,7 @@ func carry(b,dt,run,turn,tired,steady):
   "charge_up","charge": to=[-.72,-.42,.5]
   "stomp_up": to=[.3,.12,-.3]
   "square": to=[-.3,-.12,.3]
-  "down": to=[-1.1,-.42,1.15]
+  "down": to=[-.72,-.68,1.55]
   "dead": to=[-.62,-.3,.25]
  if b.state in ["charge_up","charge","stomp_up"]: gape=.5
  elif b.state=="dead": gape=.35
@@ -162,7 +154,7 @@ func lie(from):
   bones.set_bone_pose_rotation(i,from.bones.get_bone_pose_rotation(i))
  for l in limbs:
   var upper=l.n[1]=="r"
-  bend(l.n+"1",(.25 if upper else .05) if l.front else (-.35 if upper else -.05),0.,(-.41 if l.front else -.31) if upper else .2)
+  bend(l.n+"1",(.25 if upper else .05) if l.front else (-.35 if upper else -.05),0.,(-.5 if l.front else -.42) if upper else .36)
  # Lying on its side, a turn to the left is a drop to the ground
  bend("body",0.)
  bend("chest",0.)
@@ -175,27 +167,42 @@ func lie(from):
  bend("jaw",-.2)
 
 # Everything you can walk into, as [end, end, thickness] in map coordinates, wherever the bones are now
-func solid(bare=false):
+func solid(bare=false,skinned=false):
  var to=get_parent().transform*transform
  var spot=func(n,off=Vector3.ZERO): return to*(bones.get_bone_global_pose(index[n])*off)
  var thin=.6 if bare else 1.
  var out=[
-  [spot.call("chest",Vector3(0,-.05,-.35)),spot.call("body",Vector3(0,-.05,1.2)),1. if not bare else .8],
-  [spot.call("neck"),spot.call("neck2"),.42*thin],
-  [spot.call("neck2"),spot.call("head"),.32*thin],
-  [spot.call("head"),spot.call("head",Vector3(0,-.2,-1.25)),.3]]
+  [spot.call("chest",Vector3(0,-.08,-.8)),spot.call("body",Vector3(0,-.1,1.)),1.36 if not bare else 1.28],
+  [spot.call("neck",Vector3(0,0,.3)),spot.call("neck2"),.78*thin],
+  [spot.call("neck2"),spot.call("head"),.52*thin],
+  [spot.call("head",Vector3(0,.3,-.25)),spot.call("head",Vector3(0,-1.55,-1.07)),.26],
+  [spot.call("tail1"),spot.call("tail2"),.58*thin],
+  [spot.call("tail2"),spot.call("tail3"),.36*thin],
+  [spot.call("tail3"),spot.call("tail3",Vector3(0,-.38,.84)),.18*thin]]
+ # Flesh the bones don't have: shoulders, hips and fans. The tall slate only matters lying down, and comes off with the hide
+ if not bare:
+  out.append([spot.call("chest",Vector3(-.75,-.05,-.8)),spot.call("chest",Vector3(.75,-.05,-.8)),1.14])
+  out.append([spot.call("body",Vector3(-.75,-.05,1.4)),spot.call("body",Vector3(.75,-.05,1.4)),1.1])
+  if not skinned: out.append([spot.call("chest",Vector3(0,1.6,-1.1)),spot.call("chest",Vector3(0,2.1,1.1)),.62])
+  # The fans: the spine in front and two ribs
+  for m in [-1.,1.]:
+   for q in [[Vector3(.21*m,.44,-.23),Vector3(.89*m,1.82,.72)],[Vector3(.39*m,.64,-.08),Vector3(1.28*m,1.03,1.03)],[Vector3(.49*m,.4,0),Vector3(1.34*m,.43,1.01)]]:
+    out.append([spot.call("head",q[0]),spot.call("head",q[1]),.17])
  for l in limbs:
   var knee=spot.call(l.n+"2")
   var hock=spot.call(l.n+"3")
   var ankle=spot.call(l.n+"4")
-  out.append([spot.call(l.n+"1"),knee,.4*thin])
-  out.append([knee,hock,.27*thin])
-  out.append([hock,ankle,.2*thin])
-  out.append([ankle,spot.call(l.n+"4",l.ankle+l.toe-l.fetlock+Vector3(0,.12,0)),.27])
+  out.append([spot.call(l.n+"1"),knee,.56*thin])
+  out.append([knee,hock,.45*thin])
+  out.append([hock,ankle,.42*thin])
+  # The foot: a pad under the ankle, and toes spread to either side in front of it
+  var pad=l.ankle+l.toe-l.fetlock+Vector3(0,.25,.1)
+  out.append([ankle,spot.call(l.n+"4",pad),.55])
+  for m in [-.24,.24]: out.append([spot.call(l.n+"4",pad),spot.call(l.n+"4",pad+Vector3(m,-.05,-.46)),.32])
  return out
 
 # Where the skull is right now, in map coordinates
-func crown(): return get_parent().transform*transform*(bones.get_bone_global_pose(index.head)*Vector3(0,.05,-.4))
+func crown(): return get_parent().transform*transform*(bones.get_bone_global_pose(index.head)*Vector3(0,.25,-.35))
 
 # A hoof goes down twice a stride at the front; that is the beat you hear
 func beat(): return int(floor(phase*2.+.5))

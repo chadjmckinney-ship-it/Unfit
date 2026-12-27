@@ -25,6 +25,8 @@ const MIDDLE={"fleetling":[1.,1.1,1.1],"grimmaw":[.75,.8,.95],"shardback":[.32,.
 const SCENT=12.
 const Settlement=preload("res://settlement.gd")
 const Beast=preload("res://beast.gd")
+# What a Grimmaw's eyes look like until it means to kill you
+const GLOW="ffd27a"
 const Shards=preload("res://shardback.gd")
 const Life=preload("res://capwood_life.gd")
 # A grazed-out or killed herd is replaced after this many seconds of daylight
@@ -226,12 +228,11 @@ func draw_fleetling(c):
  skull.bone_name="head"
  c.beast.bones.add_child(skull)
  for s in [-1,1]:
-  var socket=w.group(skull,Vector3(s*.082,.046,-.07))
-  socket.rotation=Vector3(.08,-s*1.3,0)
-  socket.scale=Vector3(.95,.85,.8)
-  c.eyes.append(w.orb(socket,Vector3.ZERO,Vector3.ONE*.075,"2fb4d6",.45))
-  var slit=w.orb(c.eyes[-1],Vector3(0,0,-.3),Vector3(.82,.4,.46),"081219")
-  slit.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  var socket=w.group(skull,Vector3(s*.074,.046,-.072))
+  socket.rotation=Vector3(.05,-s*1.22,0)
+  socket.scale=Vector3.ONE*.83
+  c.eyes.append(w.orb(socket,Vector3.ZERO,Vector3.ONE*.075,"2fb4d6"))
+  c.eyes[-1].material_override=Beast.gaze("fleetling")
 
 func sculpted(c,kind):
  c.beast=Beast.new()
@@ -247,12 +248,10 @@ func draw_grimmaw(c):
  # Two pairs: big ones under the brow, small ones further down the snout
  for s in [-1,1]:
   for i in 2:
-   var socket=w.group(c.head,Vector3(s*.165,.063,-.36) if i==0 else Vector3(s*.142,.046,-.505))
-   socket.rotation=Vector3(.12,-s*(.62 if i==0 else .95),s*.3)
-   socket.scale=Vector3(1.3,.85,.8)*(1. if i==0 else .5)
-   c.eyes.append(w.orb(socket,Vector3.ZERO,Vector3.ONE*.075,"ffa62b",1.5))
-   var slit=w.orb(c.eyes[-1],Vector3(0,0,-.36),Vector3(.2,.86,.36),"120a08")
-   slit.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+   var socket=w.group(c.head,Vector3(s*.206,-.036,-.274) if i==0 else Vector3(s*.153,-.106,-.380))
+   socket.scale=Vector3.ONE*(.72 if i==0 else .54)
+   c.eyes.append(w.orb(socket,Vector3.ZERO,Vector3.ONE*.075,GLOW,1.25))
+   c.eyes[-1].cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 # A pale stripe marks the one you've been feeding
 func mark(c):
@@ -1191,7 +1190,7 @@ func animate(c,dt):
  var flare=c.kind=="grimmaw" and not c.pet and (c.state=="lunge" or (c.state=="crouch" and c.t<=FLARE))
  if flare!=c.flared:
   c.flared=flare
-  for e in c.eyes: e.material_override=g.world.paint("ff1808" if flare else "ffa62b",3.2 if flare else 1.5)
+  for e in c.eyes: e.material_override=g.world.paint("ff1808" if flare else GLOW,3.2 if flare else 1.25)
  var bright=2.8 if flare else 1.9 if c.state in ["crouch","prowl","warn"] else (.35 if c.state in ["winded","stagger","sleep"] else 1.)
  for e in c.eyes: e.scale=Vector3.ONE*(.075*(1.+(bright-1.)*.14) if c.beast else .06*bright)
  if c.state in ["winded","stagger","sleep"] or (c.state=="crouch" and c.t<=FLARE):

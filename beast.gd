@@ -3,16 +3,46 @@ extends Node3D
 # The game keeps turning its plain hip, head and tail nodes; follow() copies those onto the
 # skeleton and adds what they can't do: knees, hocks, paws, jaw and breathing.
 
-const MODELS={"shardback":preload("res://models/shardback.res"),"shardback_ball":preload("res://models/shardback_ball.res"),"grimmaw":preload("res://models/grimmaw.res"),"fleetling":preload("res://models/fleetling.res"),"strider":preload("res://models/strider.res"),"strider_bones":preload("res://models/strider_bones.res")}
+const MODELS={"shardback":preload("res://models/shardback.res"),"shardback_ball":preload("res://models/shardback_ball.res"),"shell_guard":preload("res://models/shell_guard.res"),"grimmaw":preload("res://models/grimmaw.res"),"fleetling":preload("res://models/fleetling.res"),"strider":preload("res://models/strider.res"),"strider_bones":preload("res://models/strider_bones.res"),"relay":preload("res://models/relay.res")}
 # How each one moves. Pairs are walk then run. toe runs from the last leg joint to the ball of the foot, front then hind.
 const WAYS={
- "grimmaw":{"toe":[Vector3(0,-.15,-.17),Vector3(0,-.22,-.26)],"runs":[2.9,6.],"stride":[1.15,2.5],"trot":0.,"top":6.5,"duty":[.62,.3],"lift":[.17,.3,.24],"bounce":.05,"pitch":.09,"arch":.13,"gallop":[.5,0.,.62,.12]},
+ "grimmaw":{"toe":[Vector3(0,-.16,-.115),Vector3(0,-.33,-.155)],"runs":[2.9,6.],"stride":[1.15,2.5],"trot":0.,"top":6.5,"duty":[.62,.3],"lift":[.17,.3,.24],"bounce":.05,"pitch":.09,"arch":.13,"gallop":[.5,0.,.62,.12],"lie":{"f":[-.22,1.3,-1.08],"h":[1.07,-1.53,.46]}},
  "fleetling":{"toe":[Vector3(0,-.355,-.095),Vector3(0,-.445,-.13)],"tip":-.04,"lock":.3,"fold":[1.1,1.8,.75,1.2],"runs":[2.6,7.],"stride":[.95,3.3],"trot":.32,"top":9.,"duty":[.62,.25],"lift":[.13,.26,.2],"bounce":.1,"pitch":.1,"arch":.14,"gallop":[.46,0.,.56,.08]},
  # Low and wide: size scales the dips and sways, which are set for taller animals
  "shardback":{"toe":[Vector3(0,-.062,-.045),Vector3(0,-.075,-.075)],"runs":[1.8,3.4],"stride":[.44,.95],"trot":.14,"top":3.,"duty":[.64,.42],"lift":[.055,.09,.08],"bounce":.022,"pitch":.07,"arch":.05,"gallop":[.5,0.,.62,.12],"size":.3},
  # Walks by its own rules, in strider_body.gd
- "strider":{"toe":[Vector3(0,-1.72,-.04),Vector3(0,-1.96,-.34)],"tip":-.3,"lock":.22,"fold":[1.05,1.6,.7,1.1]}}
+ "strider":{"toe":[Vector3(0,-1.6,-.2),Vector3(0,-1.72,-.28)],"tip":-.62,"lock":.22,"fold":[1.05,1.6,.7,1.1]}}
 const SHADER=preload("res://beast.gdshader")
+const PAINTED=preload("res://beast_painted.gdshader")
+const EYE=preload("res://beast_eye.gdshader")
+# An iris, its paler middle, half the width and height of the pupil, and how far round the ball the iris reaches
+const GAZES={"fleetling":["145a74","56b3c2",Vector2(.64,.19),1.2],"shardback":["a8540f","f2bd4e",Vector2(.22,.44),1.12]}
+static var gazes={}
+static func gaze(kind):
+ if not gazes.has(kind):
+  var m=ShaderMaterial.new()
+  m.shader=EYE
+  m.set_shader_parameter("iris",Color(GAZES[kind][0]))
+  m.set_shader_parameter("inner",Color(GAZES[kind][1]))
+  m.set_shader_parameter("pupil",GAZES[kind][2])
+  m.set_shader_parameter("wide",GAZES[kind][3])
+  gazes[kind]=m
+ return gazes[kind]
+# Animals with a skin of their own keep it inside the model: [with hide, without], made once each
+static var coats={}
+static func coat(kind,bare):
+ if not MODELS[kind].has_meta("skin"): return material(bare)
+ if not coats.has(kind):
+  var skin=MODELS[kind].get_meta("skin")
+  var m=ShaderMaterial.new()
+  m.shader=PAINTED
+  m.set_shader_parameter("paint",ImageTexture.create_from_image(skin[0]))
+  m.set_shader_parameter("relief",ImageTexture.create_from_image(skin[1]))
+  m.set_shader_parameter("skins",material(false).get_shader_parameter("skins"))
+  var without=m.duplicate()
+  without.set_shader_parameter("skinned",1.)
+  coats[kind]=[m,without]
+ return coats[kind][1 if bare else 0]
 static var plain
 static var flayed
 var bones
@@ -20,6 +50,7 @@ var body
 var index={}
 var rest=[]
 var way
+var kind=""
 var jaw=0.
 var sag=0.
 var lying=0.
@@ -59,7 +90,8 @@ static func material(bare):
   flayed.set_shader_parameter("skinned",1.)
  return flayed if bare else plain
 
-func setup(kind):
+func setup(which):
+ kind=which
  var mesh=MODELS[kind]
  way=WAYS[kind.trim_suffix("_bones")]
  bones=Skeleton3D.new()
@@ -74,7 +106,7 @@ func setup(kind):
  bones.reset_bone_poses()
  body=MeshInstance3D.new()
  body.mesh=mesh
- body.material_override=material(false)
+ body.material_override=coat(kind,false)
  bones.add_child(body)
  body.skin=bones.create_skin_from_rest_transforms()
  body.skeleton=NodePath("..")
@@ -82,7 +114,7 @@ func setup(kind):
  if kind=="shardback":
   ball=MeshInstance3D.new()
   ball.mesh=MODELS.shardback_ball
-  ball.material_override=material(false)
+  ball.material_override=coat("shardback_ball",false)
   ball.position.y=BALL
   ball.visible=false
   add_child(ball)
@@ -105,7 +137,7 @@ func measure():
 
 func at(name): return rest[index[name]]
 func bend(name,x,y=0.,z=0.): bones.set_bone_pose_rotation(index[name],Quaternion.from_euler(Vector3(x,y,z)))
-func skinned(): body.material_override=material(true)
+func skinned(): body.material_override=coat(kind,true)
 
 # legs: front left, hind left, front right, hind right
 # Walk: one foot at a time, three down. Gallop: hind pair, then front pair, then all four in the air.
@@ -196,7 +228,7 @@ func follow(c,dt,open):
    reach(l,goal-(l.root-at("chest" if l.front else "body")),foot-c.rig.rotation.x-pitch-(arch if l.front else 0.))
  if lying>.01:
   for l in limbs:
-   var to=LIE[l.n[0]]
+   var to=way.get("lie",LIE)[l.n[0]]
    for q in [[l.i,to[0]],[l.j,to[1]],[l.k,to[2]]]:
     bones.set_bone_pose_rotation(q[0],bones.get_bone_pose_rotation(q[0]).slerp(Quaternion(Vector3.RIGHT,q[1]),lying))
    if l.has("m"): bones.set_bone_pose_rotation(l.m,bones.get_bone_pose_rotation(l.m).slerp(Quaternion(),lying))
