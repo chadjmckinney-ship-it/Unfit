@@ -164,16 +164,34 @@ func wrists():
     var angle=Vector2(a.bent.l if a.arms.l.visible else 0.,a.bent.r if a.arms.r.visible else 0.)
     assert(angle.is_finite() and angle.x<17.1 and angle.y<17.1)
     if i==2: assert(angle.length()<.01)
+    assert(a.band.visible==a.arms.l.visible)
     for side in a.arms:
-     var sleeve=a.arms[side]
-     if not sleeve.visible: continue
-     assert(sleeve.transform.is_finite() and sleeve.basis.determinant()>.99)
-     var way="_x" if a.hands[side+"_x"].visible else ""
-     var wrist=a.WRISTS[way][0]*Vector3(-1. if side=="l" else 1.,1.,1.)
-     assert(sleeve.position.is_equal_approx(a.hands[side+way].transform*wrist))
+     var arm=a.arms[side]
+     if not arm.visible: continue
+     assert(arm.transform.is_finite() and arm.basis.determinant()>.99)
+     assert(arm.get_bone_count()==19 and arm.surface.skin.get_bind_count()==19)
+     var palm=arm.get_bone_global_pose(2)
+     assert(arm.get_bone_global_pose(0).origin.is_equal_approx(palm.origin))
+     assert((arm.position-arm.basis*arm.poses[arm.grip_name].offset).distance_to(arm.grip_point)<.001)
+     assert((arm.transform*arm.get_bone_global_pose(1).origin).distance_to(arm.elbow)<.001)
+     assert(absf(arm.wrist_frame.origin.distance_to(arm.elbow)-.35)<.0001)
+     assert(arm.position.distance_to(arm.wrist_frame.origin)<.001)
+     for j in range(3,19): assert(arm.get_bone_global_pose(j).is_finite())
+     assert(arm.get_bone_pose_scale(1).is_equal_approx(Vector3.ONE))
     peak=peak.max(angle)
    print(fight.WEAPONS[i].id," ",pose," L/R ",peak.round())
    peak=Vector2.ZERO
+
+ fight.held=2
+ fight.health=fight.max_health()*.25
+ g.say("Test")
+ fight.pose(0.)
+ assert(a.band.visible and a.band.speaking and a.band.screen.get_shader_parameter("talking"))
+ assert(is_equal_approx(a.band.screen.get_shader_parameter("health"),.25))
+ g.say("Test",1.,"ISSA")
+ fight.pose(0.)
+ assert(not a.band.speaking)
+ print("PASS Titan wrists, digits, grips and MARA link")
 
 func studio():
  var vp=SubViewport.new()

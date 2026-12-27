@@ -45,7 +45,7 @@ func start():
   await shot("Spear")
   g.combat.held=0
   for i in 30: tick()
-  await side()
+  if not OS.get_cmdline_user_args().has("--first-person"): await side()
  quit()
 
 func tick():
@@ -80,16 +80,16 @@ func side():
 func verify():
  var f=g.combat
  var a=f.arms
- assert(actor.carrying and a.upper.visible and a.hands.l_x.visible)
+ assert(actor.carrying and a.supporting and a.arms.l.visible and a.arms.l.grip_name=="support")
  var foot=actor.joint_world("LeftFoot")
- var free_hand=a.hands.r_x.global_position
+ var free_hand=a.arms.r.global_position
  for angle in [-1.43,-.7,.45,1.4]:
   g.pitch=angle
   g.update_camera()
   actor.pose(g,0.,false,true)
   f.pose(0.)
   assert(foot.distance_to(actor.joint_world("LeftFoot"))<.0002)
-  assert(free_hand.distance_to(a.hands.r_x.global_position)>.08)
+  assert(free_hand.distance_to(a.arms.r.global_position)>.08)
  for frame in 120:
   g.bob=frame*.19
   g.yaw=frame*.1
@@ -100,27 +100,29 @@ func verify():
   assert(head.x<-.3 and head.z>.4 and head.y<-.2)
   var knee=local*actor.joint_world("LeftLeg")
   assert(knee.x<-.24 and knee.z<-.12 and knee.y<-.37)
-  assert((local*a.hands.l_x.global_position).distance_to(knee)<.205)
-  assert(a.arms.l.global_transform.is_finite() and a.upper.global_transform.is_finite())
- for held in [1,2,3,0]:
+  assert((local*f.view.global_transform*a.arms.l.grip_point).distance_to(knee)<.205)
+  assert(a.arms.l.global_transform.is_finite() and a.arms.l.get_bone_global_pose(1).is_finite() and a.band.visible and not a.shell.visible)
+  assert(absf(a.arms.l.get_bone_global_pose(1).origin.length()-.35)<.0001)
+ g.inventory.give("arrow",12)
+ for held in [1,2,3,f.BOW,f.ALLOY_SPEAR,f.HATCHET,f.MAUL,0]:
   f.held=held
   for i in 24: tick()
-  assert(a.upper.visible==(held<2))
-  assert(a.hands.l.visible!=a.hands.l_x.visible)
-  assert(a.hands.r.visible!=a.hands.r_x.visible)
+  assert(a.supporting==(held in [0,1,f.ALLOY_SPEAR,f.HATCHET]))
+  assert(a.arms.l.visible and a.arms.l.surface.is_visible_in_tree())
+  assert(a.arms.r.visible and a.arms.r.surface.is_visible_in_tree())
   assert(f.models[held].visible)
  f.held=1
  f.blocking=true
  for i in 24: tick()
- assert(not a.upper.visible)
+ assert(not a.supporting)
  f.blocking=false
  for i in 24: tick()
- assert(a.upper.visible)
+ assert(a.supporting)
  g.rescue.restore({"stage":g.rescue.SAFE,"home":[0,0,-1]})
  tick()
- assert(not actor.carrying and not a.upper.visible and not a.arms.l.visible)
+ assert(not actor.carrying and not a.supporting and not a.arms.l.visible)
  assert(actor.joint_world("Head").y>1.6)
- print("PASS shoulder carry, pitch, turning, gait, four tools, spear guard and set-down")
+ print("PASS shoulder carry, pitch, turning, gait, eight tools, spear guard and set-down")
 
 # The game is first-person. A preview-only suit gives the side view a shoulder
 # and torso for scale. It never enters the landing scene during normal play.
@@ -163,13 +165,6 @@ func suit():
   oval(rig,ankle-Vector3(0,.04,.059),Vector3(.216,.19,.375),joint)
   oval(rig,Vector3(.172*s,1.01,-.117),Vector3(.15,.166,.095),cloth)
   band(rig,Vector3(s*.156,1.303,-.18),Vector3(.11*s,1.,.17),.037,.343,joint,.72)
- if g.combat.arms.arms.r.visible:
-  # Only the first-person sleeve stretches all the way past the camera.
-  var arm=g.combat.arms.arms.r
-  var joint_at=arm.global_position+arm.global_basis.z.normalized()*.325
-  arm.global_basis=arm.global_basis.scaled_local(Vector3(1,1,.39))
-  limb(rig,Vector3(.3,1.428,0),rig.to_local(joint_at),.093,cloth)
-  oval(rig,rig.to_local(joint_at),Vector3(.169,.157,.16),joint)
 
 func oval(parent,at,dimensions,tint,rough=.68):
  var m=SphereMesh.new()
