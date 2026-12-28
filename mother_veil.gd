@@ -6,6 +6,7 @@ const FULL=28.
 const EDGE=46.
 const COVER_TIME=3.2
 const CLEAR_TIME=4.2
+var slam=preload("res://mother_slam.gd").new()
 var actor
 var den
 var engaged=false
@@ -17,6 +18,7 @@ var motes
 var origin=Vector3.ZERO
 
 func reset():
+ slam.reset()
  actor=null
  den=null
  engaged=false
@@ -98,7 +100,7 @@ func make_motes(w):
  cloud.transform_format=MultiMesh.TRANSFORM_3D
  cloud.use_custom_data=true
  cloud.mesh=QuadMesh.new()
- cloud.instance_count=768
+ cloud.instance_count=768+1800+1100 # Canopy, low drifting dust and rim current.
  cloud.custom_aabb=AABB(Vector3(-26,-2,-26),Vector3(52,23,52))
  var rng=RandomNumberGenerator.new()
  rng.seed=7483
@@ -109,4 +111,5 @@ func make_motes(w):
  motes.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  motes.material_override=ShaderMaterial.new()
  motes.material_override.shader=preload("res://mother_spores.gdshader")
+ motes.material_override.set_shader_parameter("rim_radius",slam.RIM)
  w.add_child(motes)

@@ -570,6 +570,8 @@ func walk_input():
 func update_camera():
  aim=Vector3(-sin(yaw),0,-cos(yaw))
  cam.position=player.position+Vector3.UP*(1.66+sin(bob)*.029)
+ cam.h_offset=0.
+ cam.v_offset=0.
  cam.rotation=Vector3(pitch,yaw,0)+combat.kick+strider.camera_shake()
 
 func move_player(delta,move,sprint):
@@ -1174,6 +1176,7 @@ func _process(delta):
  grader.tick(dt)
  creatures.tick(dt)
  strider.tick(dt)
+ weather.veil.slam.tick(self,weather.veil.actor,dt)
  inventory.sync()
  if fallen!="": return
  scanner=max(0.,scanner-dt)

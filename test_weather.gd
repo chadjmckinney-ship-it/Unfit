@@ -18,6 +18,7 @@ static func verify(g):
    first[id]=t
   elif id==5: cold_rain=t
  assert(first.size()==7 and cold_rain>0.)
+ verify_slam(g)
  verify_veil(g)
  verify_roofs(g)
  g.set_player_pos(g.world.ground(0.,35.))
@@ -74,6 +75,39 @@ static func verify(g):
  g.shelter=g.builder.shelter_state(g.pos)
  s.tick(0.)
  print("PASS 7 forecasts, clear opening, smooth fronts, heat, shelter, insulation and Basin boundary")
+
+class TestLimb:
+ var heavy=false
+ var struck=false
+ var playing=true
+ func busy(): return playing
+
+static func verify_slam(g):
+ var fx=g.weather.veil.slam
+ var limb=TestLimb.new()
+ var hit=fx.hits[0]
+ limb.struck=true
+ assert(not hit.contact(limb),"A sweep must not set off the slam")
+ limb.heavy=true
+ limb.struck=false
+ assert(not hit.contact(limb))
+ limb.struck=true
+ assert(hit.contact(limb) and not hit.contact(limb))
+ assert(fx.hits[1].contact(limb),"Other arm can strike independently")
+ limb.playing=false
+ assert(not hit.contact(limb))
+ limb.playing=true
+ assert(hit.contact(limb))
+ hit.start(g.world,Vector3(7.,99.,-2.),Vector3.ZERO)
+ assert(hit.at==g.world.ground(7.,-2.))
+ var near=hit.shake(hit.at).length()
+ var far=hit.shake(hit.at+Vector3.RIGHT*12.).length()
+ assert(near>far and far>0. and hit.shake(hit.at+Vector3.RIGHT*23.)==Vector3.ZERO)
+ hit.age=.55
+ assert(hit.shake(hit.at)==Vector3.ZERO)
+ g.weather.veil.reset()
+ for h in fx.hits: assert(not h.latched and h.age>=fx.LIFE)
+ print("PASS Mother Cap heavy contact, no sweep or repeat, two arms, slope, distance falloff and cleanup")
 
 # Exercise the same pose data as the streamed body, including the time
 # between breaths. These tests also run before the animated den is installed.
