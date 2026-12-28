@@ -1,9 +1,10 @@
 extends Node3D
 
-# Share the two stereo rain loops and the generated textures across worlds.
+# Share the rain, thunder and remaining generated textures across worlds.
 const RATE=16000
-const CHANNELS=["wind","leaves","insects","rain","roof","heater","wreck","thunder","creak","hiss"]
+const CHANNELS=["wind","rain","roof","heater","wreck","thunder","creak","hiss"]
 static var bank={
+ "thunder":preload("res://audio/basin/thunder.res"),
  "rain":preload("res://audio/rain_outdoor.res"),
  "roof":preload("res://audio/rain_cabin.res")
 }
@@ -12,6 +13,7 @@ var players={}
 var targets={}
 var volume=.72
 var was_quiet=false
+var basin=preload("res://basin_sounds.gd").new()
 var forest=preload("res://cinder_ambience.gd").new()
 var footsteps=preload("res://footsteps.gd").new()
 var harvesting=preload("res://harvest_audio.gd").new()
@@ -27,14 +29,13 @@ static func texture(kind):
  stream.format=AudioStreamWAV.FORMAT_16_BITS
  var rng=RandomNumberGenerator.new()
  rng.seed=kind.hash()
- var duration=7. if kind=="thunder" else (5.+rng.randf()*3.)
+ var duration=5.+rng.randf()*3.
  var samples=int(duration*RATE)
  var data=PackedByteArray()
  data.resize(samples*2)
  var slow=0.
  var mid=0.
  var soft=0.
- var old=0.
  var hit=0.
  var phase=0.
  for i in samples:
@@ -54,13 +55,6 @@ static func texture(kind):
     x=(.28*sin(phase)+.1*sin(phase*2.13)+mid*.33+slow)*pow(maxf(0.,load),5.)
    "wind":
     x=(slow-soft)*3.4*(.78+.19*sin(t*2.3)+.08*sin(t*5.7))+.08*mid
-   "leaves":
-    var a=sin(t*4.+sin(t*7.))*.31+.5+.18*sin(t*21.)
-    x=(n-old)*.067*a+mid*.54*a
-   "insects":
-    var chirp=maxf(0.,sin(11.*t+sin(1.5*t)*3.))
-    x=sin(t*18800.+1.2*sin(t*190.))*.105*chirp*chirp*(.55+.45*sin(t*3.))
-    x+=sin(t*23600.+sin(t*71.))*.028*(.54+.46*sin(t*34.))
    "heater":
     if rng.randf()<.00085:
      hit=rng.randf_range(.12,.6)
@@ -69,20 +63,11 @@ static func texture(kind):
     x=.96*slow+hit*n
    "wreck":
     x=.147*sin((TAU*3.)*t*31.+.47*sin(t*3.))+.053*sin((TAU*3.)*t*63.)+slow*.64
-   "thunder":
-    var wave=0.
-    for delay in [0.,.28,1.06,2.17]:
-     if t>delay: wave+=exp(-(t-delay)*1.55)/(1.+delay)
-    x=((slow-soft)*5.6+soft*6.+.22*mid)*wave
-    x+=.51*mid*exp(-t*12.)
-  var fade=.008 if kind=="thunder" else .045
-  x*=smoothstep(0.,fade,t)*smoothstep(0.,fade,duration-t)
+  x*=smoothstep(0.,.045,t)*smoothstep(0.,.045,duration-t)
   data.encode_s16(i*2,int(clampf(x,-.98,.98)*32760.))
-  old=n
  stream.data=data
- if kind!="thunder":
-  stream.loop_mode=AudioStreamWAV.LOOP_FORWARD
-  stream.loop_end=samples
+ stream.loop_mode=AudioStreamWAV.LOOP_FORWARD
+ stream.loop_end=samples
  return stream
 
 func _ready():
@@ -93,6 +78,7 @@ func _ready():
  add_child(score)
  add_child(chase)
  add_child(radio)
+ basin.setup(self)
  forest.setup(self)
  for kind in CHANNELS:
   if not bank.has(kind): bank[kind]=texture(kind)
@@ -105,7 +91,8 @@ func _ready():
   if kind!="thunder": player.play()
 
 func thunder(indoors):
- targets.thunder=.45 if indoors else .81
+ if volume<=0. or was_quiet: return
+ targets.thunder=.23 if indoors else .47
  players.thunder.volume_db=linear_to_db(maxf(.0001,targets.thunder*volume))
  players.thunder.play()
 
@@ -113,19 +100,18 @@ func mix(s,dt):
  var g=s.g
  var inside=s.sheltered
  var damp=.24 if inside else (.65 if g.shelter.roof else 1.)
- var bed=s.zone*damp
  var storm=s.rain
  var heat=g.builder.nearest_heat(g.pos,13.)
  var wreck=g.pos.distance_to(g.WRECK_POS)
  var cap=g.world.wilds.cap
+ basin.mix(s,dt,damp,volume)
  forest.mix(s,dt,damp,volume)
  # A live vent is a hazard cue, independent of the forest hush.
  var pressure=cap.discoveries.hiss
  targets.hiss=damp*pressure*(.22+.28*pressure)
  targets.creak=damp*(s.bloom.wind-.74*s.bloom.strength)*.53
- targets.wind=bed*(.09+.53*s.flurry)+damp*s.bloom.wind*(.52+.14*sin(g.elapsed*1.71))
- targets.leaves=bed*(.055+.36*s.flurry)*(1.-.62*storm)
- targets.insects=bed*(.075+.31*(1.-g.day))*(1.-storm)
+ # The original storm wind still belongs to Cindercap.
+ targets.wind=damp*s.bloom.wind*(.52+.14*sin(g.elapsed*1.71))
  # Keep both recordings running. Crossfade through the porch mix without
  # restarting the drops or doubling their level. Allow a little rain through walls.
  var cover=1. if inside else (.57 if g.shelter.roof else 0.)
@@ -135,7 +121,10 @@ func mix(s,dt):
  targets.roof=s.zone*storm*sin(angle)
  targets.heater=s.zone*.54*(1.-smoothstep(1.,13.,g.pos.distance_to(heat.pos))) if heat else 0.
  targets.wreck=s.zone*damp*.55*(1.-smoothstep(3.,21.,wreck))
- if s.zone<=0.: targets.thunder=0.
+ if players.thunder.playing:
+  if s.zone<=0. or volume<=0.: players.thunder.stop()
+  targets.thunder=s.zone*(.23 if inside else .47)
+ else: targets.thunder=0.
 
 func quiet(muted):
  if was_quiet!=muted:
@@ -144,6 +133,7 @@ func quiet(muted):
    harvesting.silence()
    construction.silence()
   for p in players.values(): p.stream_paused=muted
+  basin.pause(muted)
   forest.pause(muted)
   score.stream_paused=muted
   chase.stream_paused=muted

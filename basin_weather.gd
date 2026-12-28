@@ -63,6 +63,8 @@ func restore(value):
  veil.reset()
  bloom.reset()
  if audio:
+  audio.basin.reset()
+  audio.players.thunder.stop()
   audio.forest.reset()
   audio.score.reset()
   audio.chase.reset()
