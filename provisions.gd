@@ -309,6 +309,7 @@ func icon(id,p,s,target=self):
 # Use the painted pantry art at every scale. Garnishes and flask bands
 # distinguish the regional dishes even at toolbar size.
 const REGIONAL={
+ "breakwater_roast":["seared","ffaf65","ffcf53"],
  "cinder_steak":["seared","ffebe1","5ceaff"],"spore_ribs":["ribs","ffdfac","ffc32e"],
  "glowcap_medley":["broth","88eecf","62edff"],"stuffed_capfruit":["roast","ffbda1","80fff4"],
  "hunter_stew":["stew","ffdcc8","ffb030"],"glowcap_nectar":["juice","63faff","6fffff"],

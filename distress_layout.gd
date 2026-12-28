@@ -7,6 +7,7 @@ const BAND=["","Amber","Indigo","Coral","Frost"]
 const BEARINGS=["east","southeast","south","southwest","west","northwest","north","northeast"]
 const SIGNS=["","three pale caps with glowing gills","a fan of amber crystal blades","a broken arch of coral","a black spire with a split crown"]
 const VOICE=["","The filters held. Barely.","I thought I was the only one left.","You’re breathing that air? Remarkable.","I’m keeping this channel open."]
+var bodd_away=false
 var cells={}
 var pods={}
 var dens={}

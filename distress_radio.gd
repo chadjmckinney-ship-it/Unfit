@@ -86,12 +86,13 @@ func tick(dt):
  if tile and tile.has("bodd"): tile.bodd.tick(dt)
 
 func by_bodd(rec):
- return not rec.keeper and rec.region==1 and g.trip.here().distance_to(rec.p+preload("res://bodd.gd").OFFSET)<2.9
+ return not layout().bodd_away and not rec.keeper and rec.region==1 and g.trip.here().distance_to(rec.p+preload("res://bodd.gd").OFFSET)<2.9
 
 func near():
  if not g.world.rescued: return {}
  var p=g.trip.here()
  var rec=layout().cells.get(g.world.wilds.cell(p))
+ if rec and rec.region==1 and not rec.keeper and layout().bodd_away: return {}
  if rec and (p.distance_to(rec.p)<(13. if rec.keeper else 4.6) or by_bodd(rec)):
   if absf(g.pos.y-g.world.height(rec.p.x,rec.p.y))<5.: return rec
  return {}
@@ -99,6 +100,8 @@ func near():
 func prompt():
  var rec=near()
  if not rec: return ""
+ if g.rescue.cook.can_take(rec): return "E    Recover filter organ"
+ if by_bodd(rec) and g.rescue.cook.stage==g.rescue.cook.READY: return "E    Fit respirator and escort Bodd"
  if rec.keeper: return "E    Inspect "+layout().KEEPERS[rec.region]+" territory"
  if by_bodd(rec) or contacted.has(rec.region): return "E    Talk to "+layout().SURVIVORS[rec.region]
  return "E    Answer shelter intercom"
@@ -118,13 +121,24 @@ func interact():
  var rec=near()
  if not rec: return false
  var r=rec.region
- if rec.keeper:
+ if g.rescue.cook.can_take(rec):
+  found[r]=true
+  g.rescue.cook.collect()
+ elif rec.keeper:
   found[r]=true
   g.say("I’ve logged the signs of "+layout().KEEPERS[r]+". This is its territory.",5.)
+ elif by_bodd(rec) and g.rescue.cook.stage==g.rescue.cook.READY:
+  contacted[r]=true
+  g.rescue.cook.depart()
  else:
+  var again=contacted.has(r)
   contacted[r]=true
   var source="ORRUN COOK" if by_bodd(rec) else "SHELTER INTERCOM"
-  g.say(known_line(r),12.,layout().SURVIVORS[r].to_upper()+"   /   "+source)
+  var line=known_line(r)
+  if r==1:
+   if again or found.has(r): line=g.rescue.cook.hint()
+   else: line="I need her filter organ to breathe out there. "+line
+  g.say(line,12.,layout().SURVIVORS[r].to_upper()+"   /   "+source)
  select(r)
  g.save_game()
  return true
@@ -162,8 +176,10 @@ func journal(ui):
  if contacted.has(r):
   ui.txt(751,231,layout().SURVIVORS[r],26,ui.TEXT,ui.hud.bold)
   ui.tag(751,262,"ORRUN COOK   /   TRANSCRIPT" if r==1 else "SHELTER INTERCOM   /   TRANSCRIPT",ui.ICE)
-  ui.draw_multiline_string(ui.hud.regular,Vector2(751,303),clue(r),HORIZONTAL_ALIGNMENT_LEFT,437,18,5,ui.TEXT)
-  if found.has(r): ui.txt(751,453,"Keeper territory found",17,ui.GOLD)
+  var entry=g.rescue.cook.hint() if r==1 and (found.has(1) or g.rescue.cook.stage>0) else clue(r)
+  ui.draw_multiline_string(ui.hud.regular,Vector2(751,303),entry,HORIZONTAL_ALIGNMENT_LEFT,437,18,5,ui.TEXT)
+  if r==1 and g.rescue.cook.stage>0: ui.txt(751,453,g.rescue.cook.status(),17,ui.GOLD)
+  elif found.has(r): ui.txt(751,453,"Keeper territory found",17,ui.GOLD)
   else: ui.button(Rect2(751,417,437,43),"View search area on map",["search_area",r],true)
  else:
   ui.txt(751,231,layout().BAND[r]+" band",26,ui.TEXT,ui.hud.bold)

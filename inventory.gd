@@ -65,10 +65,13 @@ func setup(game):
  define("shell_plate","Shell plate","Materials",.6,20,"Living slate from a Shardback's back. Used to make a Shell Guard.")
  define("haunch","Raw haunch","Food",1.,20,"Cook at a heater or range, or offer to a winded Grimmaw.")
  for r in g.RECIPES:
-  if r.id in Gear.ARROWS:
+  if r.id=="respirator":
+   define(r.id,r.name,"Special",0.,1,r.desc)
+  elif r.id in Gear.ARROWS:
    define(r.id,Gear.ARROWS[r.id].label+" Arrow","Materials",.06,50,r.desc)
   else: define(r.id,r.name,"Gear",GEAR_KG.get(r.id,1.),1,r.desc)
  define("cutter","Suit cutter","Gear",0.,1,"Built into your suit. Hold the left mouse button to cut or mine.")
+ define("filter_organ","Filter organ","Special",0.,1,"Old Mother Cap's living filter. Build the Orrun Respirator under Tools at a workbench.")
  define("relay","Long-range relay","Special",0.,1,"Recovered from the Strider. V activates overdrive for 3 minutes. One day to recharge. Q detects distant signals.")
 
 func define(id,title,group,kg,limit,desc):
@@ -121,7 +124,7 @@ func equipped():
  return ids
 
 func accepts(kind,id):
- if not defs.has(id) or id in ["relay","cutter"]: return false
+ if not defs.has(id) or defs[id].group=="Special" or id=="cutter": return false
  if kind in CABINETS: return defs[id].group in ["Food","Drinks"]
  if kind in CHESTS: return not SPECIAL.has(id) and not SPECIAL.values().has(id)
  if kind in BULK: return id in [BULK[kind],SPECIAL[BULK[kind]]]
@@ -207,6 +210,7 @@ func publish():
  snapshot=[g.bag.duplicate(),g.food.pantry.duplicate(),g.gear.duplicate()]
 
 func has_item(id):
+ if id=="respirator": return g.rescue.cook.stage>=g.rescue.cook.READY
  return id=="cutter" or g.has_gear(id) or total(slots,id)>0
 
 func arrow_type():
@@ -283,6 +287,8 @@ func craft_gear(r):
  var need=r.get("parts",{}).duplicate()
  for i in r.cost.size():
   if r.cost[i]>0: need[MATERIALS[i]]=r.cost[i]
+ if r.id=="respirator":
+  return g.rescue.cook.fabricate(need)
  if r.has("quantity"):
   if pay(need,r.id,r.quantity): return true
   g.say("Make room in your pack for the arrows.",3.,"WORKBENCH")
@@ -480,6 +486,7 @@ func ingredient(id):
 
 # How many of something you hold or have stored within reach
 func stash(id):
+ if id=="filter_organ": return int(g.rescue.cook.stage==g.rescue.cook.ORGAN)
  var amount=total(slots,id)
  for box in network(): amount+=total(box.stock,id)
  return amount

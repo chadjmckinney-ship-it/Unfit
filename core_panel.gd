@@ -10,6 +10,8 @@ var r
 var tab
 var page
 var destination
+var cooking=false
+var stove_page=0
 var rooms=[]
 var boxes=[]
 
@@ -17,7 +19,8 @@ func open(menu,rec):
  m=menu
  g=m.game
  c=rec
- r=g.rescue.residents
+ cooking=g.rescue.cook.stage==g.rescue.cook.ESCORT
+ r=g.rescue.cook if cooking else g.rescue.residents
  destination=null
  select(0)
 
@@ -38,27 +41,42 @@ func btn(text,x,y,w,action,on=false,enabled=true):
  b.add_theme_font_size_override("font_size",16)
  return b
 
+func choose_resident(is_cook):
+ cooking=is_cook
+ r=g.rescue.cook if cooking else g.rescue.residents
+ select(tab)
+
 func select(index):
  tab=index
+ browsing=false
+ stove_page=0
  page=0
  destination=null
  refresh()
 
 func refresh(message=""):
- r.sync()
+ g.rescue.residents.sync()
+ g.rescue.cook.sync()
  m.start_page("core")
  rooms=[]
  for it in r.local_beds(c): rooms.append(r.room(c,it))
  boxes=g.inventory.network(c.pos) if c.active else []
  tag("SETTLEMENT CORE    /    "+g.world.Wilds.NAMES[c.region].to_upper()+"    /    "+g.difficulty.to_upper(),102,63,780)
- label(c.title,100,83,730,32,m.WHITE,true)
+ label(c.title,100,83,480,30,m.WHITE,true)
+ if tab!=0:
+  btn("Issa",595,85,111,choose_resident.bind(false),not cooking)
+  btn("Bodd",716,85,111,choose_resident.bind(true),cooking)
  label(("ONLINE" if c.active else "OFFLINE")+"    /    "+Core.TIERS[c.tier]+"    /    %d m"%Core.RADII[c.tier],855,86,325,19,m.ICE if c.active else m.ORANGE,true)
  for i in TABS.size(): btn(TABS[i],102+i*217,146,207,select.bind(i),tab==i)
  match tab:
   0: overview()
-  1: residents()
+  1:
+   if cooking: cook_duty()
+   else: residents()
   2: housing(c)
-  3: production()
+  3:
+   if cooking: kitchen()
+   else: production()
   4:
    if destination: housing(destination)
    else: relocate()
@@ -109,7 +127,10 @@ func overview():
  panel(648,211,529,249)
  tag("HOMESTEAD",671,228)
  var ready=rooms.filter(func(info): return info.reason=="").size()
- var stats=[["Residents","Issa" if r.at_home(c) else "None"],["Suitable beds","%d of %d"%[ready,rooms.size()]],["Linked storage","%d containers"%boxes.size()],["Wildlife buffer","Active" if Core.eligible(g.difficulty,c.region) and c.active else "Inactive"]]
+ var names=[]
+ for person in [g.rescue.residents,g.rescue.cook]:
+  if person.at_home(c): names.append(person.person())
+ var stats=[["Residents",", ".join(names) if names else "None"],["Suitable beds","%d of %d"%[ready,rooms.size()]],["Linked storage","%d containers"%boxes.size()],["Wildlife buffer","Active" if Core.eligible(g.difficulty,c.region) and c.active else "Inactive"]]
  for i in stats.size():
   label(stats[i][0],671,261+i*35,210,17,m.SOFT)
   label(stats[i][1],920,261+i*35,225,17,m.WHITE,true)
@@ -131,7 +152,13 @@ func overview():
  else: label("Maximum coverage reached",103,510,570,20,m.WHITE,true)
  btn("Upgrade" if c.tier<3 else "Max tier",952,516,225,upgrade,available,available)
  label("Place another Core inside the radius to extend coverage.",669,479,507,16,m.SOFT)
- if not r.core and r.rescued(): btn("House Issa",669,516,258,select.bind(2),true)
+ if not g.rescue.residents.core and g.rescue.residents.rescued(): btn("House Issa",669,516,231,house.bind(false),true)
+ if g.rescue.cook.stage==g.rescue.cook.ESCORT: btn("House Bodd",912,516,243,house.bind(true),true)
+
+func house(is_cook):
+ cooking=is_cook
+ r=g.rescue.cook if cooking else g.rescue.residents
+ select(2)
 
 func residents():
  panel(102,211,505,357)
@@ -188,8 +215,11 @@ func choose_site(next):
  refresh()
 
 func relocate():
- tag("RELOCATION    /    ISSA",103,209)
- label("Choose a destination, then a bed. Changing settlements clears her work order.",103,236,1040,18,m.SOFT)
+ tag("RELOCATION    /    "+r.person().to_upper(),103,209)
+ if cooking and not r.bed:
+  label("Escort Bodd to his first Core and assign his bed under Housing.",103,264,1030,18,m.ORANGE)
+  return
+ label("Choose a destination, then a bed. Changing settlements clears the current work order.",103,236,1040,18,m.SOFT)
  var sites=g.builder.cores
  page_controls(sites.size())
  for i in range(page*PER_PAGE,mini(sites.size(),(page+1)*PER_PAGE)):
@@ -201,7 +231,7 @@ func relocate():
   var here=r.at_home(site)
   label(("Current home" if here else "Online") if site.active else "Offline",784,y+14,155,16,m.ICE if site.active else m.ORANGE)
   btn("Choose bed",960,y+8,199,choose_site.bind(site),false,site.active and r.rescued())
- if sites.size()==1: label("Build a second Core to move Issa to another settlement.",103,541,720,16,m.SOFT)
+ if sites.size()==1: label("Build a second Core to move "+r.person()+" to another settlement.",103,541,720,16,m.SOFT)
 
 func housing(site):
  var list=rooms
@@ -210,7 +240,8 @@ func housing(site):
   for it in r.local_beds(site): list.append(r.room(site,it))
   btn("Back to sites",989,202,188,choose_site.bind(null))
  tag("HOUSING    /    "+site.title.to_upper(),103,206,855)
- label("Beds within 25 m    /    Comfort includes a workbench within 12 m. Issa needs no air purifier.",103,237,1050,17,m.SOFT)
+ var station="Outpost stove" if cooking else "Workbench"
+ label("Beds within 25 m    /    "+station+" within 12 m for work    /    One resident per bed",103,237,1050,17,m.SOFT)
  page_controls(list.size())
  if list.is_empty():
   panel(102,283,1075,150)
@@ -226,23 +257,26 @@ func housing(site):
   label("%s %02d   /   %.1f m"%[g.builder.piece_def(it.id).name,g.builder.beds.find(it)+1,delta.length()],120,y+3,232,17,m.WHITE,true)
   label("%.1f %s   %.1f %s   %+.1f m"%[absf(delta.x),"W" if delta.x<0 else "E",absf(delta.z),"N" if delta.z<0 else "S",delta.y],120,y+28,240,14,m.SOFT)
   label("Comfort  %d / 4"%info.score,371,y+3,195,16,m.ICE if info.score==4 else m.WHITE,true)
-  var walk="No workbench" if info.walk==INF else "Workbench %.1f m"%info.walk
+  var walk="No "+station.to_lower() if info.walk==INF else station+" %.1f m"%info.walk
   label(walk,371,y+28,207,14,m.SOFT)
   label(info.reason if info.reason else "Enclosed, covered and warm",589,y+3,353,16,m.ORANGE if info.reason else m.ICE)
   var warmth="Heat %.2f m"%info.distance if info.distance!=INF else "No heater"
   label(warmth+"   /   "+("Roof" if info.roof else "No roof")+"   /   "+("Enclosed" if info.closed else "Open"),589,y+28,352,14,m.SOFT)
   var enabled=r.rescued() and info.reason=="" and not (taken and r.at_home(site))
-  var title="Issa’s bed" if taken and r.at_home(site) else ("Move Issa" if r.core else "Assign Issa")
+  var title=r.person()+"’s bed" if taken and r.at_home(site) else ("Move " if r.core else "Assign ")+r.person()
   btn(title,960,y+8,199,assign.bind(site,it),enabled,enabled)
- if not r.rescued(): label("Rescue Issa first.",103,541,720,16,m.ORANGE)
- elif r.core and not r.at_home(site): label("Moving Issa clears her current work order.",103,541,720,16,m.ORANGE)
+ if not r.rescued(): label("Rescue "+r.person()+" first.",103,541,720,16,m.ORANGE)
+ elif r.core and not r.at_home(site): label("Moving "+r.person()+" clears the current work order.",103,541,720,16,m.ORANGE)
 
 func assign(site,it):
  var error=r.assign(site,it)
  if error!="":
   m.notice.text=error
   return
- save("Issa moved into "+site.title+".")
+ if cooking and is_same(site,c):
+  select(1)
+  save("Bodd moved in. Choose an Outpost stove for him.")
+ else: save(r.person()+" moved into "+site.title+".")
 
 func production():
  var here=r.at_home(c)
@@ -263,7 +297,7 @@ func production():
   btn("+ %d"%n,401,414,100,adjust.bind(n),false,r.target<r.LIMIT)
   btn("Stop",513,414,101,adjust.bind(-r.target),false,r.target>0)
  label("One batch per minute, using linked storage only.",102,480,525,17,m.SOFT)
- label("Kitchen orders are unavailable until Bodd comes home.",102,522,540,16,m.SOFT)
+ btn("Bodd’s kitchen",102,522,241,choose_resident.bind(true))
  panel(647,210,530,355)
  tag("LINKED STORAGE    /    %d CONTAINERS"%boxes.size(),670,233)
  if not here:
@@ -280,6 +314,107 @@ func production():
   label(g.inventory.defs[id].name,670,y,311)
   label("%d / %d"%[have,cost[id]],1005,y,142,17,m.ICE if have>=cost[id] else m.ORANGE,true)
   y+=39
+
+func cook_duty():
+ panel(102,211,505,365)
+ tag("02    /    ORRUN COOK",126,231)
+ label("Bodd",125,258,450,33,m.WHITE,true)
+ label(r.status(),126,316,451,21,m.WHITE,true)
+ if not r.bed:
+  var tip=label(r.hint(),126,366,449,17,m.SOFT)
+  tip.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+  tip.size.y=89
+ elif r.problem!="": label(r.problem,126,369,454,17,m.ORANGE)
+ else:
+  label("Bed %02d   /   Living filter fitted"%(g.builder.beds.find(r.bed)+1),126,365,445,17,m.ICE)
+  label("Cook on duty" if r.on_duty else "Off duty",126,408,445,18,m.SOFT)
+ btn("Housing",126,499,202,select.bind(2),r.rescued() and not r.bed,r.rescued())
+ btn("Relocation",340,499,235,select.bind(4),false,r.bed!=null)
+ tag("KITCHEN DUTY    /    OUTPOST STOVE",645,222)
+ label("Choose a stove within 12 m of his bed.",645,248,526,17,m.SOFT)
+ if not r.at_home(c):
+  label("Assign Bodd a bed at this Core first.",645,320,526,18,m.ORANGE)
+  return
+ var stoves=r.available_stoves()
+ if not stoves: label("Build a Salvaged Range near his bed.",645,313,520,17,m.ORANGE)
+ stove_page=clampi(stove_page,0,maxi(0,(stoves.size()-1)/3))
+ for i in range(stove_page*3,mini(stoves.size(),stove_page*3+3)):
+  var it=stoves[i]
+  var d=it.pos-r.bed.pos
+  var title="Stove %02d     %.1f m     %.1f %s    %.1f %s    %+.1f m"%[i+1,d.length(),absf(d.x),"W" if d.x<0 else "E",absf(d.z),"N" if d.z<0 else "S",d.y]
+  btn(title,645,291+i%3*49,530,assign_stove.bind(it),is_same(it,r.stove) and r.on_duty,r.problem=="")
+ if stoves.size()>3:
+  btn("Previous",645,440,180,turn_stove.bind(-1),false,stove_page>0)
+  btn("Next",838,440,180,turn_stove.bind(1),false,(stove_page+1)*3<stoves.size())
+ btn("Off duty",645,494,165,pause_cook,false,r.on_duty)
+ btn("Kitchen orders",822,494,210,select.bind(3),r.on_duty)
+ btn("Release bed",645,544,165,release_cook)
+
+func turn_stove(delta):
+ stove_page+=delta
+ refresh()
+
+func assign_stove(it):
+ if r.set_stove(it): save("Bodd is on duty. Choose a dish under Kitchen orders.")
+
+func pause_cook():
+ r.on_duty=false
+ r.position_cook()
+ save("Kitchen orders paused.")
+
+func release_cook():
+ r.release()
+ save("Bed released. Bodd is following you again.")
+
+func kitchen():
+ tag("KITCHEN    /    MAINTAIN STOCK",103,209)
+ if not r.at_home(c):
+  label("Bodd’s kitchen",103,254,510,25,m.WHITE,true)
+  label("Assign Bodd a bed and a stove here to start cooking.",103,311,704,18,m.SOFT)
+  btn("Manage residency",103,380,259,select.bind(1))
+  return
+ var ids=r.products()
+ var size=6
+ var pages=ceili(float(ids.size())/size)
+ if not browsing: page=ids.find(r.product)/size
+ for i in range(page*size,mini(ids.size(),(page+1)*size)):
+  var id=ids[i]
+  btn(g.inventory.defs[id].name,103+(i%2)*267,246+(i%size/2)*50,253,choose_product.bind(id),id==r.product)
+ btn("Previous",103,401,142,browse_meals.bind(-1),false,page>0)
+ label("%d / %d"%[page+1,pages],321,408,90,16,m.SOFT)
+ btn("Next",478,401,143,browse_meals.bind(1),false,page+1<pages)
+ var status=r.batch()
+ if status=="": status="Cooking   /   next serving in %d s"%ceili(r.INTERVAL-r.progress)
+ label(status,103,466,528,17,m.ICE if status.begins_with("Cooking") else m.ORANGE,true)
+ if not r.on_duty or r.problem!="": btn("Manage duty",103,506,220,select.bind(1))
+ else:
+  btn("− 1",103,506,96,adjust.bind(-1),false,r.target>0)
+  label("Target    %d"%r.target,227,513,137,18,m.WHITE,true)
+  btn("+ 1",365,506,76,adjust.bind(1),false,r.target<r.LIMIT)
+  btn("+ 5",448,506,77,adjust.bind(5),false,r.target<r.LIMIT)
+  btn("Stop",533,506,88,adjust.bind(-r.target),false,r.target>0)
+ label("One serving per minute. Cabinets fill before chests.",103,566,532,16,m.SOFT)
+ panel(647,210,530,386)
+ var food=r.recipe()
+ tag("LINKED STORAGE    /    %d IN STOCK"%r.count_stock(boxes),669,226)
+ label(food.name,669,255,478,24,m.WHITE,true)
+ var details=label(g.food.effect_text(food),669,294,478,16,m.ICE)
+ details.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ details.size.y=54
+ tag("PER SERVING",669,354)
+ tag("HAVE / NEED",1004,354,142)
+ var y=385
+ for id in food.need:
+  var have=0
+  for box in boxes: have+=g.inventory.total(box.stock,id)
+  label(g.inventory.defs[id].name,669,y,313,17)
+  label("%d / %d"%[have,food.need[id]],1005,y,142,17,m.ICE if have>=food.need[id] else m.ORANGE,true)
+  y+=37
+
+var browsing=false
+func browse_meals(step):
+ browsing=true
+ turn(step)
 
 func choose_product(id):
  if id==r.product: return

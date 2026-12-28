@@ -34,14 +34,15 @@ static func build(wild,data,at,rec):
  data.encounter=root
  # Attach after collecting static faces so the rest pose never blocks movement.
  if breakwater:
+  w.lamp(root,Vector3(.82,2.05,3.85),"ffedce",1.3,2.4)
+  if wild.distress.bodd_away: return
   var cook=Bodd.new()
   root.add_child(cook)
   var offset=Bodd.OFFSET
   cook.position=Vector3(offset.x,wild.altitude(rec.p+offset)-foot.y,offset.y)
   data.bodd=cook
-  # Soft spill from the hatch keeps his face readable under the canopy.
-  w.lamp(root,Vector3(.82,2.05,3.85),"ffedce",1.3,2.4)
-  data.blocks.append(Vector3(p.x+offset.x,Bodd.RADIUS,p.y+offset.y))
+  data.bodd_block=Vector3(p.x+offset.x,Bodd.RADIUS,p.y+offset.y)
+  data.blocks.append(data.bodd_block)
 
 static func shelter(w,n,r):
  var trim=["","b84b28","477ea1","2d8886","8a6eaa"][r]

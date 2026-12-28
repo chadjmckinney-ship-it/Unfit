@@ -1,6 +1,6 @@
 extends RefCounted
 
-# Issa owns one bed in one world. Keep live piece references during play and
+# Each resident owns one bed in one world. Keep live piece references during play and
 # recover them by position on load, independent of the order and names of Cores.
 const Core=preload("res://settlement.gd")
 const INTERVAL=60.
@@ -10,7 +10,10 @@ const PRODUCTS=["wooden_arrow","arrow"]
 var g
 var core
 var bed
-var engineer=false
+var on_duty=false
+var engineer: # Original save and Issa control.
+ get: return on_duty
+ set(value): on_duty=value
 var product="wooden_arrow"
 var target=0
 var progress=0.
@@ -19,6 +22,13 @@ var problem=""
 var fallback=Vector3.ZERO
 var refit_on_load=false
 
+func person(): return "Issa"
+func station_id(): return "workbench"
+func colleague(): return g.rescue.cook
+func products(): return PRODUCTS
+func duty_name(): return "engineer"
+func quantity(): return recipe().quantity
+func outputs(): return g.inventory.CHESTS
 func rescued(): return g.rescue.stage==g.rescue.SAFE
 
 func at_home(c): return core!=null and is_same(c,core)
@@ -89,11 +99,12 @@ func room(c,it):
  var source=b.nearest_heat(p)
  var distance=source.pos.distance_to(p) if source else INF
  var heat=distance<8.
- var bench=b.nearest_piece(p,"workbench",Core.LOCAL)
+ var bench=b.nearest_piece(p,station_id(),Core.LOCAL)
  var walk=bench.pos.distance_to(p) if bench else INF
  var score=int(roof)+int(closed)+int(heat)+int(walk<=WALK)
  var reason=""
- if not roof: reason="Cover the bed with a roof or upper floor."
+ if is_same(colleague().bed,it): reason=colleague().person()+" sleeps here."
+ elif not roof: reason="Cover the bed with a roof or upper floor."
  elif not closed: reason="Close the walls around the bed."
  elif not heat:
   reason="Move heat to within 8 m of the bed." if source else "Add heat within 8 m of the bed."
@@ -116,12 +127,14 @@ func standing_space(it):
   var down=PhysicsRayQueryParameters3D.create(g.to_global(p+Vector3.UP*.38),g.to_global(p-Vector3.UP*.45),2)
   var floor_hit=space.intersect_ray(down)
   p.y=g.to_local(floor_hit.position).y if floor_hit else g.world.height(p.x,p.z)
-  if absf(p.y-it.pos.y)>.36: continue
+  if absf(p.y-it.pos.y)>.36 or (colleague().bed and p.distance_to(colleague().home_position())<.76): continue
   var ray=PhysicsRayQueryParameters3D.create(g.to_global(it.pos+Vector3.UP*1.25),g.to_global(p+Vector3.UP*1.25),3)
   if not space.intersect_ray(ray).is_empty(): continue
   query.transform=Transform3D(Basis.IDENTITY,g.to_global(p+Vector3.UP*1.10))
   if space.intersect_shape(query,1).is_empty(): return p
  return null
+
+func home_position(): return g.rescue.home
 
 func place(p):
  refit_on_load=false
@@ -131,13 +144,13 @@ func place(p):
 func assign(c,it):
  var b=g.builder
  Core.refresh(b)
- if not rescued(): return "Rescue Issa first."
+ if not rescued(): return "Rescue "+person()+" first."
  if c not in b.cores or it not in local_beds(c): return "Choose a bed within 25 m."
  var info=room(c,it)
  if info.reason!="": return info.reason
  var p=standing_space(it)
  if p==null: return "Clear standing room beside the bed."
- if not bed: fallback=g.rescue.home
+ if not bed: fallback=home_position()
  if not at_home(c): stop_order()
  core=c
  bed=it
@@ -147,10 +160,10 @@ func assign(c,it):
  return ""
 
 func stop_order():
- engineer=false
+ on_duty=false
  progress=0.
  target=0
- product=PRODUCTS[0]
+ product=products()[0]
 
 func release():
  if bed and rescued(): place(fallback)
@@ -186,15 +199,19 @@ func count_stock(boxes):
  for box in boxes: count+=g.inventory.total(box.stock,product)
  return count
 
+func work_problem():
+ if not engineer: return "Assign engineering duty."
+ if not g.builder.nearest_piece(bed.pos,station_id(),WALK+.001): return "Place a workbench within 12 m of her bed."
+ return ""
+
 # Trial changes on private copies. Commit only if the entire batch can fit.
 func batch(commit=false):
  sync()
- if not core: return "Assign Issa a room."
+ if not core: return "Assign "+person()+" a room."
  if problem!="": return problem
- if not engineer: return "Assign engineering duty."
+ var issue=work_problem()
+ if issue!="": return issue
  if target==0: return "Choose a stock target."
- var bench=g.builder.nearest_piece(bed.pos,"workbench",WALK+.001)
- if not bench: return "Place a workbench within 12 m of her bed."
  var inv=g.inventory
  var boxes=inv.network(core.pos)
  if count_stock(boxes)>=target: return "Stock target met."
@@ -207,11 +224,13 @@ func batch(commit=false):
    left=inv.subtract(slots,id,left)
    if left==0: break
   if left>0: return "Store %d more %s."%[left,inv.defs[id].name.to_lower()]
- var extra=recipe().quantity
- for i in boxes.size():
-  if boxes[i].id in inv.CHESTS: extra=inv.insert(copies[i],product,extra)
+ var extra=quantity()
+ for kind in outputs():
+  for i in boxes.size():
+   if boxes[i].id==kind: extra=inv.insert(copies[i],product,extra)
+   if extra==0: break
   if extra==0: break
- if extra>0: return "Make room in a linked chest."
+ if extra>0: return "Make room in linked storage."
  if commit:
   for i in boxes.size():
    if boxes[i].stock==copies[i]: continue
@@ -228,7 +247,7 @@ func tick(dt):
   var clear=standing_space(bed)
   if clear!=null: place(clear)
   else: place(fallback)
- if not engineer or target==0 or problem!="": return
+ if not on_duty or target==0 or problem!="": return
  progress+=dt
  if progress>=INTERVAL:
   progress=0.
@@ -238,7 +257,7 @@ func serialize():
  sync()
  if not bed: return {}
  return {"core":[core.pos.x,core.pos.y,core.pos.z],"bed":[bed.pos.x,bed.pos.y,bed.pos.z],
-  "fallback":[fallback.x,fallback.y,fallback.z],"engineer":engineer,
+  "fallback":[fallback.x,fallback.y,fallback.z],duty_name():on_duty,
   "product":product,"target":target,"progress":progress}
 
 func locate(pieces,xyz):
@@ -263,11 +282,15 @@ func restore(data):
  core=c
  bed=it
  fallback=Vector3(xyz[0],xyz[1],xyz[2])
- var offset=(g.rescue.home-g.builder.bed_center(bed)).rotated(Vector3.UP,-bed.rot_y)
+ if is_same(it,colleague().bed):
+  core=null
+  bed=null
+  return
+ var offset=(home_position()-g.builder.bed_center(bed)).rotated(Vector3.UP,-bed.rot_y)
  var extent=g.builder.BedModel.clearance(bed.id)*.5
  refit_on_load=absf(offset.x)<extent.x+.32 and absf(offset.z)<extent.z+.32 and absf(offset.y)<1.
- engineer=data.get("engineer")==true
- if data.get("product") in PRODUCTS: product=data.product
+ on_duty=data.get(duty_name())==true
+ if data.get("product") in products(): product=data.product
  if g.records.is_number(data.get("target")): target=clampi(int(data.target),0,LIMIT)
  if g.records.is_number(data.get("progress")): progress=clampf(data.progress,0.,INTERVAL)
  sync()

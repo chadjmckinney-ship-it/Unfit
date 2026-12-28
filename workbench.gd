@@ -207,6 +207,25 @@ func illustration(id,p,s):
  if ItemIcons.draw(canvas,id,p,88.*s): return
  canvas.draw_set_transform(p,0,Vector2.ONE*s)
  match id:
+  "filter_organ":
+   for i in range(-2,3):
+    var x=i*11.
+    var pith=Vector2(x,-14.+absf(i)*6.)
+    canvas.draw_line(pith,Vector2(x*.25,26),Color("713934"),14,true)
+    canvas.draw_circle(pith,9,Color("cf6b34"),true,-1,true)
+    canvas.draw_circle(pith,5,Color("ffdf8e"),true,-1,true)
+    canvas.draw_line(pith,Vector2(x*.25,25),Color("ffb74d"),3,true)
+   stroke(-8,24,8,24,"73d9b9",6)
+  "respirator":
+   shape([-32,-13,0,-32,32,-13,23,17,0,32,-23,17],"688b92")
+   shape([-28,-10,0,-27,28,-10,18,16,0,26,-18,16],"162d37")
+   for x in [-23,23,0]:
+    var at=Vector2(x,5 if x else -5)
+    for ring in [[15,"201d22"],[13,"ad7051"],[10,"3a3030"],[7,"ee9b4b"]]:
+     canvas.draw_circle(at,ring[0],Color(ring[1]),true,-1,true)
+    for dy in [-4,0,4]:
+     stroke(x-6,at.y+dy,x+6,at.y+dy,"593728",2.)
+   stroke(-5,15,5,15,"78ffe0",3.)
   "field_pack":
    shape([-24,-22,-11,-33,11,-33,24,-22,28,26,18,33,-18,33,-28,26],"644539")
    box(-22,-22,44,48,Color("b6673b"))

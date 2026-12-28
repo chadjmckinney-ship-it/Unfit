@@ -416,6 +416,11 @@ func route():
  return {}
 
 func objective():
+ var cook=g.rescue.cook
+ if cook.stage==cook.ESCORT: return ["Escort Bodd home","Assign a bed at a Settlement Core"]
+ if cook.stage==cook.FILTER: return ["Old Mother Cap","E near her to take the filter organ"]
+ if cook.stage==cook.ORGAN: return ["Build Bodd’s respirator","Workbench   /   Tools"]
+ if cook.stage==cook.READY and radio.contacted.has(1): return ["Return to Breakwater",cook.return_bearing()+"   /   Fit respirator"]
  var p=here()
  if not powered() and p.length()<900.:
   if g.strider.low(): return ["Cut the relay free","Hold E at the Strider’s shoulder"]

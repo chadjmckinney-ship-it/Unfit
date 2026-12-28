@@ -552,7 +552,7 @@ func button(r,text,ref,on=false):
 const ItemIcons=preload("res://item_icons.gd")
 func icon(id,p,s=1.):
  if ItemIcons.draw(self,id,p,56.*s): return
- if id in g.food.pantry or id in inv.EQUIP or id=="cutter":
+ if id in g.food.pantry or id in inv.EQUIP or id in ["cutter","respirator","filter_organ"]:
   hud.draw_item(self,id,p,s)
  elif id in ["timber","alloy_ore","hull_alloy"]:
   draw_material(self,id,p,s)
@@ -660,7 +660,10 @@ func visible_items():
  if filter==0 or FILTERS[filter]=="Gear":
   for id in inv.equipped():
    if (FILTERS[filter]=="Gear" or query!="") and matches(id): refs.append(["gear",id])
- if g.strider.relay and (FILTERS[filter]=="Special" or (filter==0 and query!="")) and matches("relay"): refs.append(["quest","relay"])
+ if FILTERS[filter]=="Special" or (filter==0 and query!=""):
+  if g.strider.relay and matches("relay"): refs.append(["quest","relay"])
+  var item=g.rescue.cook.carried()
+  if item!="" and matches(item): refs.append(["quest",item])
  if filter==0 and query=="":
   refs.clear()
   for i in inv.slots.size(): refs.append(["pack",i])

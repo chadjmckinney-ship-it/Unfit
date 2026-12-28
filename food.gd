@@ -39,11 +39,13 @@ const FOODS=[
  {"id":"hunter_stew","name":"Hunter’s stew","short":"HUNTER","need":{"haunch":1,"glowcap":2,"capfruit":1,"spore_powder":1},"health":40,"stamina":40,"secs":CINDER_MEAL,"tag":"spice"},
  {"id":"glowcap_nectar","name":"Glowcap nectar","short":"NECTAR","drink":true,"need":{"glowcap":3,"capfruit":2},"stamina":50,"stamina_recovery":.30,"secs":CINDER_DRINK,"tag":"nectar"},
  {"id":"spore_tonic","name":"Spore tonic","short":"TONIC","drink":true,"need":{"spore_powder":2,"glowcap":1,"emberroot":1},"stamina":25,"spore_resist":.40,"secs":CINDER_DRINK,"tag":"tonic"},
+ {"id":"breakwater_roast","name":"Breakwater Roast","short":"FEAST","need":{"haunch":5,"glowcap":6,"spore_powder":4,"emberroot":3,"capfruit":3},"health":80,"stamina":50,"secs":1800.,"tag":"feast"},
  {"id":"ember_rush","name":"Ember rush","short":"RUSH","drink":true,"need":{"emberroot":2,"capfruit":2,"spore_powder":1},"stamina":35,"stamina_recovery":.60,"secs":CINDER_DRINK,"tag":"rush"}]
 # Carried but never eaten as they are
 const PARTS={"haunch":"haunch"}
 const SEASONING="That substance is classified as a respiratory toxin. You’ve added it to the meat."
 const FIRST={
+ "feast":"Bodd called that a family roast. I told him you were eating alone. He started another one.",
  "spice":"You’re reaching for the shaker again. I’ll amend the incident report to read ‘season to taste.’",
  "cinder_steak":"Your steak is glowing. You’ve finally found a way to grill in the dark.",
  "glowcap":"You picked the brightest fungus in the forest. Apparently that means ‘ripe’ on Earth.",
@@ -254,6 +256,7 @@ func total(stat):
 func max_stamina(): return BASE_STAMINA+total("stamina")
 func recovery(): return 1.+total("recovery")
 func meal_healing(d):
+ if d.id=="breakwater_roast": return .15
  return .10 if d.id in CINDERCAP and not d.get("drink",false) else 0.
 
 func health_recovery():

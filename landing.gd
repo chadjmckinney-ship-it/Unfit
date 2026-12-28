@@ -28,6 +28,7 @@ const RECIPES=[
  {"id":"hide_cloak","group":"Armor","name":"Hide Cloak","desc":"Heavy insulation: 40% slower heat loss at night","cost":[0,0,2,0,0,4]},
  {"id":"scanner_mk2","group":"Tools","name":"Visor Scanner Mk II","desc":"Extends Q scan range from 32m to 55m","cost":[0,0,0,1,1,0]},
  {"id":"field_pack","group":"Armor","name":"Expedition Pack","desc":"16 extra pack slots and 100 kg more carrying capacity","cost":[0,0,4,1,0,4]},
+ {"id":"respirator","group":"Tools","name":"Orrun Respirator","desc":"Fit to Bodd at Breakwater. Recover the filter organ from Old Mother Cap.","cost":[0,0,0,3,0,4],"parts":{"mycelium_fiber":8,"filter_organ":1},"line":"A living filter in a sealed housing. Take it to Bodd at Breakwater."},
  {"id":"canopy_bow","group":"Weapons","name":"Canopy Bow","desc":"Hold LMB to draw, release to shoot. RMB cancels. Click Ammo to switch arrows.","cost":[4,0,0,0,0,2],"parts":{"cinderwood":6,"mycelium_fiber":6,"resin":4},"line":"You’ve persuaded a mushroom to store kinetic energy. I am updating the botany file."},
  {"id":"alloy_spear","group":"Weapons","name":"Alloy Spear","desc":"28 damage, 8 stamina. A long thrust that keeps your shield available.","cost":[3,0,0,4,0,2],"parts":{"cinderwood":4,"mycelium_fiber":3},"line":"You kept the stick. You upgraded the point. I should have predicted that."},
  {"id":"cinder_hatchet","group":"Weapons","name":"Cinder Hatchet","desc":"22 damage, 5 stamina. Quick one-handed chops at close range.","cost":[0,0,0,3,0,3],"parts":{"cinderwood":4,"resin":2},"line":"I see we’ve reached the part of survival where you want something with a better grip."},
@@ -1331,6 +1332,13 @@ func verify_felling(tree,expected):
  assert(bag[0]==before+expected and wood.logs.is_empty())
 
 func verify():
+ if "--bodd-only" in OS.get_cmdline_user_args():
+  begin()
+  assert(save_game())
+  await preload("res://test_bodd_home.gd").verify(self)
+  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+  get_tree().quit()
+  return
  if "--residents-only" in OS.get_cmdline_user_args():
   begin()
   assert(save_game())
@@ -1578,6 +1586,7 @@ func verify():
  await preload("res://test_capwood_harvest.gd").verify(self)
  await preload("res://test_forge.gd").verify(self)
  await preload("res://test_residency.gd").verify(self)
+ await preload("res://test_bodd_home.gd").verify(self)
  preload("res://test_settlement.gd").verify(self)
  await preload("res://test_capwood_life.gd").new().run(self)
  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
