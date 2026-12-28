@@ -38,6 +38,7 @@ var containers = []
 var cores = []
 const BedModel = preload("res://cabin_beds.gd")
 const Filter = preload("res://living_filter.gd")
+const Rod = preload("res://lightning_rod.gd")
 var filter_model = Filter.new()
 const BED_IDS = ["bed", "outpost_bed"]
 var beds = []
@@ -93,6 +94,7 @@ const PIECES = [
 	{"id":"prep_counter", "name":"Prep Counter", "short":"COUNTER", "cat":"decor", "subcategory":"Kitchen", "cost":[4,0,0,1,0,0],"parts":{"cinderwood":2},"old_cost":[6,0,0,1,0,0], "snaps":["wall_face","wall_sill"], "snap_rot":TAU, "description":"Butcher block counter with bowls and tools. Aim at a wall to set it in place. Decoration."},
 	{"id":"kitchen_rack", "name":"Spice and Kettle Rack", "short":"RACK", "cat":"decor", "subcategory":"Kitchen", "cost":[1,0,0,1,0,0],"parts":{"cinderwood":1},"old_cost":[2,0,0,1,0,0], "snaps":["wall_face"], "snap_rot":TAU, "description":"Shelf and rail for jars, kettle and pans. Aim at a solid wall to hang it. Decoration."},
 	{"id": "beacon",     "name": "Distress Beacon",  "short": "BEACON","cat": "station",   "subcategory": "Signals", "cost": [0, 0, 0, 1, 1, 0], "snaps": [], "snap_rot": PI / 12.0},
+	{"id":"lightning_rod","name":"Lightning Rod","short":"ROD","cat":"station","subcategory":"Signals","cost":[0,1,0,2,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"Takes a Stormback’s bolt in your place, if it stands within 14 m of him when he lets go. He will break any he can reach."},
 	{"id": "waystone_pad", "name": "Base Waystone", "short": "WAYSTONE", "cat": "station", "subcategory": "Signals", "cost": [2, 4, 0, 0, 2, 0], "snaps": ["surface_center"], "snap_rot": PI / 4.0, "description": "Early base portal, three crystals. Step on it to open the map and choose where to go. Outer pads come back to the nearest base."},
 	{"id": "waystone_field", "name": "Field Waystone", "short": "WAYSTONE", "cat": "station", "subcategory": "Signals", "cost": [1, 2, 0, 0, 1, 0], "snaps": ["surface_center"], "snap_rot": PI / 4.0, "description": "Early outer pad, one crystal. Step on it and you are back at your nearest base portal, with no menu. Leave them wherever you explore."},
 	{"id": "transit_hub", "name": "Transit Hub", "short": "HUB", "cat": "station", "subcategory": "Signals", "cost": [0, 0, 0, 4, 2, 0], "snaps": ["surface_center"], "snap_rot": PI / 4.0, "description": "Metal base portal, three crystal cells. Step on it to open the map and choose where to go. Outer pads come back to the nearest base."},
@@ -775,6 +777,9 @@ func build_visuals(parent, id, is_ghost = false):
 		return
 	if id == Filter.ID:
 		filter_model.build(self, parent, is_ghost)
+		return
+	if id == Rod.ID:
+		Rod.build(self, parent, is_ghost)
 		return
 	if id == "forge":
 		_init_pbr()

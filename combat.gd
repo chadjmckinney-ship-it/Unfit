@@ -325,6 +325,10 @@ func land():
   if her!=null:
    g.mother.hurt(damage,hit.by,her)
    return g.mother
+  var him=g.stormback.in_reach(hit.reach)
+  if him!=null:
+   g.stormback.hurt(damage,hit.by,him)
+   return g.stormback
   if hit.by=="spear": g.creatures.sound("miss")
  return c
 
@@ -344,6 +348,10 @@ func fly(dt):
    s.life=0.
   elif not wall.is_empty() and g.mother.mine(wall.collider):
    g.mother.hurt(s.damage,s.by,{"what":"bark","at":to_local(wall.position)})
+   s.life=0.
+  # He is on the move, so what a shot meets is worked out from where his parts are now
+  elif g.stormback.on_path(from,to)!=null and (wall.is_empty() or g.stormback.mine(wall.collider) or from.distance_to(g.stormback.on_path(from,to).at)<from.distance_to(to_local(wall.position))):
+   g.stormback.hurt(s.damage,s.by,g.stormback.on_path(from,to))
    s.life=0.
   elif not wall.is_empty() and (not struck or from.distance_to(to_local(wall.position))<from.distance_to(struck.position+Vector3.UP*.7)-.7):
    impact(s.by,to_local(wall.position))

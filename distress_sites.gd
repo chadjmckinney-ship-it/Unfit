@@ -31,6 +31,8 @@ static func build(wild,data,at,rec):
    4: warden(w,root)
   data.blocks.append(Vector3(p.x,6.7 if rec.region==1 else 3.7,p.y))
  if rec.keeper and rec.region==1: Collision.attach(body,preload("res://mothercap_body.gd").solid())
+ # His plates, legs and blades are round-ended parts that follow his bones, hung on the same body
+ elif rec.keeper and rec.region==2: root.get_node("Stormback").collide(body)
  elif not breakwater: Collision.attach(body,Collision.from_model(root))
  data.encounter=root
  if rec.keeper and rec.region==1: preload("res://mothercap_grove.gd").plant(wild,data,at,rec)
@@ -92,26 +94,14 @@ static func mother(_w,n):
  # Asleep among the trees, facing whoever comes up the slope to her
  n.add_child(preload("res://mothercap_body.gd").new())
 
-static func stormback(w,n):
- w.orb(n,Vector3(0,1.96,0),Vector3(5.6,4.1,8.1),"453042")
- for j in 6:
-  var z=-3.5+j*1.12
-  var y=2.4+sin(PI*j/6.)
-  w.orb(n,Vector3(0,y,z),Vector3(5.47,1.65,2.36),"784544" if j%2 else "9b6245")
-  for side in [-1.,1.]:
-   var blade=w.group(n,Vector3(side*1.23,y,z))
-   blade.rotation.z=-side*(.23+.09*j)
-   blade.rotation.x=-.46
-   var size=3.3+sin(PI*j/6.)*3.5
-   w.taper(blade,Vector3.UP*size*.5,.025,.78,size,"d68125",.38,5)
-   w.rod(blade,Vector3(0,.7,.61),Vector3.UP*size,.067,"ffe886",2.2)
- for side in [-1.,1.]:
-  for z in [-2.,2.]:
-   w.orb(n,Vector3(side*2.2,1.25,z),Vector3(2.3,3.,2.),"59323c")
-   for i in 3: w.taper(n,Vector3(side*(1.61+.54*i),.21,z+.6),.14,.34,.75,BONE)
-  w.orb(n,Vector3(side*1.32,2.,3.74),Vector3(.55,.24,.61),"ffbf3f",2.8)
- w.orb(n,Vector3(0,1.67,3.98),Vector3(3.05,1.92,2.07),"58373d")
- for i in 9: w.orb(n,Vector3(0,.68,-3.5-i*.61),Vector3.ONE*(1.9-.15*i),"85443d")
+static func stormback(_w,n):
+ # He stands where he is found, and breathes by himself until something drives him
+ var him=preload("res://stormback_body.gd").new()
+ him.name="Stormback"
+ n.add_child(him)
+ him.rotation.y=PI
+ him.setup()
+ him.alone=true
 
 static func undertow(w,n):
  w.orb(n,Vector3(0,1.82,0),Vector3(6.3,4.1,5.9),"173c52")

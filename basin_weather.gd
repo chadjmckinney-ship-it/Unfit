@@ -159,17 +159,20 @@ func tick(dt):
  audio.radio.tune(g.pos.distance_to(g.WRECK_POS),g.played,audio.score.volume*(1.-audio.chase.level))
  w.flora.stream(w,Vector2(g.pos.x,g.pos.z))
  w.sync_landscape_origin()
- if zone==0. and previous_zone==0. and cap.density==0.: return
+ # His storm reaches past the Basin and the Capwood, so it keeps this running out on the Flats
+ var squall=g.stormback.gloom
+ if zone==0. and previous_zone==0. and cap.density==0. and squall<=0.: return
  var basin_update=zone>0. or previous_zone<0. or w.inside_basin
  if (zone>0.)!=w.inside_basin: w.apply_lighting(w.quality,zone>0.)
- previous_zone=zone+cap.density
+ previous_zone=zone+cap.density+squall
  var t=g.elapsed
  var sun=g.day
- var shade=(cloud-.08)*zone
+ var shade=maxf((cloud-.08)*zone,squall*.92)
  var gust=flurry*zone
  var noon=zone*smoothstep(.68,1.,sun)
  w.sun.light_energy=(w.sun.light_energy+noon*.94)*(1.-shade*.81)+flash*.95
- w.env.ambient_light_energy=w.env.ambient_light_energy*(1.-shade*.23)+flash*.36
+ w.env.ambient_light_energy=w.env.ambient_light_energy*(1.-shade*.23)*(1.-.55*squall)+flash*.36
+ w.sun.light_energy*=1.-.6*squall
  w.sun.light_color=Color("ffe2b8").lerp(Color("adcfff"),shade)
  w.env.fog_light_color=w.env.fog_light_color.lerp(Color("a1c7de"),noon*.79).lerp(Color("344969").lerp(Color("89b2c3"),sun),maxf(shade,fog))
  # Changing fog mode resets Godot's density. Set the mode before
@@ -213,7 +216,7 @@ func tick(dt):
  bloom.apply(self)
  veil.apply(w,sun,t)
  var sky=w.sky_mat
- sky.set_shader_parameter("weather",Vector4(shade,flash,aurora,meteors))
+ sky.set_shader_parameter("weather",Vector4(shade,maxf(flash,g.stormback.glare),aurora,meteors))
  sky.set_shader_parameter("clock",fposmod(t,86400.))
  sky.set_shader_parameter("front_seed",roll(1,441)*100.)
  sky.set_shader_parameter("bolt_angle",roll(floori(t/17.),25)*TAU)

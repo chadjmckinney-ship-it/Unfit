@@ -3,7 +3,7 @@ extends SceneTree
 # with simpler versions for distance and the skin kept inside the model.
 # Run: godot --headless --path . -s art/bake_painted.gd -- <folder> <name>...
 # How many times the bare-muscle texture repeats in a metre once the hide is off
-const REPEAT={"grimmaw":2.1,"strider":1.3,"relay":1.,"fleetling":3.,"shardback":4.2,"shardback_ball":4.2,"shell_guard":4.2,"ambermaw":1.6,"mothercap":1.,"living_filter":1.,"heart_amber":1.}
+const REPEAT={"grimmaw":2.1,"strider":1.3,"relay":1.,"fleetling":3.,"shardback":4.2,"shardback_ball":4.2,"shell_guard":4.2,"ambermaw":1.6,"mothercap":1.,"living_filter":1.,"heart_amber":1.,"stormback":1.4}
 # These never move, so they carry no bones
 const STILL=["living_filter","heart_amber"]
 func _init():

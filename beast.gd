@@ -16,7 +16,7 @@ const SHADER=preload("res://beast.gdshader")
 const PAINTED=preload("res://beast_painted.gdshader")
 const EYE=preload("res://beast_eye.gdshader")
 # An iris, its paler middle, half the width and height of the pupil, and how far round the ball the iris reaches
-const GAZES={"fleetling":["145a74","56b3c2",Vector2(.64,.19),1.2],"shardback":["a8540f","f2bd4e",Vector2(.22,.44),1.12],"ambermaw":["6e2e08","d8902e",Vector2(.42,.27),1.2]}
+const GAZES={"fleetling":["145a74","56b3c2",Vector2(.64,.19),1.2],"shardback":["a8540f","f2bd4e",Vector2(.22,.44),1.12],"ambermaw":["6e2e08","d8902e",Vector2(.42,.27),1.2],"stormback":["a84a04","f59a1c",Vector2(.16,.40),1.45,.5]}
 static var gazes={}
 static func gaze(kind):
  if not gazes.has(kind):

@@ -67,7 +67,7 @@ func readable(d):
    var tier=piece.get("tier",0)
    if not is_number(tier) or tier!=floor(tier) or tier<0 or tier>3: return false
    if not piece.get("title","") is String: return false
- for key in ["gear","combat","creatures","strider","mother"]:
+ for key in ["gear","combat","creatures","strider","mother","stormback"]:
   if not d.get(key,{}) is Dictionary: return false
  if not Inventory.valid_save(d): return false
  var f=d.get("food",{})
