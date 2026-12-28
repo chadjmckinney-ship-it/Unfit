@@ -37,7 +37,7 @@ func _init():
 static func placement(d):
  var id=d.id
  if d.cat=="structure":
-  if id in ["foundation","stone_steps","wide_stone_steps"]: return "Stone"
+  if id in ["foundation","stone_steps","wide_stone_steps"] or id.begins_with("fired_"): return "Stone"
   if d.subcategory=="Roofs": return "Sheet" if id.begins_with("outpost_") else "Bark"
   if id.begins_with("outpost_") or id.begins_with("pen_outpost_"): return "Brace"
   if id in ["stairs","floor","plank_wall","plank_half_wall","gable","slope_wall","slope_wall_r"]: return "Plank"

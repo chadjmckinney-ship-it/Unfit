@@ -20,7 +20,7 @@ static func verify(g):
  assert(inv.move(inv.slots,0,inv.slots,free,25))
  assert(inv.move(inv.slots,free,inv.slots,0) and inv.slots[0][1]==50)
  var shown=b.cat_indices(b.CATS.find("storage"))
- assert(shown.map(func(i): return b.PIECES[i].id)==["chest","large_chest","cupboard","log_rack","stone_pile","outpost_cabinet","outpost_rack","outpost_bin"])
+ assert(shown.map(func(i): return b.PIECES[i].id)==["chest","large_chest","cupboard","log_rack","stone_pile","outpost_cabinet","outpost_rack","outpost_bin","fired_stack"])
  var rack=b.place_piece("log_rack",p+Vector3.LEFT*3.,0.)
  var pile=b.place_piece("stone_pile",p+Vector3.LEFT*6.,0.)
  var chest=b.place_piece("chest",p+Vector3.RIGHT*165.,0.)

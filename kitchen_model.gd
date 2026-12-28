@@ -33,7 +33,7 @@ static func gap(rec,p):
 # The order is art/kitchen_bake.gd's.
 func pictures():
  if stack.is_empty():
-  var sets=["kitchen_skins","outpost_skins"].map(func(f): return load("res://models/"+f+".res"))
+  var sets=["kitchen_skins","outpost_skins","fired_skins"].map(func(f): return load("res://models/"+f+".res"))
   for part in ["c","r"]:
    var tex=Texture2DArray.new()
    var list=[]

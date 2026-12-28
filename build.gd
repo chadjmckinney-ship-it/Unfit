@@ -26,11 +26,14 @@ const OUTPOST_FRAMES = ["outpost_wall", "outpost_doorway", "outpost_window"]
 const OUTPOST_WALLS = OUTPOST_FRAMES + ["outpost_half_wall"]
 const JOINT_TOLERANCE = 0.01 # Allow for rounded save positions and angles.
 const OUTPOST_GABLES = ["outpost_gable", "outpost_slope_l", "outpost_slope_r"]
-const STRAIGHT_WALLS = LOG_WALLS + PLANK_WALLS + OUTPOST_WALLS
+# The Glass Flats brick set. Its models, piers and roof edges are fired_model.gd's.
+const FIRED_WALLS = ["fired_wall", "fired_doorway", "fired_window", "fired_arch", "fired_half_wall", "fired_half_up", "fired_half_fan"]
+const FIRED_GABLES = ["fired_gable", "fired_gable_fan", "fired_slope_l", "fired_slope_r"]
+const STRAIGHT_WALLS = LOG_WALLS + PLANK_WALLS + OUTPOST_WALLS + FIRED_WALLS
 const GABLES = ["gable", "slope_wall", "slope_wall_r"]
-const WALL_SLOTS = STRAIGHT_WALLS + GABLES + OUTPOST_GABLES
+const WALL_SLOTS = STRAIGHT_WALLS + GABLES + OUTPOST_GABLES + FIRED_GABLES
 # How far each wall's timbers stand out from its middle. Kitchen pieces sit against that face, on either side.
-const WALL_FACE = {"outpost_wall": .127, "wall": LOG_FACE, "plank_wall": .078}
+const WALL_FACE = {"outpost_wall": .127, "wall": LOG_FACE, "plank_wall": .078, "fired_wall": .129}
 const WALL_SILL = {"outpost_window": .162, "window": LOG_SILL, "outpost_half_wall": .132, "half_wall": LOG_FACE, "plank_half_wall": .078}
 const HEAT = ["heater", "outpost_range", "outpost_hearth"]
 const TRANSIT_PADS = ["waystone_pad", "waystone_field", "transit_hub", "transit_pad"]
@@ -131,6 +134,24 @@ const PIECES = [
 	{"id":"pen_outpost_single","name":"Outpost Gate 2 m","short":"OUT GATE","cat":"structure","subcategory":"Fences","cost":[1,0,0,1,0,0],"parts":{"cinderwood":3,"blackstone":1},"old_cost":[0,0,0,1,0,0],"snaps":["pen_end"],"snap_rot":PI/12.,"description":"2 m wide. Build on level ground. Press E to swing the gate.","old_parts":{"cinderwood":3,"blackstone":1}},
 	{"id":"pen_outpost_pair","name":"Outpost Double Gate 4 m","short":"OUT DOUBLE GATE","cat":"structure","subcategory":"Fences","cost":[2,0,0,2,0,0],"parts":{"cinderwood":5,"blackstone":2},"old_cost":[0,0,0,2,0,0],"snaps":["pen_end"],"snap_rot":PI/12.,"description":"4 m wide. Build on level ground. Press E to swing both leaves.","old_parts":{"cinderwood":5,"blackstone":2}},
 	{"id":"pen_outpost_stakes","name":"Outpost Palisade 2 m","short":"OUT PALISADE","cat":"structure","subcategory":"Fences","cost":[2,0,0,1,0,0],"parts":{"cinderwood":4,"blackstone":4},"old_cost":[0,0,0,1,0,0],"snaps":["pen_end"],"snap_rot":PI/12.,"description":"2 m wide. Defensive stakes. Aim at a post to extend. Rotate with the wheel or R. Hold Alt to place freely.","old_parts":{"cinderwood":4,"blackstone":4}},
+	{"id":"fired_wall","name":"Brick Wall","short":"BRICK WALL","cat":"structure","subcategory":"Walls","cost":[0,0,0,0,0,0],"parts":{"brick":4},"snaps":["wall_edge"],"snap_rot":PI},
+	{"id":"fired_half_wall","name":"Brick Half Wall","short":"BRICK HALF","cat":"structure","subcategory":"Walls","cost":[0,0,0,0,0,0],"parts":{"brick":2},"snaps":["wall_edge"],"snap_rot":PI},
+	{"id":"fired_half_up","name":"Brick Upper Half Wall","short":"UPPER HALF","cat":"structure","subcategory":"Walls","cost":[0,0,0,0,0,0],"parts":{"brick":2},"snaps":["wall_edge"],"snap_rot":PI},
+	{"id":"fired_half_fan","name":"Brick Fanlight Panel","short":"FAN PANEL","cat":"structure","subcategory":"Windows","cost":[0,0,0,0,0,0],"parts":{"brick":2,"stormglass_pane":1,"iron":1},"snaps":["wall_edge"],"snap_rot":PI},
+	{"id":"fired_doorway","name":"Brick Doorway","short":"BRICK DOOR","cat":"structure","subcategory":"Doors","cost":[0,0,0,0,0,0],"parts":{"brick":4,"cinderwood":2,"stormglass_pane":1,"iron":1},"snaps":["wall_edge"],"snap_rot":PI},
+	{"id":"fired_window","name":"Brick Window","short":"BRICK WINDOW","cat":"structure","subcategory":"Windows","cost":[0,0,0,0,0,0],"parts":{"brick":4,"cinderwood":1,"stormglass_pane":1,"iron":1},"snaps":["wall_edge"],"snap_rot":PI},
+	{"id":"fired_arch","name":"Brick Porch Arch","short":"ARCH","cat":"structure","subcategory":"Arches","cost":[0,0,0,0,0,0],"parts":{"brick":4,"iron":1},"snaps":["wall_edge"],"snap_rot":PI},
+	{"id":"fired_gable","name":"Brick Gable","short":"BRICK GABLE","cat":"structure","subcategory":"Walls","cost":[0,0,0,0,0,0],"parts":{"brick":2},"snaps":["wall_edge"],"snap_rot":PI},
+	{"id":"fired_gable_fan","name":"Brick Gable Fanlight","short":"GABLE FAN","cat":"structure","subcategory":"Windows","cost":[0,0,0,0,0,0],"parts":{"brick":2,"stormglass_pane":1,"iron":1},"snaps":["wall_edge"],"snap_rot":PI},
+	{"id":"fired_slope_l","name":"Brick Slope Wall L","short":"BRICK SLOPE L","cat":"structure","subcategory":"Walls","cost":[0,0,0,0,0,0],"parts":{"brick":3},"snaps":["wall_edge"],"snap_rot":PI},
+	{"id":"fired_slope_r","name":"Brick Slope Wall R","short":"BRICK SLOPE R","cat":"structure","subcategory":"Walls","cost":[0,0,0,0,0,0],"parts":{"brick":3},"snaps":["wall_edge"],"snap_rot":PI},
+	{"id":"fired_roof","name":"Tile Roof","short":"TILE ROOF","cat":"structure","subcategory":"Roofs","cost":[0,0,0,0,0,0],"parts":{"roof_tile":3,"cinderwood":1},"snaps":["roof_center","deck_center","surface_center"],"snap_rot":PI*0.5},
+	{"id":"fired_roof_ridge","name":"Tile Roof Ridge","short":"TILE RIDGE","cat":"structure","subcategory":"Roofs","cost":[0,0,0,0,0,0],"parts":{"roof_tile":3,"cinderwood":1},"snaps":["roof_center","deck_center","surface_center"],"snap_rot":PI*0.5},
+	{"id":"fired_roof_outer","name":"Tile Roof Outer Corner","short":"TILE HIP","cat":"structure","subcategory":"Roofs","cost":[0,0,0,0,0,0],"parts":{"roof_tile":4,"cinderwood":1},"snaps":["roof_center","deck_center","surface_center"],"snap_rot":PI*0.5},
+	{"id":"fired_roof_inner","name":"Tile Roof Inner Corner","short":"TILE VALLEY","cat":"structure","subcategory":"Roofs","cost":[0,0,0,0,0,0],"parts":{"roof_tile":4,"cinderwood":1},"snaps":["roof_center","deck_center","surface_center"],"snap_rot":PI*0.5},
+	{"id":"fired_floor","name":"Paved Floor","short":"PAVED FLOOR","cat":"structure","subcategory":"Floors","cost":[0,0,0,0,0,0],"parts":{"brick":2},"snaps":["deck_center"],"snap_rot":PI*0.5},
+	{"id":"fired_chimney","name":"Brick Chimney","short":"CHIMNEY","cat":"decor","subcategory":"Fittings","cost":[0,0,0,0,0,0],"parts":{"brick":4,"iron":1},"snaps":[],"snap_rot":PI/12.0},
+	{"id":"fired_stack","name":"Brick Stack","short":"BRICK STACK","cat":"storage","subcategory":"Bulk","cost":[4,0,0,0,0,0],"parts":{"ironstone":2},"snaps":[],"snap_rot":PI/12.0,"description":"Holds clay, brick and roof tile, 36 stacks of 50."},
 ]
 const CATS = ["structure", "station", "storage", "decor"]
 const CAT_NAMES = ["STRUCTURE", "STATIONS", "STORAGE", "DECOR"]
@@ -157,6 +178,7 @@ var forge_model = preload("res://forge_model.gd").new()
 var transit_model = preload("res://transit_pad.gd").new()
 var kitchen = preload("res://kitchen_model.gd").new()
 var outpost = preload("res://outpost_model.gd").new()
+var fired = preload("res://fired_model.gd").new()
 var fences = preload("res://fences.gd").new()
 var masonry = preload("res://foundation.gd").new()
 var stone_steps = preload("res://stone_steps.gd").new()
@@ -798,6 +820,10 @@ func build_visuals(parent, id, is_ghost = false):
 		_init_pbr()
 		outpost.create(self, parent, id, is_ghost)
 		return
+	if id in fired.FILE:
+		_init_pbr()
+		fired.create(self, parent, id, is_ghost)
+		return
 	if id in kitchen.ROOM:
 		_init_pbr()
 		kitchen.create(self, parent, id, is_ghost)
@@ -966,6 +992,9 @@ func build_colliders(body, id):
 		# Each flight gets its own terrain-fitted solid when placed.
 		body.add_child(CollisionShape3D.new())
 		return
+	if id in fired.FILE:
+		fired.fit(self, body, id)
+		return
 	if id in OUTPOST_FRAMES:
 		for key in ["BraceL", "BraceR"]:
 			var brace = body.get_parent().get_node(key)
@@ -1030,7 +1059,7 @@ const OUTPOST_BEAM_HEIGHT = .256
 func local_sockets(id):
 	var s = []
 	match id:
-		"foundation", "floor":
+		"foundation", "floor", "fired_floor":
 			if id == "foundation":
 				for i in 4:
 					s.append({"pos": masonry.EDGES[i] * masonry.OUTER, "rot": i * PI * 0.5, "kind": "stone_edge"})
@@ -1051,7 +1080,7 @@ func local_sockets(id):
 				s.append({"pos": Vector3(hs, 0, 1.0), "rot": PI, "kind": "beam_1m"})
 				s.append({"pos": Vector3(-1.0, 0, hs), "rot": PI * 0.5, "kind": "beam_1m"})
 				s.append({"pos": Vector3(1.0, 0, hs), "rot": -PI * 0.5, "kind": "beam_1m"})
-		"wall", "doorway", "window", "plank_wall", "outpost_wall", "outpost_doorway", "outpost_window":
+		"wall", "doorway", "window", "plank_wall", "outpost_wall", "outpost_doorway", "outpost_window", "fired_wall", "fired_doorway", "fired_window", "fired_arch":
 			s.append({"pos": Vector3(0, WALL_H, 0), "rot": 0.0, "kind": "wall_edge"})
 			s.append({"pos": Vector3(-0.5, WALL_H, 0), "rot": 0.0, "kind": "beam_1m"})
 			s.append({"pos": Vector3(0.5, WALL_H, 0), "rot": 0.0, "kind": "beam_1m"})
@@ -1094,7 +1123,7 @@ func local_sockets(id):
 			s.append({"pos": Vector3(0, depth, 0), "rot": 0.0, "kind": "beam_1m"})
 			for sx in [-0.5, 0.5]:
 				s.append({"pos": Vector3(sx, depth, 0), "rot": 0.0, "kind": "corner"})
-		"half_wall", "plank_half_wall", "outpost_half_wall":
+		"half_wall", "plank_half_wall", "outpost_half_wall", "fired_half_wall", "fired_half_up", "fired_half_fan":
 			s.append({"pos": Vector3(0, 1.25, 0), "rot": 0.0, "kind": "wall_edge"})
 			s.append({"pos": Vector3(-0.5, 1.25, 0), "rot": 0.0, "kind": "beam_1m"})
 			s.append({"pos": Vector3(0.5, 1.25, 0), "rot": 0.0, "kind": "beam_1m"})
@@ -1102,18 +1131,18 @@ func local_sockets(id):
 			s.append({"pos": Vector3(-GRID, 0, 0), "rot": 0.0, "kind": "wall_edge"})
 			s.append({"pos": Vector3(-1.0, 0, 0), "rot": 0.0, "kind": "corner"})
 			s.append({"pos": Vector3(1.0, 0, 0), "rot": 0.0, "kind": "corner"})
-		"roof", "outpost_roof":
+		"roof", "outpost_roof", "fired_roof":
 			s.append({"pos": Vector3(GRID, 0, 0), "rot": 0.0, "kind": "roof_center"})
 			s.append({"pos": Vector3(-GRID, 0, 0), "rot": 0.0, "kind": "roof_center"})
 			s.append({"pos": Vector3(0, 0, -GRID), "rot": PI, "kind": "roof_center"})
 			s.append({"pos": Vector3(0, 1.25, -GRID), "rot": 0.0, "kind": "roof_center"})
 			s.append({"pos": Vector3(0, -1.25, GRID), "rot": 0.0, "kind": "roof_center"})
-		"roof_ridge", "outpost_roof_ridge":
+		"roof_ridge", "outpost_roof_ridge", "fired_roof_ridge":
 			s.append({"pos": Vector3(GRID, 0, 0), "rot": 0.0, "kind": "roof_center"})
 			s.append({"pos": Vector3(-GRID, 0, 0), "rot": 0.0, "kind": "roof_center"})
 			s.append({"pos": Vector3(0, -1.25, GRID), "rot": 0.0, "kind": "roof_center"})
 			s.append({"pos": Vector3(0, -1.25, -GRID), "rot": PI, "kind": "roof_center"})
-		"roof_outer", "roof_inner", "outpost_roof_outer", "outpost_roof_inner":
+		"roof_outer", "roof_inner", "outpost_roof_outer", "outpost_roof_inner", "fired_roof_outer", "fired_roof_inner":
 			s.append({"pos": Vector3(GRID, 0, 0), "rot": 0.0, "kind": "roof_center"})
 			s.append({"pos": Vector3(-GRID, 0, 0), "rot": 0.0, "kind": "roof_center"})
 			s.append({"pos": Vector3(0, 0, GRID), "rot": 0.0, "kind": "roof_center"})
@@ -1234,6 +1263,10 @@ func update_preview(cam, player_pos, bag, free_place = false):
 		var axis = ghost_root.basis.x
 		ghost_piece.get_node("JointL").visible = not _sync_outpost_joint(preview_pos - axis, true)
 		ghost_piece.get_node("JointR").visible = not _sync_outpost_joint(preview_pos + axis, true)
+	if fired.PIER.has(d.id):
+		var along = ghost_root.basis.x
+		ghost_piece.get_node("JointL").visible = not fired.sync_joint(self, preview_pos - along, true)
+		ghost_piece.get_node("JointR").visible = not fired.sync_joint(self, preview_pos + along, true)
 
 	preview_valid = validate_placement(d, preview_pos, preview_rot, player_pos, bag)
 	apply_ghost_mat(ghost_ok_mat if preview_valid else ghost_bad_mat)
@@ -1250,10 +1283,10 @@ func _floor_below(space, hit, p):
 func _same_slot_group(a, b):
 	if a in WALL_SLOTS and b in WALL_SLOTS:
 		return true
-	var decks = ["foundation", "floor"]
+	var decks = ["foundation", "floor", "fired_floor"]
 	if a in decks and b in decks:
 		return true
-	var roofs = ["roof", "roof_ridge", "roof_outer", "roof_inner", "outpost_roof", "outpost_roof_ridge", "outpost_roof_outer", "outpost_roof_inner"]
+	var roofs = ["roof", "roof_ridge", "roof_outer", "roof_inner", "outpost_roof", "outpost_roof_ridge", "outpost_roof_outer", "outpost_roof_inner"] + fired.ROOFS
 	if a in roofs and b in roofs:
 		return true
 	var posts = ["pillar", "pillar_half", "outpost_post", "outpost_post_half"]
@@ -1375,7 +1408,7 @@ func validate_placement(d, p, rot_y, player_pos, bag):
 		if absf(local_player.x) < GRID * 0.5 + 0.32 and absf(local_player.z) < 0.41 and local_player.y > -1.8 and local_player.y < height:
 			preview_reason = "Too close to you"
 			return false
-	if d.id in ["wall", "outpost_wall", "workbench", "heater", "beacon", "core"] and player_pos.distance_to(p + Vector3.UP * 0.9) < 0.72:
+	if d.id in ["wall", "outpost_wall", "fired_wall", "workbench", "heater", "beacon", "core"] and player_pos.distance_to(p + Vector3.UP * 0.9) < 0.72:
 		preview_reason = "Too close to you"
 		return false
 	return true
@@ -1418,6 +1451,7 @@ func place_piece(id, p, rot_y):
 		if fences.gate(id) and not loading_pieces: sync_grass_decks()
 	if not loading_pieces: _refresh_headers(rec)
 	_refresh_outpost_joints(rec)
+	fired.changed(self, rec)
 	if id in Inventory.STORAGE:
 		rec.merge({"title":piece_def(id).name, "stock":Inventory.empty(Inventory.STORAGE[id])})
 		containers.append(rec)
@@ -1482,6 +1516,7 @@ func remove_piece(rec):
 	if fences.has(rec.id): fences.remove(rec)
 	_refresh_headers(rec)
 	_refresh_outpost_joints(rec)
+	fired.changed(self, rec)
 	if rec.id == "core":
 		cores.erase(rec)
 	elif rec.id in BED_IDS:

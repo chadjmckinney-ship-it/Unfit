@@ -54,7 +54,24 @@ const DETAILS={
  "outpost_roof_ridge":"Peaked 2m x 2m A-frame salvaged-hull metal roof with riveted ridge flashing and heavy square ridge beam.",
  "outpost_roof_outer":"Hipped outer corner roof clad in salvaged ship-hull steel and slate plating.",
  "outpost_roof_inner":"Valley inner corner roof in salvaged hull metal with a bright alloy flashing trough.",
- "outpost_eave":"1m salvaged-hull metal porch overhang braced by heavy walnut knee-struts."
+ "outpost_eave":"1m salvaged-hull metal porch overhang braced by heavy walnut knee-struts.",
+ "fired_wall":"Kiln brick on an ironstone course. A brick pier stands wherever walls meet.",
+ "fired_half_wall":"1.25m brick wall on an ironstone course, capped with bricks on edge.",
+ "fired_half_up":"1.25m of brick for standing on another wall, finished with a band of tile.",
+ "fired_half_fan":"1.25m brick panel with a half-round fanlight of Stormglass in an iron fan.",
+ "fired_doorway":"Brick doorway under a low arch, with a fan of Stormglass over a Cinderwood lining and a caged lantern.",
+ "fired_window":"Four panes of Stormglass under a low brick arch with a small fan, between Cinderwood shutters.",
+ "fired_arch":"An open brick arch from pier to pier for a porch. Its piers stand in iron shoes.",
+ "fired_gable":"Curved brick closing for the end of a tile roof ridge, under the roof's overhang.",
+ "fired_gable_fan":"The curved gable with a small fan of Stormglass set in the brick.",
+ "fired_slope_l":"Left-hand brick wedge under a tile roof slope, with a Cinderwood barge board.",
+ "fired_slope_r":"Right-hand brick wedge under a tile roof slope, with a Cinderwood barge board.",
+ "fired_roof":"Pale flat tiles in lapped courses on Cinderwood boards and rafters.",
+ "fired_roof_ridge":"The top of a tile roof: a low curved bay of tile that a slope runs up to on each side.",
+ "fired_roof_outer":"Outer corner of a tile roof, turning in a rounded hip.",
+ "fired_roof_inner":"Inner corner of a tile roof, turning in a rounded valley.",
+ "fired_floor":"Clay pavers bedded on Cinderwood boards over three joists.",
+ "fired_chimney":"A squat brick stack under an iron cowl. Set it on a roof or the ground."
 }
 
 const COLUMNS=5
@@ -218,7 +235,7 @@ func make_preview(id):
  camera.projection=Camera3D.PROJECTION_ORTHOGONAL
  view.add_child(camera)
  var direction=Vector3(.54,.58,1.).normalized()
- if id in ["foundation","floor","roof","roof_ridge","roof_outer","roof_inner","roof_eave","outpost_roof","outpost_roof_ridge","outpost_roof_outer","outpost_roof_inner","outpost_eave","stairs","rug"] or id in game.builder.TRANSIT_PADS: direction=Vector3(.76,.72,1.).normalized()
+ if id in ["foundation","floor","roof","roof_ridge","roof_outer","roof_inner","roof_eave","outpost_roof","outpost_roof_ridge","outpost_roof_outer","outpost_roof_inner","outpost_eave","stairs","rug","fired_roof","fired_roof_ridge","fired_roof_outer","fired_roof_inner","fired_floor"] or id in game.builder.TRANSIT_PADS: direction=Vector3(.76,.72,1.).normalized()
  camera.look_at_from_position(direction*12.,Vector3.ZERO,Vector3.UP)
  var bounds=AABB()
  var first=true

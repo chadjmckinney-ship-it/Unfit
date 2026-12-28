@@ -9,7 +9,7 @@ const BAR_KEYS=[KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9,KEY_0]
 const DEFAULT_BAR=["cutter","spear","sling","grader","","","","","",""]
 # Capacities are slots. Outpost storage adds half the Frontier capacity.
 const STORAGE={"chest":16,"large_chest":24,"cupboard":24,"log_rack":24,"stone_pile":24,
- "outpost_cabinet":36,"outpost_rack":36,"outpost_bin":36}
+ "outpost_cabinet":36,"outpost_rack":36,"outpost_bin":36,"fired_stack":36}
 const LEGACY_SLOTS={"log_rack":2,"stone_pile":2,"large_chest":32,
  "outpost_cabinet":40,"outpost_rack":48,"outpost_bin":48}
 # Packs held this many more slots before 2026-12-27. Those saves still load
@@ -18,6 +18,9 @@ const BULK={"log_rack":"timber","stone_pile":"stone","outpost_rack":"timber","ou
 const SPECIAL={"timber":"cinderwood","stone":"blackstone"}
 const CABINETS=["cupboard","outpost_cabinet"]
 const CHESTS=["chest","large_chest"]
+# Glass Flats materials and how many make a stack. Clay, brick and roof tile are kept in the brick stack, not in chests.
+const FIRED={"clay":50,"salt":30,"stormglass":30,"ironstone":50,"iron_ore":30,"brick":50,"roof_tile":50,"stormglass_pane":30,"iron":20}
+const STACKED=["clay","brick","roof_tile"]
 const Gear=preload("res://equipment.gd")
 const EQUIP=Gear.SLOT
 const GEAR_KG={
@@ -60,6 +63,15 @@ func setup(game):
  define("spore_powder","Spore powder","Materials",.08,30,"Golden dust for seasoning, tonics and armor. Bulbs refill in 3 days.")
  define("shell_plate","Shell plate","Materials",.6,20,"Living slate from a Shardback's back. Used to make a Shell Guard and a Feeding Trough.")
  define("hushcap_crown","Hushcap crown","Materials",1.5,20,"The hollow cap cut from a Hushcap. Light and watertight. Two make a Hushcap Pack. One makes a Heartbed.")
+ define("clay","Clay","Materials",1.5,50,"Dug from red banks where the dunes meet the pan. Fire it into brick and roof tile at a kiln.")
+ define("salt","Salt","Materials",.2,30,"Crust from the pan of the Glass Flats. It fires roof tile pale.")
+ define("stormglass","Stormglass","Materials",.5,30,"Glass cut from the seam of a spire. The next electrical storm grows it back.")
+ define("ironstone","Ironstone","Materials",2.,50,"Dark stone from outcrops in the dunes. Used for footings and stations.")
+ define("iron_ore","Iron ore","Materials",1.2,30,"Rust bands in ironstone outcrops. Smelt 3 ore with 1 Cinderwood at a Brick Forge.")
+ define("brick","Brick","Materials",1.,50,"Fired clay. Walls, arches, chimneys and paving. Store in a brick stack.")
+ define("roof_tile","Roof tile","Materials",.6,50,"Pale fired tile for roofs. Store in a brick stack.")
+ define("stormglass_pane","Stormglass pane","Materials",.4,30,"Stormglass fired flat for windows and fanlights.")
+ define("iron","Iron","Materials",1.5,20,"Smelted at a Brick Forge. Door straps, window frames, pier shoes and lightning rods.")
  define("haunch","Raw haunch","Food",1.,20,"Cook at a heater or range, or offer to a winded Grimmaw.")
  for r in g.RECIPES:
   if r.id=="respirator":
@@ -137,7 +149,8 @@ func equipped():
 func accepts(kind,id):
  if not defs.has(id) or defs[id].group=="Special" or id=="cutter": return false
  if kind in CABINETS: return defs[id].group in ["Food","Drinks"]
- if kind in CHESTS: return not SPECIAL.has(id) and not SPECIAL.values().has(id)
+ if kind=="fired_stack": return id in STACKED
+ if kind in CHESTS: return not SPECIAL.has(id) and not SPECIAL.values().has(id) and id not in STACKED
  if kind in BULK: return id in [BULK[kind],SPECIAL[BULK[kind]]]
  return true
 
@@ -616,6 +629,7 @@ static func valid_slots(list,n,kind):
   var id=s[0]
   if not (s[1] is int or s[1] is float) or not is_finite(s[1]) or s[1]<1 or s[1]!=floor(s[1]): return false
   if kind in BULK and id not in [BULK[kind],SPECIAL[BULK[kind]]]: return false
+  if kind=="fired_stack" and id not in STACKED: return false
   if id in SPECIAL.values():
    if kind in CABINETS or kind in CHESTS or s[1]>50: return false
   elif id in MATERIALS:
@@ -624,6 +638,8 @@ static func valid_slots(list,n,kind):
    if kind in CABINETS or s[1]>50: return false
   elif id=="alloy_ore" or id in preload("res://capwood.gd").ITEMS:
    if kind in CABINETS or s[1]>30: return false
+  elif id in FIRED:
+   if kind in CABINETS or s[1]>FIRED[id]: return false
   elif id in EQUIP:
    if kind in CABINETS or s[1]!=1: return false
   elif id in ["haunch","shell_plate","hushcap_crown","heart_amber"]:

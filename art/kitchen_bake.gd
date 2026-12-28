@@ -2,7 +2,7 @@ extends SceneTree
 # Packs the pictures from art/kitchen_textures.py and art/outpost_textures.py into models/<set>_skins.res.
 # Run: godot --headless --path . -s art/kitchen_bake.gd -- <folder of pictures> [kitchen] [outpost]
 # The game stacks the sets in this order, so a layer's number is its place in both lists together.
-const SETS={"kitchen":["walnut","honey","hood","iron","copper","stone","brick","plain","brass","coal","cut","gloss"],"outpost":["plaster","daub","hull","paint","hewn"]}
+const SETS={"kitchen":["walnut","honey","hood","iron","copper","stone","brick","plain","brass","coal","cut","gloss"],"outpost":["plaster","daub","hull","paint","hewn"],"fired":["kiln","buff","tile","ironstone","mortar"]}
 func _init():
  var from=OS.get_cmdline_user_args()[0]
  for set in Array(OS.get_cmdline_user_args()).slice(1):

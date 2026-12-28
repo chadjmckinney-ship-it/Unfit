@@ -7,7 +7,8 @@ const SurfaceCollision=preload("res://surface_collision.gd")
 const RACK_TARGET=1<<5
 const SIZES={"chest":Vector3(1.16,.78,.78),"large_chest":Vector3(1.65,.98,.88),
  "cupboard":Vector3(1.12,1.85,.64),"log_rack":Vector3(1.85,1.08,.95),"stone_pile":Vector3(1.56,.76,1.25),
- "outpost_cabinet":Vector3(1.4,2.02,.76),"outpost_rack":Vector3(1.94,1.49,1.12),"outpost_bin":Vector3(1.84,1.09,1.32)}
+ "outpost_cabinet":Vector3(1.4,2.02,.76),"outpost_rack":Vector3(1.94,1.49,1.12),"outpost_bin":Vector3(1.84,1.09,1.32),
+ "fired_stack":Vector3(2.02,1.14,1.12)}
 const STEEL="374a52"
 const EDGE="81979c"
 const WOOD="8c5540"
@@ -83,6 +84,15 @@ static func add_target(rec):
  rec.node.add_child(target)
 
 static func update_fill(w,rec):
+ if rec.id=="fired_stack":
+  # The brick stack shows a load for each of its three materials while it holds any of it
+  for pair in [["LoadBrick","brick"],["LoadTile","roof_tile"],["LoadClay","clay"]]:
+   var held=Inventory.total(rec.stock,pair[1])>0
+   var load=rec.node.get_node_or_null(pair[0])
+   if load: load.visible=held
+   var col=rec.body.get_node_or_null(pair[0])
+   if col: col.disabled=not held
+  return
  if rec.id not in Inventory.BULK: return
  var amount=0
  for s in rec.stock:

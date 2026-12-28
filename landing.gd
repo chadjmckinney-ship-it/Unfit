@@ -356,6 +356,14 @@ func open_landing(rec):
   return false
  return true
 
+# For trying the Glass Flats brick set before gathering and the kiln exist: start the game with -- --brick-kit
+# and the pack is topped up once with what the pieces cost. It does nothing without the flag.
+var kit_given=false
+func brick_kit():
+ if kit_given or "--brick-kit" not in OS.get_cmdline_user_args(): return
+ kit_given=true
+ for row in [["brick",100],["roof_tile",50],["stormglass_pane",10],["iron",15],["cinderwood",20],["ironstone",10],["timber",10]]: inventory.give(row[0],row[1])
+
 func begin():
  touchdown=true
  set_player_pos(world.ground(SPAWN.x,SPAWN.z)+Vector3.UP*.05)
@@ -364,6 +372,7 @@ func begin():
  Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if not diagnostic else Input.MOUSE_MODE_VISIBLE
  if menu: menu.hide()
  say("An escape pod came down %s. Follow SOS and press E to pick up the survivor. You can build later."%world.layout.bearing(),8.)
+ brick_kit()
 
 func pause_play():
  combat.cancel_draw()
@@ -385,6 +394,7 @@ func resume_play():
  forge.hide()
  forge.station=null
  mode="play"
+ brick_kit()
  if menu: menu.hide()
  Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if not diagnostic else Input.MOUSE_MODE_VISIBLE
 
@@ -1432,6 +1442,16 @@ func verify_felling(tree,expected):
  assert(bag[0]==before+expected and wood.logs.is_empty())
 
 func verify():
+ if "--fired" in OS.get_cmdline_user_args():
+  # The Glass Flats brick set alone: pictures with --capture, its checks with --verify
+  if test_arg=="--capture": await preload("res://test_fired.gd").render(self)
+  else:
+   begin()
+   assert(save_game())
+   await preload("res://test_fired.gd").verify(self)
+  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+  get_tree().quit()
+  return
  if "--discoveries" in OS.get_cmdline_user_args():
   if test_arg=="--capture": await preload("res://test_cinder_sites.gd").render(self)
   else: await preload("res://test_cinder_sites.gd").verify(self)
@@ -1709,6 +1729,7 @@ func verify():
  print("PASS red and sail trees, logs, both cutters, stump removal and partial reload")
  assert(save_game())
  await preload("res://test_kitchen.gd").verify(self)
+ await preload("res://test_fired.gd").verify(self)
  await preload("res://test_cinder_food.gd").verify(self)
  preload("res://test_inventory.gd").verify(self)
  preload("res://test_cinder_armor.gd").verify(self)
