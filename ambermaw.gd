@@ -61,12 +61,6 @@ func setup(forest):
  h=life.h
  g=life.g
  rng=life.rng
- h.sounds.bellow=h.tone(1.4,func(u): return 66.+34.*sin(PI*minf(1.,u*1.6))-14.*u,.95,.4)
- h.sounds.scrape=h.tone(.4,func(u): return 150.-70.*u,.55,.92)
- h.sounds.stampede=h.tone(1.75,func(u): return 48.+13.*sin(u*96.),.95,.55)
- h.sounds.ram=h.tone(.55,func(u): return 104.-68.*u,1.,.72)
- h.sounds.shatter=h.tone(.6,func(u): return 1450.-820.*u+330.*sin(u*150.),.5,.5)
- h.sounds.huff=h.tone(.4,func(u): return 88.+26.*u,.7,.7)
 
 func bull():
  for c in h.all:
@@ -177,7 +171,6 @@ func run(c,dt):
     c.left=FAR
     c.since=0.
     c.struck=false
-    h.sound("stampede",c.position)
   "charge": charge(c,to,dt)
   "swipe":
    if c.t>SET: swing(c,way,dt,.6)
@@ -271,7 +264,7 @@ func stalk(c,way,d,dt):
   c.state="swipe"
   c.t=SWIPE_TELL
   c.side=1. if c.dir.cross(Vector3.UP).dot(way)>0. else -1.
-  h.sound("huff",c.position)
+  c.calls.call_out("huff")
  # Too near to charge: it goes and makes itself some room, once, and then it goes from where it stands
  elif d<CRAMPED and not c.sure:
   c.sure=true
@@ -321,7 +314,7 @@ func charge(c,to,dt):
   return
  if stopped(c,step):
   # Your wall, or a bank it can't climb. That hurts too, but nothing like a tree
-  h.sound("ram",c.position)
+  c.calls.call_out("ram")
   chip(c)
   rest(c,1.7)
   jolt(c,.6)
@@ -332,7 +325,7 @@ func charge(c,to,dt):
  if not c.struck and caught(c,to):
   c.struck=true
   var today=int(g.elapsed/h.Clock.DAY)
-  h.sound("thud",c.position)
+  c.calls.call_out("butt")
   var met=g.combat.take(CHARGE,c.position,true,g.combat.GUARD_LEAK if g.combat.guard_active() else LEAK)
   if int(g.elapsed/h.Clock.DAY)!=today: return # you went down, and the day was cleared
   match met:
@@ -413,7 +406,7 @@ func ram(c,tree):
  c.hold=.07
  c.push=-c.goal*4.6
  jolt(c,1.)
- h.sound("ram",c.position)
+ c.calls.call_out("ram")
  var at=c.position+c.goal*(NOSE-.1)+Vector3.UP*1.2
  fling(at,"bark",10,.17,-c.goal*2.2+Vector3.UP*1.8,2.4)
  if c.wind>0.: shatter(c,100.)
@@ -426,7 +419,7 @@ func swipe(c,way,d):
  c.rest=2.6
  h.sound("whiff",c.position)
  if d>SWIPE_REACH or c.dir.dot(way)<.3 or absf(g.pos.y-c.position.y)>1.6 or not h.can_reach(c,g.pos): return
- h.sound("thud",c.position)
+ c.calls.call_out("butt")
  var across=c.dir.cross(Vector3.UP)*c.side
  match g.combat.take(SWIPE,c.position):
   "hit": g.combat.shove=h.flat(way+across)*9.
@@ -440,7 +433,7 @@ func swipe(c,way,d):
 func soak(c,amount,by):
  if c.wind<=0.: return amount
  amount*=1.-STOPS*c.wind*.01
- h.sound("clink",c.position)
+ c.calls.call_out("tap")
  # A maul is worth two of anything else
  if by!="":
   chip(c,2 if by=="maul" else 1)
@@ -453,7 +446,7 @@ func chip(c,n=1):
  if c.wind>0.: shatter(c,34.)
 func shatter(c,much):
  c.wind=maxf(0.,c.wind-much)
- h.sound("shatter",c.position)
+ c.calls.call_out("shatter")
  var whole=much>50.
  for i in (6 if whole else 2):
   var at=c.position+c.dir*loose.randf_range(-1.,1.6)+c.dir.cross(Vector3.UP)*loose.randf_range(-.8,.8)+Vector3.UP*loose.randf_range(1.5,2.1)
@@ -658,7 +651,7 @@ func pose(c,dt):
    var roar=smoothstep(.42,.58,c.since)*(1.-smoothstep(1.2,1.5,c.since))
    if c.since>.4 and not b.roared:
     b.roared=true
-    h.sound("bellow",c.position)
+    c.calls.call_out("bellow")
    nose=.12+.3*draw+.06*roar
    yaw=life.watching(c,.7)+.13*roar*sin(c.since*21.)
    cock=.1*roar*sin(c.since*21.+1.)
@@ -687,7 +680,7 @@ func pose(c,dt):
     to=Vector3(-.1*out,-.07,-.12+.2*u/.55 if drag else .08-.2*(u-.55)/.45)
     lean=Vector3(.06-.13*(u/.55) if drag else -.07+.13*(u-.55)/.45,.05*out,(.02 if drag else .075)*out)
     if drag and not b.dragging:
-     h.sound("scrape",c.position)
+     c.calls.call_out("scrape")
      fling(foot(c,.62*out,.4)+Vector3.UP*.05,"turf",9,.16,-c.dir*3.2+Vector3.UP*2.2,1.5)
     b.dragging=drag
    else:
@@ -756,7 +749,7 @@ func pose(c,dt):
    elif b.dragging:
     b.dragging=false
     b.v.y-=1.6
-    h.sound("thud",c.position)
+    c.calls.call_out("drop")
     for x in [-.6,.6]: fling(foot(c,x,-1.),"turf",4,.13,Vector3.UP*2.,1.4)
    var dizzy=smoothstep(.36,.8,c.since)
    # Once, a front leg goes from under it
@@ -817,7 +810,7 @@ func slump(c,amount):
    b.v.y=absf(b.v.y)*.22
    b.w*=.5
   if (b.down==0 and u>.3) or (b.down==1 and b.at.y<-.6 and u>.5):
-   h.sound("thud",c.position)
+   c.calls.call_out("drop")
    for x in [-.8,.8]: fling(foot(c,x,.9 if b.down==0 else -.7),"turf",5,.13,Vector3.UP*1.8,1.8)
    g.combat.kick+=Vector3(-.03,0,.01)*clampf(1.-c.position.distance_to(g.pos)/12.,0.,1.)
    b.down+=1

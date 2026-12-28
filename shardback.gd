@@ -46,12 +46,6 @@ func setup(creatures):
  h=creatures
  g=h.g
  rng.seed=g.world.layout.stream(77124)
- h.sounds.stamp=h.tone(.17,func(u): return 84.-44.*u,.95,.35)
- h.sounds.grumble=h.tone(.7,func(u): return 74.+14.*sin(u*26.),.5,.5)
- h.sounds.curl=h.tone(CURL,func(u): return 90.+130.*u,.55,.75)
- h.sounds.roll=h.tone(1.1,func(u): return 52.+9.*sin(u*70.),.95,.7)
- h.sounds.crack=h.tone(.24,func(u): return 240.-150.*u,.95,.6)
- h.sounds.clink=h.tone(.09,func(u): return 980.-240.*u,.3,.35)
 
 func herd(): return h.all.filter(func(c): return c.kind=="shardback" and c.state!="dead" and c.state!="gone")
 func fighting(): return herd().filter(func(c): return c.state in FIGHTING)
@@ -131,7 +125,7 @@ func warn(c,sure):
  c.t=STAMP
  c.since=0.
  c.noise=0.
- h.sound("grumble",c.position)
+ c.calls.call_out("grumble")
  if not warned:
   warned=true
   g.say("That boulder has a pulse. It would like you to stop hitting its relatives." if c.heard<1. else "That boulder has a pulse. It would also like some room.",7.)
@@ -199,7 +193,7 @@ func run(c,dt,night):
     c.t=STAMP+.9
     c.since=0.
     c.noise=0.
-    h.sound("grumble",c.position)
+    c.calls.call_out("grumble")
    elif c.heard>CALM and c.since>CALM:
     c.sure=false
     c.state="dig"
@@ -214,7 +208,6 @@ func run(c,dt,night):
     c.left=FAR
     c.struck=false
     c.wind=maxf(0.,c.wind-EFFORT)
-    h.sound("roll",c.position)
   "roll": roll(c,to,d,dt)
   "stagger","dizzy","recover":
    if c.t<=0.: again(c)
@@ -267,7 +260,7 @@ func stalk(c,way,d,dt):
   c.state="curl"
   c.t=CURL
   c.bored=0.
-  h.sound("curl",c.position)
+  c.calls.call_out("curl")
   if not g.combat.taught:
    g.combat.taught=true
    g.say("It is going to roll at you. Hold right mouse to block. With it held, Space dodges the way you’re moving.",7.)
@@ -292,7 +285,7 @@ func roll(c,to,d,dt):
  c.dir=c.goal
  c.rotation.y=atan2(-c.dir.x,-c.dir.z)
  if solid(c,step):
-  h.sound("crack",c.position)
+  c.calls.call_out("crack")
   g.combat.burst(c.position+c.goal*BODY+Vector3.UP*.3,"a89a8a",12)
   flip(c,FLIPPED)
   return
@@ -341,6 +334,8 @@ func again(c):
 
 func draw(c):
  h.sculpted(c,"shardback")
+ c.calls=h.AnimalVoice.new("shardback")
+ c.add_child(c.calls)
  var w=g.world
  var skull=BoneAttachment3D.new()
  skull.bone_name="head"
@@ -365,6 +360,8 @@ func animate(c,dt):
    if c.pace<.1:
     # Scrapes with one hand, then the other, nose in the hole, and looks up now and then
     var busy=smoothstep(-.5,-.2,sin(clock*.55))
+    # You hear it at it before you see it, if you are listening
+    if busy>.9 and fposmod(clock*1.15,1.)<dt*1.15 and c.calls.rng.randf()<.7 and c.position.distance_to(g.pos)<14.: c.calls.call_out("dig")
     nose=-.5*busy+.08*sin(clock*6.5)*busy
     for i in [0,2]:
      var u=fposmod(clock*1.15+(.5 if i else 0.),1.)
@@ -379,7 +376,7 @@ func animate(c,dt):
     paws[i]=Vector3(0,.15*sin(PI*minf(1.,part/.72)),-.03)
     tip=.1*sin(PI*minf(1.,part/.72))
     if int(u*2.-.72)!=int(u*2.-.72-dt*2./STAMP) or (u*2.-.72>=0. and u*2.-.72-dt*2./STAMP<0.):
-     h.sound("stamp",c.position)
+     c.calls.call_out("stamp")
      var foot=c.global_basis*Vector3(-.2 if i==0 else .2,0,-.25)
      g.combat.burst(c.position+foot+Vector3.UP*.04,"a08a66",5,1.6)
    open=.35

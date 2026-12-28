@@ -81,11 +81,6 @@ func setup(creatures):
  h=creatures
  g=h.g
  rng.seed=g.world.layout.stream(77125)
- h.sounds.hoot=h.tone(.9,func(u): return 205.+70.*sin(PI*u),.42,.08)
- h.sounds.snort=h.tone(.34,func(u): return 92.+34.*u,.7,.6)
- h.sounds.chirp=h.tone(.15,func(u): return 820.+560.*u,.28,.18)
- h.sounds.rattle=h.tone(FLARE,func(u): return 240.+190.*u+46.*sin(u*120.),.5,.55)
- h.sounds.pop=h.tone(.3,func(u): return 190.-130.*u,.95,.75)
  maw.setup(self)
 
 func say(id,words,secs=7.):
@@ -267,7 +262,7 @@ func graze(c,dt,night):
     c.t=KICK_TELL
     # The foot on your side
     c.side=1. if c.dir.cross(Vector3.UP).dot(to)>0. else -1.
-    h.sound("snort",c.position)
+    c.calls.call_out("snort")
   "kick":
    if c.t>0.: return
    c.state="winded"
@@ -275,7 +270,7 @@ func graze(c,dt,night):
    c.since=0.
    c.rest=1.4
    if not behind(c,to,d): return
-   h.sound("thud",c.position)
+   c.calls.call_out("kick")
    match g.combat.take(KICK,c.position):
     "hit": g.combat.shove=h.flat(to)*7.
     # Turned aside once, it gives that up
@@ -316,7 +311,10 @@ func wade(c,dt):
   c.t=rng.randf_range(6.,12.)
 # Away from you, and into the thickest gold it can find: nothing else on this planet can follow it there
 func bolt(c):
- if c.state!="bolt": h.sound("hoot",c.position)
+ # One of them calls and they all go
+ if c.state!="bolt" and h.alarm_wait<=0.:
+  h.alarm_wait=2.5
+  c.calls.call_out("hoot")
  c.state="bolt"
  c.t=BOLT_TIME
  var away=h.flat(c.position-g.pos)
@@ -389,7 +387,7 @@ func lead(dt,night):
    c.t=FLARE
    pack.next=rng.randf_range(.6,1.1)
    pack.dull=0.
-   h.sound("rattle",c.position)
+   c.calls.call_out("rattle")
    if not g.combat.taught:
     g.combat.taught=true
     g.say("When the red one opens, it jumps. Hold right mouse to block. With it held, Space dodges the way you’re moving.",7.)
@@ -430,7 +428,7 @@ func alarm(mates):
   c.state="alert"
   c.since=0.
   c.rest=rng.randf()*.4
- h.sound("chirp",mates[0].position)
+ mates[0].calls.call_out("chirp")
  if not say("cinderling","Five small heat signatures. Four are looking at you. I would find out about the fifth."): g.say("Cinderlings, "+h.bearing(mates[0].position)+". They have seen you.",3.,"SUIT   /   MOTION")
 func calm(mates):
  pack.state="roam"
@@ -501,6 +499,7 @@ func scamper(c,dt):
     return
    c.state="leap"
    c.t=LEAP
+   c.calls.call_out("leap")
    # It jumps at where you are walking to. A sprint, a dodge or a change of mind still beats it.
    var ahead=to+drifting.limit_length(4.5)*LEAP*.75
    c.goal=h.flat(ahead)
@@ -521,7 +520,7 @@ func scamper(c,dt):
 func nip(c):
  c.struck=true
  var today=int(g.elapsed/h.Clock.DAY)
- h.sound("thud",c.position)
+ c.calls.call_out("bite")
  var met=g.combat.take(NIP,c.position)
  if int(g.elapsed/h.Clock.DAY)!=today or pack==null: return # you went down, and the day was cleared
  match met:
@@ -593,7 +592,6 @@ func died(c):
   g.save_game()
   return
  puff(c.position)
- h.sound("pop",c.position)
  if pack==null: return
  pack.slain+=1
  var mates=mob()
@@ -666,6 +664,8 @@ func draw(c):
  c.rig.add_child(c.beast)
  c.beast.setup(c.kind)
  c.head=g.world.group(c.rig,c.beast.at("head"))
+ c.calls=h.AnimalVoice.new(c.kind)
+ c.add_child(c.calls)
  if c.beast.index.has("tail1"): c.set_meta("tail",g.world.group(c.rig,c.beast.at("tail1")))
 # Where its head should point to watch you, as a turn from straight ahead
 func watching(c,most):

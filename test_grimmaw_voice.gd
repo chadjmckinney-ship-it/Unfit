@@ -42,7 +42,7 @@ func run():
  var fleet=h.spawn("fleetling",g.world.ground(-3.,-7.))
  h.wear(fleet,100.)
  h.kill(fleet)
- assert(fleet.calls==null and h.far_voice.stream==h.sounds.yelp)
+ assert(fleet.calls!=v and fleet.calls.stream==h.AnimalVoice.CLIPS.fleetling.death[0])
  assert(v.stream==Voice.CLIPS.death)
  var pet=h.spawn("grimmaw",g.world.ground(0.,-5.))
  pet.pet=true

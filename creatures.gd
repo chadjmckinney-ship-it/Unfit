@@ -4,6 +4,7 @@ extends Node3D
 
 const WINDED=6.
 const GrimmawVoice=preload("res://grimmaw_voice.gd")
+const AnimalVoice=preload("res://animal_voice.gd")
 const HEATER_RING=8.
 # Spawn distances are relative to the player. Navigation follows the terrain rim.
 const HERD=3
@@ -91,7 +92,7 @@ class Creature extends CharacterBody3D:
  var push=Vector3.ZERO
  var flared=false
  var growl=0.
- var calls:GrimmawVoice
+ var calls # grimmaw_voice.gd or animal_voice.gd
  # Shardbacks: the boulder it digs at, seconds since it heard mining and since its state changed, whether it has
  # made up its mind, how much of a roll is left, and how far over onto its back it is
  var home=null
@@ -130,6 +131,7 @@ var herd_wait=0.
 var spawn_wait=0.
 var roam_wait=0.
 var vacant=[]
+var alarm_wait=0.
 var growl_wait=0.
 var working=false
 var skinned_one=false
@@ -233,6 +235,8 @@ func spawn(kind,p):
 
 func draw_fleetling(c):
  var w=g.world
+ c.calls=AnimalVoice.new("fleetling")
+ c.add_child(c.calls)
  sculpted(c,"fleetling")
  # Eyes out on the sides, with a flat pupil, riding the head bone
  var skull=BoneAttachment3D.new()
@@ -476,6 +480,7 @@ func tick(dt):
  all=all.filter(func(c): return c.state!="gone")
  if night and day_num>=1 and not life.inside: draw_scavenger()
  growl_wait-=dt
+ alarm_wait-=dt
  pat_wait-=dt
  if companion and companion.state!="winded" and growl_wait<=0.:
   for c in all:
@@ -608,6 +613,10 @@ func run_fleetling(c,dt,night):
 func start_bolt(c):
  c.state="bolt"
  c.t=2.
+ # One calls and they all go
+ if alarm_wait<=0.:
+  alarm_wait=2.5
+  c.calls.call_out("alarm")
  var away=flat(c.position-g.pos)
  var best=-99.
  for i in 16:
@@ -1101,7 +1110,7 @@ func hurt(c,amount,by=""):
  var plated=c.kind=="shardback" and c.state!="stagger"
  if plated:
   amount*=.5
-  sound("clink",c.position)
+  c.calls.call_out("clink")
  elif c.kind=="ambermaw": amount=life.maw.soak(c,amount,by)
  c.hp-=amount
  if by=="sling": c.stoned+=amount
@@ -1115,7 +1124,8 @@ func hurt(c,amount,by=""):
   kill(c)
   if by!="": g.combat.felt(c,by)
   return
- if c.calls and amount>0.: c.calls.call_out("hurt")
+ # Through whole resin it hardly notices
+ if c.calls and amount>0. and not (c.kind=="ambermaw" and c.wind>0.): c.calls.call_out("hurt")
  if by!="": g.combat.felt(c,by)
  if c.kind=="shardback": shards.struck(c)
  elif c.kind in Life.KINDS: life.struck(c)
