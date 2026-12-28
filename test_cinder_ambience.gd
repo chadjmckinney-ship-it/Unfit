@@ -2,7 +2,48 @@ extends RefCounted
 
 const Forest=preload("res://cinder_ambience.gd")
 
+# Exercise the score on its own when the encounter isn't installed.
+class TestEncounter:
+ var state="asleep"
+ func fighting(): return state not in ["asleep","fold","spent"]
+
+static func verify_score(g):
+ var song=preload("res://mother_score.gd").new()
+ g.weather.add_child(song)
+ var boss=g.get("mother")
+ if not is_instance_valid(boss): boss=TestEncounter.new()
+ assert(song.effect_gain("slam")==.55 and song.effect_gain("rumble")==.38)
+ for id in ["burst","pop","crack"]: assert(song.effect_gain(id)==.25)
+ assert(song.stream.loop and is_equal_approx(song.stream.loop_offset,63.5))
+ assert(absf(song.stream.get_length()-116.753)<.01)
+ song.tick(null,.05)
+ assert(not song.playing)
+ var initial=boss.state
+ for state in ["waking","attack","guarded","rage","inhale","blast","hang"]:
+  boss.state=state
+  song.tick(boss,.2)
+  assert(song.active and song.playing)
+ assert(song.fade==1.)
+ song.volume=0.
+ song.tick(boss,.1)
+ assert(song.playing and db_to_linear(song.volume_db)==0.)
+ song.volume=song.DEFAULT_VOLUME
+ for state in ["fold","spent","asleep"]:
+  boss.state=state
+  song.tick(boss,.6)
+  assert(not song.active and song.playing and song.fade<1.)
+  song.tick(boss,song.RELEASE)
+  assert(not song.playing)
+  boss.state="waking"
+  song.tick(boss,.5)
+ boss.state=initial
+ song.reset()
+ assert(not song.playing and not song.active)
+ song.free()
+ print("PASS Gill-Strike Protocol stream, encounter transitions and release")
+
 static func verify(g):
+ verify_score(g)
  var s=g.weather
  var b=s.bloom
  var cap=g.world.wilds.cap
@@ -111,7 +152,8 @@ static func listen(g,forecast):
   await crossing(g,place,effect,out)
   AudioServer.remove_bus_effect(0,AudioServer.get_bus_effect_count(0)-1)
   return
- var film="--arena-film" in OS.get_cmdline_user_args()
+ var concert="--score-film" in OS.get_cmdline_user_args()
+ var film=concert or "--arena-film" in OS.get_cmdline_user_args()
  var frames=out+"/Frames"
  if film: DirAccess.make_dir_recursive_absolute(frames)
  var labels=[] if film else ["Canopy","Gardens","Night"]
@@ -129,6 +171,7 @@ static func listen(g,forecast):
    place=den+Vector2(0,-9.)
    t0=storm
    length=21. if film else 17.
+   if concert: length=57.
   g.set_player_pos(w.ground(place.x,place.y))
   g.yaw=PI if label=="Mother" else 0.
   if film:
@@ -166,19 +209,36 @@ static func listen(g,forecast):
   var called=false
   var returned=false
   var step=0
+  # A dummy audio driver can run slower than the wall clock. Timestamp
+  # each captured image against the same mixer that records the WAV.
+  var clock=AudioStreamPlayer.new() if concert else null
+  if clock:
+   var silence=AudioStreamWAV.new()
+   silence.format=AudioStreamWAV.FORMAT_8_BITS
+   silence.mix_rate=8000
+   var samples=PackedByteArray()
+   samples.resize(8000*64)
+   silence.data=samples
+   clock.stream=silence
+   g.add_child(clock)
+   clock.play()
   effect.set_recording_active(true)
   while elapsed<length:
    await g.get_tree().process_frame
    var next=(Time.get_ticks_msec()-began)*.001
+   if clock:
+    next=clock.get_playback_position()+AudioServer.get_time_since_last_mix()
+    if next<=elapsed: continue
    var dt=next-elapsed
    elapsed=next
    g.elapsed=t0+elapsed
    w.set_day(g.day)
    if label=="Mother":
+    if concert: showcase(g,elapsed,dt)
     if elapsed>3. and not called:
      g.mother.wake()
      called=true
-    if elapsed>9. and not returned:
+    if not concert and elapsed>9. and not returned:
      if film: g.mother.fold()
      else: g.mother.calm()
      returned=true
@@ -187,6 +247,9 @@ static func listen(g,forecast):
      s.veil.slam.tick(g,g.mother.body,dt)
      g.update_camera()
    s.tick(dt)
+   if concert:
+    assert(s.audio.score.active==g.mother.fighting())
+    if elapsed>51.: assert(not s.audio.score.playing and g.mother.won)
    if film:
     assert(w.env.fog_mode==Environment.FOG_MODE_DEPTH and w.env.fog_density>.85)
     await RenderingServer.frame_post_draw
@@ -196,15 +259,33 @@ static func listen(g,forecast):
     frame+=1
    if elapsed>=step:
     print(label," ",step," wind ",snappedf(s.bloom.wind,.01)," hush ",snappedf(s.bloom.hush,.01)," veil ",snappedf(s.veil.strength,.01))
+    if concert: print("SCORE ",g.mother.state," ",s.audio.score.get_playback_position())
     step+=1
   if stamps: stamps.close()
   effect.set_recording_active(false)
+  if clock: clock.queue_free()
   var wave=effect.get_recording()
   assert(wave and wave.get_length()>1.)
   var name="Arena" if film else label
   assert(wave.save_to_wav(out+"/"+name+".wav")==OK)
   print("RECORDED ",label," ",wave.get_length())
  AudioServer.remove_bus_effect(0,AudioServer.get_bus_effect_count(0)-1)
+
+# Film all phases in a single take. Accelerate cap losses only in this
+# diagnostic, leaving the attack choices, sounds and weather on game time.
+static func showcase(g,t,dt):
+ var boss=g.mother
+ var angle=.29*sin(t*.35)-.09*cos(t*.55)
+ var radius=9.65+.75*cos(t*.59)
+ var p=boss.base+Vector3(sin(angle),0.,-cos(angle))*radius
+ g.set_player_pos(boss.ground.floor_at(p.x,p.z))
+ g.yaw=PI-angle
+ g.pitch=.39+.055*cos(t*.46)-.19*smoothstep(47.,53.,t)
+ g.cam.fov=90.-10.*smoothstep(48.,55.,t)
+ g.combat.health=g.combat.max_health()
+ g.combat.kick=g.combat.kick.lerp(Vector3.ZERO,1.-exp(-dt*9.))
+ if boss.lost<3 and t>=[14.,25.,48.][boss.lost]:
+  boss.wound(boss.HEALTH)
 
 # Short field recording on a real habitat boundary. Let each recording
 # wrap once during playback, including the previously silent Canopy tail.

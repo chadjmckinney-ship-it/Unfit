@@ -437,7 +437,10 @@ func erase(r):
 func apply_prefs():
  game.hud.set_interface_percent(prefs.get_value("video","interface_percent",100))
  layout()
- if game.weather.audio: game.weather.audio.volume=clampf(float(prefs.get_value("audio","ambience",.72)),0.,1.)
+ if game.weather.audio:
+  var audio=game.weather.audio
+  audio.volume=clampf(float(prefs.get_value("audio","ambience",.72)),0.,1.)
+  audio.score.volume=clampf(float(prefs.get_value("audio","music",audio.score.DEFAULT_VOLUME)),0.,1.)
  sensitivity=clampf(float(prefs.get_value("controls","sensitivity",1.)),.25,3.)
  inverted=bool(prefs.get_value("controls","invert",false))
  var full=prefs.get_value("video","fullscreen",false)
@@ -485,13 +488,13 @@ func finish_scale():
 func settings():
  start_page("settings")
  heading("SYSTEM   /   PREFERENCES","Settings")
- var labels=["Display mode","Graphics quality","Interface scale","Mouse sensitivity","Invert vertical look","Controls","Environmental sound"]
+ var labels=["Display mode","Graphics quality","Interface scale","Mouse sensitivity","Invert vertical look","Controls","Environmental sound","Music"]
  for i in labels.size():
-  words(labels[i],292,212+i*51,245,19,WHITE,game.hud.bold)
- display_title=button("Fullscreen" if prefs.get_value("video","fullscreen",false) else "Windowed",675,206,311,42,fullscreen)
+  words(labels[i],292,209+i*46,245,19,WHITE,game.hud.bold)
+ display_title=button("Fullscreen" if prefs.get_value("video","fullscreen",false) else "Windowed",675,203,311,42,fullscreen)
  var quality=graphics_level()
  for i in GRAPHICS.size():
-  var option=button(GRAPHICS[i],548+i*111,257,105,42,choose_quality.bind(i),i==quality)
+  var option=button(GRAPHICS[i],548+i*111,249,105,42,choose_quality.bind(i),i==quality)
   if i==3: option.tooltip_text="Dense foliage, longer shadows and indirect light in Landfall"
  var ui=HSlider.new()
  ui.name="InterfaceScale"
@@ -500,35 +503,39 @@ func settings():
  ui.step=game.hud.STEP_PERCENT
  ui.value=roundi(game.hud.interface_scale*100)
  ui.tooltip_text="Resize the HUD and menus. Large panels stop at the screen edges."
- place(ui,675,308,230,42)
- var size_label=words("%d%%"%roundi(ui.value),915,314,71,19,ICE,game.hud.mono,HORIZONTAL_ALIGNMENT_RIGHT)
+ place(ui,675,295,230,42)
+ var size_label=words("%d%%"%roundi(ui.value),915,301,71,19,ICE,game.hud.mono,HORIZONTAL_ALIGNMENT_RIGHT)
  ui.drag_started.connect(func(): scaling=true)
  ui.drag_ended.connect(func(_changed):
   scaling=false
   layout())
  ui.value_changed.connect(interface_change.bind(size_label))
- button("Reset",548,310,102,38,func(): ui.value=100)
+ button("Reset",548,297,102,38,func(): ui.value=100)
  var slider=HSlider.new()
  slider.min_value=.25
  slider.max_value=3.
  slider.step=.05
  slider.value=sensitivity
- place(slider,675,359,230,42)
- var amount=words("%d%%"%roundi(sensitivity*100),915,365,71,19,ICE,game.hud.mono,HORIZONTAL_ALIGNMENT_RIGHT)
+ place(slider,675,341,230,42)
+ var amount=words("%d%%"%roundi(sensitivity*100),915,347,71,19,ICE,game.hud.mono,HORIZONTAL_ALIGNMENT_RIGHT)
  slider.value_changed.connect(sensitivity_change.bind(amount))
- button("On" if inverted else "Off",675,410,311,42,toggle_y)
- button("View Controls",675,461,311,42,controls)
+ button("On" if inverted else "Off",675,387,311,42,toggle_y)
+ button("View Controls",675,433,311,42,controls)
+ audio_slider("ambience",.72,479)
+ audio_slider("music",preload("res://mother_score.gd").DEFAULT_VOLUME,525)
+ notice=words("Changes save automatically.",492,589,493,16,SOFT)
+ button("Back",292,577,148,48,back)
+
+func audio_slider(key,initial,y):
  var sound=HSlider.new()
  sound.max_value=1.
  sound.step=.01
- sound.value=prefs.get_value("audio","ambience",.72)
- place(sound,675,512,230,42)
- var percent=words("%d%%"%roundi(sound.value*100),915,518,71,19,ICE,game.hud.mono,HORIZONTAL_ALIGNMENT_RIGHT)
+ sound.value=prefs.get_value("audio",key,initial)
+ place(sound,675,y,230,42)
+ var percent=words("%d%%"%roundi(sound.value*100),915,y+6,71,19,ICE,game.hud.mono,HORIZONTAL_ALIGNMENT_RIGHT)
  sound.value_changed.connect(func(value):
   percent.text="%d%%"%roundi(value*100)
-  change("audio","ambience",value))
- notice=words("Changes save automatically.",492,585,493,16,SOFT)
- button("Back",292,573,148,48,back)
+  change("audio",key,value))
 
 func choose_quality(level):
  var ok=change("video","quality",level)

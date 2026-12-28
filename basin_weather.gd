@@ -61,7 +61,9 @@ func setup(game):
 func restore(value):
  veil.reset()
  bloom.reset()
- if audio: audio.forest.reset()
+ if audio:
+  audio.forest.reset()
+  audio.score.reset()
  if air: air.revision=-1
  released=float(value) if (value is float or value is int) and is_finite(value) and value>=0. else (0. if w.rescued else -1.)
  last_time=-1.
@@ -143,6 +145,8 @@ func tick(dt):
  veil.tick(g,dt)
  cap.tick(g,dt,self)
  if DisplayServer.get_name()=="headless": return
+ # A retreat can end the encounter outside the streamed forest.
+ audio.score.tick(g.get("mother"),dt)
  w.flora.stream(w,Vector2(g.pos.x,g.pos.z))
  w.sync_landscape_origin()
  if zone==0. and previous_zone==0. and cap.density==0.: return
