@@ -11,12 +11,14 @@ var pod
 var issa
 var pulse
 var home=Vector3.ZERO
+var residents=preload("res://residency.gd").new()
 var spotted=false
 var warned=false
 var chart=preload("res://basin_map.gd").new()
 
 func setup(g):
  game=g
+ residents.g=g
  w=g.world
  pod=w.group(self,w.ground(w.ISSA_SITE.x,w.ISSA_SITE.y))
  pod.rotation.y=-.84 if w.layout.key=="" else -w.ISSA_SITE.angle()-PI*.5
@@ -55,7 +57,8 @@ func reset_state():
  issa.pose(game,0.,stage==STRANDED,stage==CARRYING)
 
 func serialize():
- return {"stage":stage,"spotted":spotted,"home":[home.x,home.y,home.z]}
+ var state=residents.serialize()
+ return {"stage":stage,"spotted":spotted,"home":[home.x,home.y,home.z],"residency":state}
 
 func restore(data):
  stage=STRANDED
@@ -68,6 +71,7 @@ func restore(data):
   elif data.get("stage")==CARRYING: stage=CARRYING
   spotted=data.get("spotted",false)==true
  reset_state()
+ residents.restore(data.get("residency") if data is Dictionary else null)
 
 func here()->Vector2:
  return Vector2(game.pos.x,game.pos.z)
@@ -79,6 +83,7 @@ func known():
  return game.heard or spotted
 
 func tick(dt=0.):
+ if stage==SAFE: residents.tick(dt)
  var p=here()
  if stage==STRANDED and not known() and (p.distance_to(w.ISSA_SITE)<34. or (game.scanner>0 and p.distance_to(w.ISSA_SITE)<game.scan_range())):
   spotted=true
@@ -100,10 +105,16 @@ func can_deliver():
 func interaction():
  if stage==STRANDED and game.pos.distance_to(issa.position)<3.5: return "E    Carry Issa to warmth"
  if stage==CARRYING and can_deliver(): return "E    Set Issa down and repair the suit"
- if stage==SAFE and game.pos.distance_to(issa.position)<2.7 and game.near_fixture()=="":
+ if stage==SAFE and game.pos.distance_to(issa.position)<2.7:
   var to=issa.position-game.pos
   to.y=0.
-  if game.aim.dot(to.normalized())>.83: return "E    Talk to Issa"
+  var facing=game.aim.dot(to.normalized())
+  if facing>.83 and game.near_fixture()=="": return "E    Talk to Issa"
+  if residents.bed and facing>.96:
+   var target=issa.global_position+Vector3.UP*1.36
+   if (-game.cam.global_basis.z).dot(game.cam.global_position.direction_to(target))>.965:
+    var sight=PhysicsRayQueryParameters3D.create(game.cam.global_position,target,3)
+    if game.get_world_3d().direct_space_state.intersect_ray(sight).is_empty(): return "E    Talk to Issa"
  return ""
 
 func interact():

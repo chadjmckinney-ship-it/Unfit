@@ -45,6 +45,8 @@ static func covered(b,p):
  var walls=0
  for rec in b.pieces:
   var kind=encloses(b,rec)
+  # An upper deck is also the ceiling of the room below it.
+  if rec.id=="floor": kind="roof"
   if kind=="": continue
   var local=(p-rec.pos).rotated(Vector3.UP,-rec.rot_y)
   if kind=="roof":
@@ -115,17 +117,7 @@ static func avoid(g,p,kind,extra=0.):
    way=Vector3(diff.x,0.,diff.y).normalized() if diff.length_squared()>.001 else Vector3.RIGHT
  return way
 
-static func model(w,parent,id):
- if id=="bed":
-  for side in [-1,1]:
-   w.box(parent,Vector3(.42*side,.24,0),Vector3(.08,.17,1.86),"945946")
-   for end in [-1,1]:
-    w.box(parent,Vector3(.4*side,.15,.83*end),Vector3(.11,.3,.11),"413847")
-  w.box(parent,Vector3(0,.32,0),Vector3(.84,.18,1.81),"ddd0ad")
-  w.box(parent,Vector3(0,.42,.23),Vector3(.89,.12,1.32),"28757b")
-  w.box(parent,Vector3(0,.485,-.34),Vector3(.88,.02,.09),"e3ad6f")
-  w.orb(parent,Vector3(0,.46,-.67),Vector3(.7,.15,.38),"fff0cf")
-  return
+static func model(w,parent):
  w.taper(parent,Vector3.UP*.11,.5,.62,.22,"22364a",0.,8)
  w.taper(parent,Vector3.UP*.43,.34,.44,.46,"537184",0.,8)
  w.taper(parent,Vector3.UP*.7,.47,.36,.12,"e59a62",0.,8)

@@ -745,6 +745,17 @@ static func verify(g):
    "outpost_rack":[0.,.8],"outpost_bin":[0.,.93],
    "heater":[.30,1.28],"beacon":[.48,1.61],"core":[.41,1.46],"workbench":[0.,.63]}[id]
   assert(across(g,rec,probe[0],probe[1]).is_empty(),id+" blocks empty space")
+ for id in b.BED_IDS:
+  var rec=row[id]
+  var top_hit=ray(g,rec.node.to_global(Vector3(0,1.,0)),Vector3.DOWN)
+  assert(top_hit.get("collider")==rec.body and absf(top_hit.position.y-rec.pos.y-.59)<.08)
+  assert(across(g,rec,0.,.08).is_empty(),id+" blocks the gap under the frame")
+  assert(across(g,rec,.49,.08,1.9).get("collider")==rec.body)
+  var foot=ray(g,rec.node.to_global(Vector3(.49,1.4,1.515)),Vector3.DOWN*1.6)
+  assert(foot.get("collider")==rec.body)
+  assert(ray(g,rec.node.to_global(Vector3(0,1.4,1.64)),Vector3.DOWN*1.6).is_empty())
+  assert(ray(g,rec.node.to_global(Vector3(0,1.4,-.96)),Vector3.DOWN*1.6).is_empty())
+  assert(across(g,rec,0.,.73).get("collider")==rec.body)
  assert(across(g,row.forge,.33,.864).get("collider")==row.forge.body)
  assert(across(g,row.forge,-.6,.14).is_empty(),"Forge blocks space beneath the bellows")
  var table=row.table

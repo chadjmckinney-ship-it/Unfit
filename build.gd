@@ -36,9 +36,12 @@ const HEAT = ["heater", "outpost_range", "outpost_hearth"]
 const TRANSIT_PADS = ["waystone_pad", "waystone_field", "transit_hub", "transit_pad"]
 var containers = []
 var cores = []
+const BedModel = preload("res://cabin_beds.gd")
+const BED_IDS = ["bed", "outpost_bed"]
 var beds = []
 var transit_pads = []
 var claims_dirty = false
+var housing_revision = 0
 const PIECES = [
 	{"id": "foundation", "name": "Stone Foundation", "short": "FOUND", "cat": "structure", "subcategory": "Foundations", "cost": [0, 4, 0, 0, 0, 0], "snaps": ["deck_center"], "snap_rot": PI * 0.5},
 	{"id": "floor",      "name": "Timber Floor",     "short": "FLOOR", "cat": "structure", "subcategory": "Floors", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["deck_center"], "snap_rot": PI * 0.5},
@@ -93,7 +96,8 @@ const PIECES = [
 	{"id": "transit_hub", "name": "Transit Hub", "short": "HUB", "cat": "station", "subcategory": "Signals", "cost": [0, 0, 0, 4, 2, 0], "snaps": ["surface_center"], "snap_rot": PI / 4.0, "description": "Metal base portal, three crystal cells. Step on it to open the map and choose where to go. Outer pads come back to the nearest base."},
 	{"id": "transit_pad", "name": "Transit Disk", "short": "TRANSIT", "cat": "station", "subcategory": "Signals", "cost": [0, 0, 0, 2, 1, 0], "snaps": ["surface_center"], "snap_rot": PI / 4.0, "description": "Metal outer pad, one crystal cell. Step on it and you are back at your nearest base portal, with no menu. Leave them wherever you explore."},
 	{"id": "core", "name": "Settlement Core", "short": "CORE", "cat": "station", "subcategory": "Settlement", "cost": [0, 0, 0, 2, 1, 0], "snaps": [], "snap_rot": PI / 12.0},
-	{"id": "bed", "name": "Field Bed", "short": "BED", "cat": "station", "subcategory": "Settlement", "cost": [2, 0, 2, 0, 0, 0], "snaps": [], "snap_rot": PI / 12.0},
+	{"id": "bed", "name": "Frontier Bed", "short": "FRONTIER BED", "cat": "station", "subcategory": "Settlement", "cost": [2, 0, 2, 0, 0, 0], "snaps": [], "snap_rot": PI / 12.0},
+	{"id":"outpost_bed","name":"Outpost Bed","short":"OUTPOST BED","cat":"station","subcategory":"Settlement","cost":[0,0,0,1,0,2],"parts":{"cinderwood":4,"mycelium_fiber":3},"snaps":[],"snap_rot":PI/12.0},
 	{"id":"chest","name":"Timber Chest","short":"CHEST","cat":"storage","subcategory": "Chests", "cost":[6,0,0,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"16 slots for supplies and gear. Use racks or piles for wood and stone."},
 	{"id":"large_chest","name":"Reinforced Large Chest","short":"LARGE CHEST","cat":"storage","subcategory": "Chests", "cost":[6,0,0,2,0,0],"parts":{"cinderwood":6},"old_cost":[12,0,0,2,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"24 slots for supplies and gear. Use racks or piles for wood and stone."},
 	{"id":"cupboard","name":"Food Cupboard","short":"CUPBOARD","cat":"storage","subcategory": "Food", "cost":[8,0,2,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"24 slots for meals, drinks and raw ingredients."},
@@ -796,9 +800,9 @@ func build_visuals(parent, id, is_ghost = false):
 	if id in LOG_WALLS:
 		_log_panel(parent, id)
 	match id:
-		"core", "bed":
-			Settlement.model(world, parent, id)
-		"floor", "stairs":
+		"core":
+			Settlement.model(world, parent)
+		"floor", "stairs", "bed", "outpost_bed":
 			furniture.model(self, parent, id)
 		"plank_wall", "plank_half_wall", "gable", "slope_wall", "slope_wall_r":
 			frontier.boards(self,parent,id)
@@ -1285,19 +1289,23 @@ func validate_placement(d, p, rot_y, player_pos, bag):
 	if d.id in TRANSIT_PADS and transit_model.too_steep(world, d.id, p) and not _on_deck(p):
 		preview_reason = "Too steep here. Level it or lay a foundation"
 		return false
-	if d.id in Storage.SIZES or d.id == "forge" or d.id in TRANSIT_PADS:
+	if d.id in Storage.SIZES or d.id == "forge" or d.id in TRANSIT_PADS or d.id in BED_IDS:
 		var bounds = Storage.SIZES.get(d.id, transit_model.PADS[d.id].room if d.id in TRANSIT_PADS else Vector3(1.94, 1.48, 1.45))
-		var local_player = (player_pos - p).rotated(Vector3.UP, -rot_y)
+		var center = p
+		if d.id in BED_IDS:
+			bounds = BedModel.clearance(d.id)
+			center += BedModel.CENTER.rotated(Vector3.UP, rot_y)
+		var local_player = (player_pos - center).rotated(Vector3.UP, -rot_y)
 		if abs(local_player.x) < bounds.x * 0.5 + 0.32 and abs(local_player.z) < bounds.z * 0.5 + 0.32 and abs(local_player.y) < bounds.y:
 			preview_reason = "Too close to you"
 			return false
 		var query = PhysicsShapeQueryParameters3D.new()
 		query.shape = BoxShape3D.new()
 		query.shape.size = bounds - Vector3.ONE * 0.04
-		query.transform = Transform3D(Basis(Vector3.UP, rot_y), to_global(p + Vector3.UP * bounds.y * 0.5))
+		query.transform = Transform3D(Basis(Vector3.UP, rot_y), to_global(center + Vector3.UP * bounds.y * 0.5))
 		query.collision_mask = 2 | Storage.RACK_TARGET
 		if not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty():
-			preview_reason = "Leave space for the forge" if d.id == "forge" else ("Leave space for the pad" if d.id in TRANSIT_PADS else "Leave space for storage")
+			preview_reason = "Leave space for the bed" if d.id in BED_IDS else "Leave space for the forge" if d.id == "forge" else ("Leave space for the pad" if d.id in TRANSIT_PADS else "Leave space for storage")
 			return false
 	if d.id in kitchen.ROOM:
 		if d.id == "kitchen_rack" and not pieces.any(func(o): return o.id in WALL_FACE and o.sockets.any(func(s): return s.kind == "wall_face" and s.world_pos.distance_to(p) < .02 and absf(wrapf(s.world_rot - rot_y, -PI, PI)) < .02)):
@@ -1320,10 +1328,10 @@ func validate_placement(d, p, rot_y, player_pos, bag):
 			return false
 	# Prevent duplicate overlap in the same slot
 	for existing in pieces:
-		if d.id in ["core", "bed"] and existing.id in kitchen.ROOM and kitchen.gap(existing, p) < .62:
+		if (d.id == "core" or d.id in BED_IDS) and existing.id in kitchen.ROOM and kitchen.gap(existing, p) < .62:
 			preview_reason = "Leave room between stations"
 			return false
-		if d.id in ["core", "bed"] and existing.id in ["heater", "workbench", "beacon", "core", "bed", "forge"] and existing.pos.distance_to(p) < 1.05:
+		if (d.id == "core" or d.id in BED_IDS) and (existing.id in BED_IDS or existing.id in ["heater", "workbench", "beacon", "core", "forge"]) and existing.pos.distance_to(p) < 1.05:
 			preview_reason = "Leave room between stations"
 			return false
 		if existing.pos.distance_to(p) < 0.22 and _same_slot_group(existing.id, d.id):
@@ -1336,7 +1344,7 @@ func validate_placement(d, p, rot_y, player_pos, bag):
 		if absf(local_player.x) < GRID * 0.5 + 0.32 and absf(local_player.z) < 0.41 and local_player.y > -1.8 and local_player.y < height:
 			preview_reason = "Too close to you"
 			return false
-	if d.id in ["wall", "outpost_wall", "workbench", "heater", "beacon", "core", "bed"] and player_pos.distance_to(p + Vector3.UP * 0.9) < 0.72:
+	if d.id in ["wall", "outpost_wall", "workbench", "heater", "beacon", "core"] and player_pos.distance_to(p + Vector3.UP * 0.9) < 0.72:
 		preview_reason = "Too close to you"
 		return false
 	return true
@@ -1390,7 +1398,7 @@ func place_piece(id, p, rot_y):
 	elif id == "core":
 		rec.merge({"title": "Settlement %02d" % (cores.size()+1), "tier": 0, "active": false, "region": world.wilds.index_at(Vector2(p.x,p.z))})
 		cores.append(rec)
-	elif id == "bed":
+	elif id in BED_IDS:
 		beds.append(rec)
 	elif id in TRANSIT_PADS:
 		var region = world.wilds.index_at(Vector2(p.x, p.z))
@@ -1401,6 +1409,7 @@ func place_piece(id, p, rot_y):
 		transit_pads.append(rec)
 		if not loading_pieces: sync_grass_decks()
 	claims_dirty = true
+	housing_revision += 1
 	if id == "foundation":
 		masonry.add(rec, loading_pieces)
 		if not loading_pieces: _refresh_sills(rec.pos)
@@ -1441,12 +1450,13 @@ func remove_piece(rec):
 	_refresh_outpost_joints(rec)
 	if rec.id == "core":
 		cores.erase(rec)
-	elif rec.id == "bed":
+	elif rec.id in BED_IDS:
 		beds.erase(rec)
 	elif rec.id in TRANSIT_PADS:
 		transit_pads.erase(rec)
 		sync_grass_decks()
 	claims_dirty = true
+	housing_revision += 1
 	if is_instance_valid(rec.node):
 		rec.node.queue_free()
 	if rec.id == "foundation":
@@ -1463,6 +1473,7 @@ func remove_piece(rec):
 	return Settlement.refund(rec, d.cost) if rec.id == "core" else d.cost
 
 func clear_all():
+	housing_revision += 1
 	for rec in pieces:
 		if is_instance_valid(rec.node):
 			rec.node.queue_free()
@@ -1522,6 +1533,18 @@ func count_of(id):
 		if rec.id == id:
 			c += 1
 	return c
+
+func bed_center(rec):
+	return rec.pos + BedModel.CENTER.rotated(Vector3.UP, rec.rot_y)
+
+func nearest_bed(p, radius):
+	var best = null
+	for rec in beds:
+		var distance = bed_center(rec).distance_to(p)
+		if distance < radius:
+			best = rec
+			radius = distance
+	return best
 
 func nearest_piece(p, id, max_dist = 999.0):
 	var best = null

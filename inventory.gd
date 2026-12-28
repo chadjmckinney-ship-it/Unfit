@@ -440,12 +440,12 @@ func refresh_model(box):
  if box.id!="drop": g.builder.Storage.update_fill(g.world,box)
 
 # Service follows active Core links. Wildlife protection is a separate difficulty rule.
-func network():
+func network(origin=g.pos):
  var b=g.builder
  if b.cores.is_empty() or b.containers.is_empty(): return []
  g.Settlement.refresh(b)
  var active=[]
- var point=g.Settlement.flat(g.pos)
+ var point=g.Settlement.flat(origin)
  for c in b.cores:
   if c.active and point.distance_to(g.Settlement.flat(c.pos))<=g.Settlement.RADII[c.tier]: active.append(c)
  if active.is_empty(): return []

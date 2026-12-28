@@ -29,7 +29,7 @@ var gradient=Gradient.new()
 var ui_font=SystemFont.new()
 var timer=0.
 
-func setup(g):
+func setup(g,preview=false):
  game=g
  store=g.records
  ui_font.font_names=PackedStringArray(["Segoe UI","Arial"])
@@ -41,12 +41,13 @@ func setup(g):
  pane.size=Vector2(1280,720)
  resized.connect(layout)
  layout()
+ if preview: return
  prefs.load(store.CONFIG)
  apply_prefs()
  home()
 
 func layout():
- var extent=Vector2(1160,648) if current in ["home","paused"] else Vector2(792,596)
+ var extent=Vector2(1160,648) if current in ["home","paused","core"] else Vector2(792,596)
  var s=game.hud.fit(size,extent)
  pane.scale=Vector2.ONE*s
  pane.position=((size-pane.size*s)*.5).round()
@@ -68,6 +69,12 @@ func _draw():
   var top=Color("020d1900")
   draw_polygon(PackedVector2Array([Vector2(0,size.y*.72),Vector2(size.x,size.y*.72),size,Vector2(0,size.y)]),PackedColorArray([top,top,base,base]))
  draw_set_transform(pane.position,0,pane.scale)
+ if current=="core":
+  draw_rect(Rect2(70,45,1140,630),Color("071925fc"))
+  draw_rect(Rect2(70,45,1140,2),Color("49777d"))
+  draw_rect(Rect2(70,45,135,3),ICE)
+  draw_line(Vector2(102,598),Vector2(1178,598),Color("304958"))
+  return
  if current in ["home","paused"]:
   var p=Vector2(89,77)
   draw_arc(p,18,0,TAU,56,ICE,1.6,true)
@@ -335,73 +342,10 @@ func choose_level(value):
 
 const Settlement=preload("res://settlement.gd")
 
+var core_panel=preload("res://core_panel.gd").new()
+
 func manage_core(c):
- start_page("core")
- var builder=game.builder
- Settlement.refresh(builder)
- var tier=c.tier
- var protected_area=Settlement.eligible(game.difficulty,c.region)
- var biome=game.world.Wilds.NAMES[c.region]
- heading("SETTLEMENT CORE    /    "+biome.to_upper()+"    /    "+game.difficulty.to_upper(),Settlement.TIERS[tier]+"   ·   %d m radius"%Settlement.RADII[tier])
- var name_box=LineEdit.new()
- name_box.text=c.title
- name_box.max_length=24
- name_box.add_theme_font_override("font",game.hud.bold)
- name_box.add_theme_font_size_override("font_size",21)
- name_box.add_theme_stylebox_override("normal",style(Color("102e3b"),ICE))
- place(name_box,292,212,480,48)
- button("Rename",788,212,198,48,func(): rename_core(c,name_box.text))
- name_box.text_submitted.connect(func(value): rename_core(c,value))
- var state="LINKED    /    "+c.link.title if c.link else ("ONLINE" if c.active else "OFFLINE    /    Build nearby or link to an active Core")
- words(state,292,279,690,17,ICE if c.active else ORANGE,game.hud.mono)
- if c.link:
-  words("This Core extends the settlement. Keep the parent Core online.",292,315,685,18)
- else:
-  var reqs=[["Bed within 25 m",c.bed],["Roof and 2 walls",c.roof],["Heater within 8 m of bed",c.heat],["Workbench within 25 m",c.bench]]
-  for i in 4:
-   var item=reqs[i]
-   words(("OK    " if item[1] else "Need    ")+item[0],292+350*(i%2),311+30*(i/2),345,17,ICE if item[1] else ORANGE)
- var field="No wildlife protection here on "+game.difficulty+"."
- if protected_area:
-  field="Planned buffers   /   Fleetlings +50 m   •   Grimmaws +100 m"
-  if game.difficulty=="Normal": field+="   •   Basin only"
- words(field,292,383,700,17,SOFT)
- words("Place another Core inside this radius to extend your settlement.",292,414,690,16,SOFT)
- var can_upgrade=c.active and tier<Settlement.COSTS.size()
- if tier<Settlement.COSTS.size():
-  var cost=Settlement.COSTS[tier]
-  words("Next   /   %s    ·    %d m"%[Settlement.TIERS[tier+1],Settlement.RADII[tier+1]],292,459,690,20,WHITE,game.hud.bold)
-  var x=292
-  var supply=game.inventory.stock()
-  for i in cost.size():
-   if cost[i]==0: continue
-   var enough=supply[i]>=cost[i]
-   if not enough: can_upgrade=false
-   words("%s  %d / %d"%[game.LABELS[i],supply[i],cost[i]],x,493,166,16,ICE if enough else ORANGE)
-   x+=169
- else:
-  words("Maximum radius reached",292,464,690,20,ICE,game.hud.bold)
- notice=words("",292,524,694,16,ORANGE)
- button("Close",292,564,154,48,game.resume_play)
- button("View map",462,564,170,48,func():
-  hide()
-  game.show_map()
-  game.rescue.chart.view=Settlement.flat(c.pos))
- button("Upgrade" if tier<3 else "Max tier",756,564,230,48,upgrade_core.bind(c),true,false,can_upgrade)
-
-func rename_core(c,value):
- var title=value.strip_edges().left(24)
- if title=="":
-  notice.text="Enter a settlement name."
-  return
- c.title=title
- manage_core(c)
- notice.text="Settlement renamed." if game.save_game() else "Save failed. Check disk space."
-
-func upgrade_core(c):
- if not game.Settlement.upgrade(game,c): return
- manage_core(c)
- notice.text="Core upgraded." if game.save_game() else "Save failed. Check disk space."
+ core_panel.open(self,c)
 
 func memorial(saved):
  start_page("fallen")

@@ -770,9 +770,9 @@ func near_fixture():
  var score=-9.
  for id in ["workbench","heater","outpost_range","juice_press","beacon","core","bed"]:
   if id=="beacon" and heard and not world.rescued: continue
-  var f=builder.nearest_piece(pos,id,2.5 if id=="bed" else (3.2 if id=="workbench" else 3.5))
+  var f=builder.nearest_bed(pos,2.5) if id=="bed" else builder.nearest_piece(pos,id,3.2 if id=="workbench" else 3.5)
   if not f: continue
-  var to=f.pos-pos
+  var to=(builder.bed_center(f) if id=="bed" else f.pos)-pos
   to.y=0.
   var s=aim.dot(to.normalized())-to.length()*.3
   if id=="beacon" and world.rescued and s<-.1: continue
@@ -782,7 +782,7 @@ func near_fixture():
  return best
 
 func can_rest():
- if builder.nearest_piece(pos,"bed",2.5): return true
+ if builder.nearest_bed(pos,2.5): return true
  if not heard: return false
  return builder.nearest_piece(pos,"beacon",3.5)!=null or (shelter.sheltered and builder.nearest_heat(pos,3.5)!=null)
 
@@ -1328,6 +1328,13 @@ func verify_felling(tree,expected):
  assert(bag[0]==before+expected and wood.logs.is_empty())
 
 func verify():
+ if "--residents-only" in OS.get_cmdline_user_args():
+  begin()
+  assert(save_game())
+  await preload("res://test_residency.gd").verify(self)
+  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+  get_tree().quit()
+  return
  if "--kitchen-only" in OS.get_cmdline_user_args():
   begin()
   assert(save_game())
@@ -1567,6 +1574,7 @@ func verify():
  preload("res://test_capwood.gd").verify(self)
  await preload("res://test_capwood_harvest.gd").verify(self)
  await preload("res://test_forge.gd").verify(self)
+ await preload("res://test_residency.gd").verify(self)
  preload("res://test_settlement.gd").verify(self)
  await preload("res://test_capwood_life.gd").new().run(self)
  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))

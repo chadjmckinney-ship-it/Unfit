@@ -75,7 +75,8 @@ static func verify_styles(g,p):
  for d in b.PIECES:
   if d.cat!="structure": continue
   var part=["half","gable","slope","eave"].any(func(word):return word in d.id)
-  if part or d.subcategory not in ["Walls","Doors","Windows","Roofs"]: others.append(d.id)
+  if d.id=="floor": roofs.append(d.id)
+  elif part or d.subcategory not in ["Walls","Doors","Windows","Roofs"]: others.append(d.id)
   elif d.subcategory=="Roofs": roofs.append(d.id)
   else: walls.append(d.id)
  for id in ["wall","plank_wall","doorway","window","outpost_wall","outpost_doorway","outpost_window"]: assert(id in walls)

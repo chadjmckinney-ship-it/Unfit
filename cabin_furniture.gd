@@ -39,6 +39,7 @@ func model(builder, parent, id, size = Vector3.ZERO):
 			"stairs": _stairs(builder.GRID, builder.WALL_H)
 			"table": _table()
 			"chair": _chair()
+			"bed", "outpost_bed": preload("res://cabin_beds.gd").new().build(self, id == "outpost_bed")
 			"chest": _chest(size)
 			"large_chest": _chest(size, true)
 			"outpost_cabinet": _cabinet()
@@ -51,7 +52,7 @@ func model(builder, parent, id, size = Vector3.ZERO):
 			var finish = key
 			if id == "large_chest":
 				finish = {"oak":"plank","honey":"warm","heart":"walnut","iron":"band","stud":"rivet"}.get(key,key)
-			if id in ["floor","stairs"] and key!="seam":
+			if (id in ["floor","stairs"] and key!="seam") or (id=="bed" and key in ["oak","honey","heart","peg"]):
 				st.set_material(builder.frontier.material(key))
 			else:
 				st.set_material(finishes[finish])
@@ -61,7 +62,9 @@ func model(builder, parent, id, size = Vector3.ZERO):
 		surfaces.clear()
 	var instance = MeshInstance3D.new()
 	instance.mesh = meshes[key_id]
-	if id == "floor":
+	if id in builder.BED_IDS:
+		preload("res://cabin_beds.gd").fit(instance,id)
+	elif id == "floor":
 		var axis = parent.basis.x
 		if (axis.z if builder._log_axis_is_z(axis) else axis.x) < 0.:
 			instance.rotation.y = PI
