@@ -21,13 +21,17 @@ static func verify(g):
  for id in SCOUT+AMBER+["canopy_buckler","amber_shield"]:
   assert(ids.has(id) and not g.can_craft(g.RECIPES[ids.find(id)]))
   assert(preload("res://item_icons.gd").has(id))
- for id in ["hardcap","resin","spore_leather","hull_alloy","timber"]: inv.give(id,40)
+ for id in ["hardcap","resin","spore_leather","hull_alloy","timber","cinderwood","mycelium_fiber","blackstone","spore_powder"]:
+  inv.give(id,30)
+ # Even a full Cindercap haul still needs ordinary hide.
+ for id in SCOUT+AMBER: assert(not g.can_craft(g.RECIPES[ids.find(id)]))
+ inv.give("hide",43)
  var weight=inv.weight
  for id in SCOUT:
   assert(g.craft_recipe(ids.find(id)) and inv.worn(Gear.slot(id))==id)
   assert(not g.can_craft(g.RECIPES[ids.find(id)]))
  assert(f.damage_reduction()==30 and Gear.bonus(inv,"Spore resistance")==50)
- assert(inv.weight<weight and inv.total(inv.slots,"spore_leather")==29)
+ assert(inv.weight<weight and inv.total(inv.slots,"spore_leather")==19 and inv.stash("hide")==27 and inv.stash("mycelium_fiber")==15)
  var cap=g.world.wilds.cap
  cap.exposure=0.
  cap.exposure+=.4
@@ -52,7 +56,11 @@ static func verify(g):
  for id in AMBER: assert(g.craft_recipe(ids.find(id)))
  for id in SCOUT: assert(inv.total(inv.slots,id)==1)
  assert(f.damage_reduction()==44 and is_equal_approx(f.shove_scale(),.75))
+ # The two armor sets and buckler used 29 of the 30 hardcaps.
+ assert(inv.stash("hardcap")==1 and not g.can_craft(g.RECIPES[ids.find("amber_shield")]))
+ inv.give("hardcap",8)
  assert(g.craft_recipe(ids.find("amber_shield")))
+ assert(inv.stash("hide")==0 and inv.stash("hardcap")==3)
  assert(f.damage_reduction()==46 and f.block_cost()==6 and f.block_strength()==95)
  f.health=60.
  f.blocking=true
@@ -71,6 +79,8 @@ static func verify(g):
  assert(inv.use(inv.hotbar[9]) and g.combat.damage_reduction()==42)
  assert(inv.use(inv.hotbar[8]) and g.combat.damage_reduction()==44)
  assert(Gear.protection(2000)<=80 and Gear.protection(75)<75)
+ inv.give("hide",8)
+ inv.give("hull_alloy",8)
  assert(g.craft_recipe(ids.find("alloy_spear")))
  for weapon in Gear.CLEAR_ARM:
   assert(g.craft_recipe(ids.find(weapon)) and inv.worn("Off hand")=="")

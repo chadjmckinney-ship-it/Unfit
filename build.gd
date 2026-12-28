@@ -63,30 +63,30 @@ const PIECES = [
 	{"id": "stairs",     "name": "Timber Stairs",    "short": "STAIR", "cat": "structure", "subcategory": "Stairs", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["deck_center", "surface_center"], "snap_rot": PI * 0.5},
 	{"id": "stone_steps", "name": "Stone Steps", "short": "STEPS 1M", "cat": "structure", "subcategory": "Stairs", "cost": [0, 2, 0, 0, 0, 0], "snaps": ["stone_edge"], "snap_rot": TAU, "description": "1 m wide. Aim at a foundation edge to fit flagstone steps to the ground beneath a doorway."},
 	{"id": "wide_stone_steps", "name": "Wide Stone Steps", "short": "STEPS 2M", "cat": "structure", "subcategory": "Stairs", "cost": [0, 4, 0, 0, 0, 0], "snaps": ["stone_edge"], "snap_rot": TAU, "description": "2 m wide. Aim at a foundation edge to fit a full-width stone entrance to the terrain."},
-	{"id": "outpost_wall",       "name": "Outpost Wall",       "short": "OUT WALL",   "cat": "structure", "subcategory": "Walls",    "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
-	{"id": "outpost_doorway",    "name": "Outpost Doorway",    "short": "OUT DOOR",   "cat": "structure", "subcategory": "Doors",    "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
-	{"id": "outpost_window",     "name": "Outpost Window",     "short": "OUT WIN",    "cat": "structure", "subcategory": "Windows",  "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
-	{"id": "outpost_half_wall",  "name": "Outpost Half Wall",  "short": "OUT HALF",   "cat": "structure", "subcategory": "Walls",    "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
-	{"id": "outpost_gable",      "name": "Outpost Gable",      "short": "OUT GABLE",  "cat": "structure", "subcategory": "Walls",    "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
-	{"id": "outpost_slope_l",    "name": "Outpost Slope L",    "short": "OUT SL L",   "cat": "structure", "subcategory": "Walls",    "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
-	{"id": "outpost_slope_r",    "name": "Outpost Slope R",    "short": "OUT SL R",   "cat": "structure", "subcategory": "Walls",    "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
-	{"id": "outpost_post",       "name": "Outpost Post",       "short": "OUT POST",   "cat": "structure", "subcategory": "Supports", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["corner"], "snap_rot": PI * 0.5},
-	{"id": "outpost_post_half",  "name": "Outpost Half Post",  "short": "OUT HPOST",  "cat": "structure", "subcategory": "Supports", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["corner"], "snap_rot": PI * 0.5},
-	{"id": "outpost_beam",       "name": "Outpost Beam 2m",    "short": "OUT BEAM 2", "cat": "structure", "subcategory": "Supports", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["beam_2m", "wall_edge"], "snap_rot": PI * 0.5},
-	{"id": "outpost_beam_half",  "name": "Outpost Beam 1m",    "short": "OUT BEAM 1", "cat": "structure", "subcategory": "Supports", "cost": [1, 0, 0, 0, 0, 0], "snaps": ["beam_1m", "wall_edge"], "snap_rot": PI * 0.5},
-	{"id": "outpost_roof",       "name": "Outpost Roof",       "short": "OUT ROOF",   "cat": "structure", "subcategory": "Roofs",    "cost": [1, 0, 0, 0, 0, 0], "snaps": ["roof_center", "deck_center", "surface_center"], "snap_rot": PI * 0.5},
-	{"id": "outpost_roof_ridge", "name": "Outpost Roof Ridge", "short": "OUT RIDGE",  "cat": "structure", "subcategory": "Roofs",    "cost": [1, 0, 0, 0, 0, 0], "snaps": ["roof_center", "deck_center", "surface_center"], "snap_rot": PI * 0.5},
-	{"id": "outpost_roof_outer", "name": "Outpost Hip Roof",   "short": "OUT HIP",    "cat": "structure", "subcategory": "Roofs",    "cost": [1, 0, 0, 0, 0, 0], "snaps": ["roof_center", "deck_center", "surface_center"], "snap_rot": PI * 0.5},
-	{"id": "outpost_roof_inner", "name": "Outpost Valley Roof","short": "OUT VAL",    "cat": "structure", "subcategory": "Roofs",    "cost": [1, 0, 0, 0, 0, 0], "snaps": ["roof_center", "deck_center", "surface_center"], "snap_rot": PI * 0.5},
-	{"id": "outpost_eave",       "name": "Outpost Overhang",   "short": "OUT EAVE",   "cat": "structure", "subcategory": "Roofs",    "cost": [1, 0, 0, 0, 0, 0], "snaps": ["wall_edge"], "snap_rot": PI},
+	{"id": "outpost_wall",       "name": "Outpost Wall",       "short": "OUT WALL",   "cat": "structure", "subcategory": "Walls",    "cost":[1,0,0,0,0,0],"parts":{"cinderwood":1},"old_cost":[1,0,0,0,0,0], "snaps": ["wall_edge"], "snap_rot": PI},
+	{"id": "outpost_doorway",    "name": "Outpost Doorway",    "short": "OUT DOOR",   "cat": "structure", "subcategory": "Doors",    "cost":[1,0,0,0,0,0],"parts":{"cinderwood":1,"glowcap":1},"old_cost":[1,0,0,0,0,0], "snaps": ["wall_edge"], "snap_rot": PI},
+	{"id": "outpost_window",     "name": "Outpost Window",     "short": "OUT WIN",    "cat": "structure", "subcategory": "Windows",  "cost":[1,0,0,0,0,0],"parts":{"cinderwood":1,"glowcap":1},"old_cost":[1,0,0,0,0,0], "snaps": ["wall_edge"], "snap_rot": PI},
+	{"id": "outpost_half_wall",  "name": "Outpost Half Wall",  "short": "OUT HALF",   "cat": "structure", "subcategory": "Walls",    "cost":[1,0,0,0,0,0],"parts":{"cinderwood":1},"old_cost":[1,0,0,0,0,0], "snaps": ["wall_edge"], "snap_rot": PI},
+	{"id": "outpost_gable",      "name": "Outpost Gable",      "short": "OUT GABLE",  "cat": "structure", "subcategory": "Walls",    "cost":[1,0,0,0,0,0],"parts":{"cinderwood":1},"old_cost":[1,0,0,0,0,0], "snaps": ["wall_edge"], "snap_rot": PI},
+	{"id": "outpost_slope_l",    "name": "Outpost Slope L",    "short": "OUT SL L",   "cat": "structure", "subcategory": "Walls",    "cost":[1,0,0,0,0,0],"parts":{"cinderwood":1},"old_cost":[1,0,0,0,0,0], "snaps": ["wall_edge"], "snap_rot": PI},
+	{"id": "outpost_slope_r",    "name": "Outpost Slope R",    "short": "OUT SL R",   "cat": "structure", "subcategory": "Walls",    "cost":[1,0,0,0,0,0],"parts":{"cinderwood":1},"old_cost":[1,0,0,0,0,0], "snaps": ["wall_edge"], "snap_rot": PI},
+	{"id": "outpost_post",       "name": "Outpost Post",       "short": "OUT POST",   "cat": "structure", "subcategory": "Supports", "cost":[1,0,0,0,0,0],"parts":{"cinderwood":1},"old_cost":[1,0,0,0,0,0], "snaps": ["corner"], "snap_rot": PI * 0.5},
+	{"id": "outpost_post_half",  "name": "Outpost Half Post",  "short": "OUT HPOST",  "cat": "structure", "subcategory": "Supports", "cost":[1,0,0,0,0,0],"parts":{"cinderwood":1},"old_cost":[1,0,0,0,0,0], "snaps": ["corner"], "snap_rot": PI * 0.5},
+	{"id": "outpost_beam",       "name": "Outpost Beam 2m",    "short": "OUT BEAM 2", "cat": "structure", "subcategory": "Supports", "cost":[1,0,0,0,0,0],"parts":{"cinderwood":1},"old_cost":[1,0,0,0,0,0], "snaps": ["beam_2m", "wall_edge"], "snap_rot": PI * 0.5},
+	{"id": "outpost_beam_half",  "name": "Outpost Beam 1m",    "short": "OUT BEAM 1", "cat": "structure", "subcategory": "Supports", "cost":[1,0,0,0,0,0],"parts":{"cinderwood":1},"old_cost":[1,0,0,0,0,0], "snaps": ["beam_1m", "wall_edge"], "snap_rot": PI * 0.5},
+	{"id": "outpost_roof",       "name": "Outpost Roof",       "short": "OUT ROOF",   "cat": "structure", "subcategory": "Roofs",    "cost":[1,0,0,0,0,0],"parts":{"cinderwood":1},"old_cost":[1,0,0,0,0,0], "snaps": ["roof_center", "deck_center", "surface_center"], "snap_rot": PI * 0.5},
+	{"id": "outpost_roof_ridge", "name": "Outpost Roof Ridge", "short": "OUT RIDGE",  "cat": "structure", "subcategory": "Roofs",    "cost":[1,0,0,0,0,0],"parts":{"cinderwood":1},"old_cost":[1,0,0,0,0,0], "snaps": ["roof_center", "deck_center", "surface_center"], "snap_rot": PI * 0.5},
+	{"id": "outpost_roof_outer", "name": "Outpost Hip Roof",   "short": "OUT HIP",    "cat": "structure", "subcategory": "Roofs",    "cost":[1,0,0,0,0,0],"parts":{"cinderwood":1},"old_cost":[1,0,0,0,0,0], "snaps": ["roof_center", "deck_center", "surface_center"], "snap_rot": PI * 0.5},
+	{"id": "outpost_roof_inner", "name": "Outpost Valley Roof","short": "OUT VAL",    "cat": "structure", "subcategory": "Roofs",    "cost":[1,0,0,0,0,0],"parts":{"cinderwood":1},"old_cost":[1,0,0,0,0,0], "snaps": ["roof_center", "deck_center", "surface_center"], "snap_rot": PI * 0.5},
+	{"id": "outpost_eave",       "name": "Outpost Overhang",   "short": "OUT EAVE",   "cat": "structure", "subcategory": "Roofs",    "cost":[1,0,0,0,0,0],"parts":{"cinderwood":1},"old_cost":[1,0,0,0,0,0], "snaps": ["wall_edge"], "snap_rot": PI},
 	{"id": "workbench",  "name": "Workbench",        "short": "BENCH", "cat": "station",   "subcategory": "Crafting", "cost": [2, 1, 0, 0, 0, 0], "snaps": [], "snap_rot": PI / 12.0},
-	{"id":"forge", "name":"Frontier Field Forge", "short":"FORGE", "cat":"station", "subcategory":"Crafting", "cost":[6,20,0,0,0,0], "parts":{"resin":4,"spore_leather":2}, "snaps":["surface_center"], "snap_rot":PI/12.0, "description":"Smelt Capwood ore with timber. Gather amber resin at Cinder roots and spore leather in the Gardens."},
+	{"id":"forge", "name":"Frontier Field Forge", "short":"FORGE", "cat":"station", "subcategory":"Crafting", "cost":[6,14,0,0,0,0],"parts":{"blackstone":6,"resin":4,"spore_leather":2},"old_cost":[6,20,0,0,0,0],"old_parts":{"resin":4,"spore_leather":2}, "snaps":["surface_center"], "snap_rot":PI/12.0, "description":"Line the forge with Blackstone. Smelt 3 alloy ore with 2 timber per ingot."},
 	{"id": "heater",     "name": "Heater",           "short": "HEAT",  "cat": "station",   "subcategory": "Heating", "cost": [0, 0, 0, 1, 1, 0], "snaps": [], "snap_rot": PI / 12.0},
-	{"id":"outpost_hearth", "name":"Outpost Hearth", "short":"HEARTH", "cat":"station", "subcategory":"Kitchen", "cost":[4,16,0,2,0,0], "snaps":["wall_face"], "snap_rot":TAU, "description":"Fieldstone fireplace that warms the room. Aim at a wall to place it."},
-	{"id":"outpost_range", "name":"Salvaged Range", "short":"RANGE", "cat":"station", "subcategory":"Kitchen", "cost":[2,2,0,6,0,0], "snaps":["wall_face"], "snap_rot":TAU, "description":"Outpost stove. Adds stew, broth, mash and tea. Warms the room. Place against a wall."},
-	{"id":"juice_press", "name":"Juice Press", "short":"PRESS", "cat":"station", "subcategory":"Kitchen", "cost":[6,0,0,2,0,0], "snaps":[], "snap_rot":PI/12.0, "description":"Screw press for capfruit. Press E to turn fruit into juice."},
-	{"id":"prep_counter", "name":"Prep Counter", "short":"COUNTER", "cat":"decor", "subcategory":"Kitchen", "cost":[6,0,0,1,0,0], "snaps":["wall_face","wall_sill"], "snap_rot":TAU, "description":"Butcher block counter with bowls and tools. Aim at a wall to set it in place. Decoration."},
-	{"id":"kitchen_rack", "name":"Spice and Kettle Rack", "short":"RACK", "cat":"decor", "subcategory":"Kitchen", "cost":[2,0,0,1,0,0], "snaps":["wall_face"], "snap_rot":TAU, "description":"Shelf and rail for jars, kettle and pans. Aim at a solid wall to hang it. Decoration."},
+	{"id":"outpost_hearth", "name":"Outpost Hearth", "short":"HEARTH", "cat":"station", "subcategory":"Kitchen", "cost":[4,10,0,2,0,0],"parts":{"blackstone":6},"old_cost":[4,16,0,2,0,0], "snaps":["wall_face"], "snap_rot":TAU, "description":"Fieldstone fireplace that warms the room. Aim at a wall to place it."},
+	{"id":"outpost_range", "name":"Salvaged Range", "short":"RANGE", "cat":"station", "subcategory":"Kitchen", "cost":[2,2,0,6,0,0],"parts":{"blackstone":4},"old_cost":[2,2,0,6,0,0], "snaps":["wall_face"], "snap_rot":TAU, "description":"Outpost stove. Adds stew, broth, mash and tea. Warms the room. Place against a wall."},
+	{"id":"juice_press", "name":"Juice Press", "short":"PRESS", "cat":"station", "subcategory":"Kitchen", "cost":[4,0,0,2,0,0],"parts":{"cinderwood":2},"old_cost":[6,0,0,2,0,0], "snaps":[], "snap_rot":PI/12.0, "description":"Screw press for capfruit. Press E to turn fruit into juice."},
+	{"id":"prep_counter", "name":"Prep Counter", "short":"COUNTER", "cat":"decor", "subcategory":"Kitchen", "cost":[4,0,0,1,0,0],"parts":{"cinderwood":2},"old_cost":[6,0,0,1,0,0], "snaps":["wall_face","wall_sill"], "snap_rot":TAU, "description":"Butcher block counter with bowls and tools. Aim at a wall to set it in place. Decoration."},
+	{"id":"kitchen_rack", "name":"Spice and Kettle Rack", "short":"RACK", "cat":"decor", "subcategory":"Kitchen", "cost":[1,0,0,1,0,0],"parts":{"cinderwood":1},"old_cost":[2,0,0,1,0,0], "snaps":["wall_face"], "snap_rot":TAU, "description":"Shelf and rail for jars, kettle and pans. Aim at a solid wall to hang it. Decoration."},
 	{"id": "beacon",     "name": "Distress Beacon",  "short": "BEACON","cat": "station",   "subcategory": "Signals", "cost": [0, 0, 0, 1, 1, 0], "snaps": [], "snap_rot": PI / 12.0},
 	{"id": "waystone_pad", "name": "Base Waystone", "short": "WAYSTONE", "cat": "station", "subcategory": "Signals", "cost": [2, 4, 0, 0, 2, 0], "snaps": ["surface_center"], "snap_rot": PI / 4.0, "description": "Early base portal, three crystals. Step on it to open the map and choose where to go. Outer pads come back to the nearest base."},
 	{"id": "waystone_field", "name": "Field Waystone", "short": "WAYSTONE", "cat": "station", "subcategory": "Signals", "cost": [1, 2, 0, 0, 1, 0], "snaps": ["surface_center"], "snap_rot": PI / 4.0, "description": "Early outer pad, one crystal. Step on it and you are back at your nearest base portal, with no menu. Leave them wherever you explore."},
@@ -95,13 +95,13 @@ const PIECES = [
 	{"id": "core", "name": "Settlement Core", "short": "CORE", "cat": "station", "subcategory": "Settlement", "cost": [0, 0, 0, 2, 1, 0], "snaps": [], "snap_rot": PI / 12.0},
 	{"id": "bed", "name": "Field Bed", "short": "BED", "cat": "station", "subcategory": "Settlement", "cost": [2, 0, 2, 0, 0, 0], "snaps": [], "snap_rot": PI / 12.0},
 	{"id":"chest","name":"Timber Chest","short":"CHEST","cat":"storage","subcategory": "Chests", "cost":[6,0,0,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"16 slots for supplies and gear. Use racks or piles for wood and stone."},
-	{"id":"large_chest","name":"Reinforced Large Chest","short":"LARGE CHEST","cat":"storage","subcategory": "Chests", "cost":[12,0,0,2,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"24 slots for supplies and gear. Use racks or piles for wood and stone."},
+	{"id":"large_chest","name":"Reinforced Large Chest","short":"LARGE CHEST","cat":"storage","subcategory": "Chests", "cost":[6,0,0,2,0,0],"parts":{"cinderwood":6},"old_cost":[12,0,0,2,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"24 slots for supplies and gear. Use racks or piles for wood and stone."},
 	{"id":"cupboard","name":"Food Cupboard","short":"CUPBOARD","cat":"storage","subcategory": "Food", "cost":[8,0,2,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"24 slots for meals, drinks and raw ingredients."},
 	{"id":"log_rack","name":"Log Rack","short":"LOG RACK","cat":"storage","subcategory": "Bulk", "cost":[4,0,0,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"Holds up to 1,200 timber and Cinderwood combined."},
 	{"id":"stone_pile","name":"Stone Pile","short":"STONE PILE","cat":"storage","subcategory": "Bulk", "cost":[4,0,0,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"Holds up to 1,200 stone and Blackstone combined."},
-	{"id":"outpost_cabinet","name":"Outpost Food Cabinet","short":"FOOD CABINET","cat":"storage","subcategory":"Food","cost":[12,0,2,2,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"36 ventilated slots for meals, drinks and raw ingredients."},
-	{"id":"outpost_rack","name":"Reinforced Log Rack","short":"HEAVY LOG RACK","cat":"storage","subcategory":"Bulk","cost":[8,0,0,2,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"Holds up to 1,800 timber and Cinderwood combined."},
-	{"id":"outpost_bin","name":"Reinforced Stone Bin","short":"STONE BIN","cat":"storage","subcategory":"Bulk","cost":[8,0,0,2,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"Holds up to 1,800 stone and Blackstone combined."},
+	{"id":"outpost_cabinet","name":"Outpost Food Cabinet","short":"FOOD CABINET","cat":"storage","subcategory":"Food","cost":[6,0,2,2,0,0],"parts":{"cinderwood":6},"old_cost":[12,0,2,2,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"36 ventilated slots for meals, drinks and raw ingredients."},
+	{"id":"outpost_rack","name":"Reinforced Log Rack","short":"HEAVY LOG RACK","cat":"storage","subcategory":"Bulk","cost":[4,0,0,2,0,0],"parts":{"cinderwood":4},"old_cost":[8,0,0,2,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"Holds up to 1,800 timber and Cinderwood combined."},
+	{"id":"outpost_bin","name":"Reinforced Stone Bin","short":"STONE BIN","cat":"storage","subcategory":"Bulk","cost":[4,0,0,2,0,0],"parts":{"blackstone":4},"old_cost":[8,0,0,2,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"Holds up to 1,800 stone and Blackstone combined."},
 	{"id":"table","name":"Timber Table","short":"TABLE","cat":"decor","subcategory": "Furniture", "cost":[2,0,0,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"Crafted breadboard timber table. Lamps and gear can be placed on top."},
 	{"id":"chair","name":"Timber Chair","short":"CHAIR","cat":"decor","subcategory": "Furniture", "cost":[1,0,0,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"Slatted timber chair with a padded leather seat."},
 	{"id":"rug","name":"Hide Rug","short":"RUG","cat":"decor","subcategory": "Rugs", "cost":[0,0,1,0,0,1],"snaps":[],"snap_rot":PI/12.0,"description":"Woven reed hearth mat topped with a trimmed predator hide pelt."},
@@ -111,11 +111,11 @@ const PIECES = [
 	{"id":"pen_frontier_single","name":"Frontier Gate 2 m","short":"GATE","cat":"structure","subcategory":"Fences","cost":[3,0,0,0,0,0],"snaps":["pen_end"],"snap_rot":PI/12.,"description":"2 m wide. Build on level ground. Press E to swing the gate."},
 	{"id":"pen_frontier_pair","name":"Frontier Double Gate 4 m","short":"DOUBLE GATE","cat":"structure","subcategory":"Fences","cost":[5,0,0,0,0,0],"snaps":["pen_end"],"snap_rot":PI/12.,"description":"4 m wide. Build on level ground. Press E to swing both leaves."},
 	{"id":"pen_frontier_stakes","name":"Frontier Palisade 2 m","short":"PALISADE","cat":"structure","subcategory":"Fences","cost":[5,0,0,0,0,0],"snaps":["pen_end"],"snap_rot":PI/12.,"description":"2 m wide. Defensive stakes. Aim at a post to extend. Rotate with the wheel or R. Hold Alt to place freely."},
-	{"id":"pen_outpost_short","name":"Outpost Short Fence 1 m","short":"OUT SHORT FENCE","cat":"structure","subcategory":"Fences","cost":[0,0,0,0,0,0],"snaps":["pen_end"],"snap_rot":PI/12.,"description":"1 m wide. Open rails. Aim at a post to extend. Rotate with the wheel or R. Hold Alt to place freely.","parts":{"cinderwood":1,"blackstone":1}},
-	{"id":"pen_outpost_rail","name":"Outpost Fence 2 m","short":"OUT FENCE","cat":"structure","subcategory":"Fences","cost":[0,0,0,0,0,0],"snaps":["pen_end"],"snap_rot":PI/12.,"description":"2 m wide. Open rails. Aim at a post to extend. Rotate with the wheel or R. Hold Alt to place freely.","parts":{"cinderwood":2,"blackstone":1}},
-	{"id":"pen_outpost_single","name":"Outpost Gate 2 m","short":"OUT GATE","cat":"structure","subcategory":"Fences","cost":[0,0,0,1,0,0],"snaps":["pen_end"],"snap_rot":PI/12.,"description":"2 m wide. Build on level ground. Press E to swing the gate.","parts":{"cinderwood":3,"blackstone":1}},
-	{"id":"pen_outpost_pair","name":"Outpost Double Gate 4 m","short":"OUT DOUBLE GATE","cat":"structure","subcategory":"Fences","cost":[0,0,0,2,0,0],"snaps":["pen_end"],"snap_rot":PI/12.,"description":"4 m wide. Build on level ground. Press E to swing both leaves.","parts":{"cinderwood":5,"blackstone":2}},
-	{"id":"pen_outpost_stakes","name":"Outpost Palisade 2 m","short":"OUT PALISADE","cat":"structure","subcategory":"Fences","cost":[0,0,0,1,0,0],"snaps":["pen_end"],"snap_rot":PI/12.,"description":"2 m wide. Defensive stakes. Aim at a post to extend. Rotate with the wheel or R. Hold Alt to place freely.","parts":{"cinderwood":4,"blackstone":4}},
+	{"id":"pen_outpost_short","name":"Outpost Short Fence 1 m","short":"OUT SHORT FENCE","cat":"structure","subcategory":"Fences","cost":[1,0,0,0,0,0],"parts":{"cinderwood":1,"blackstone":1},"old_cost":[0,0,0,0,0,0],"snaps":["pen_end"],"snap_rot":PI/12.,"description":"1 m wide. Open rails. Aim at a post to extend. Rotate with the wheel or R. Hold Alt to place freely.","old_parts":{"cinderwood":1,"blackstone":1}},
+	{"id":"pen_outpost_rail","name":"Outpost Fence 2 m","short":"OUT FENCE","cat":"structure","subcategory":"Fences","cost":[1,0,0,0,0,0],"parts":{"cinderwood":2,"blackstone":1},"old_cost":[0,0,0,0,0,0],"snaps":["pen_end"],"snap_rot":PI/12.,"description":"2 m wide. Open rails. Aim at a post to extend. Rotate with the wheel or R. Hold Alt to place freely.","old_parts":{"cinderwood":2,"blackstone":1}},
+	{"id":"pen_outpost_single","name":"Outpost Gate 2 m","short":"OUT GATE","cat":"structure","subcategory":"Fences","cost":[1,0,0,1,0,0],"parts":{"cinderwood":3,"blackstone":1},"old_cost":[0,0,0,1,0,0],"snaps":["pen_end"],"snap_rot":PI/12.,"description":"2 m wide. Build on level ground. Press E to swing the gate.","old_parts":{"cinderwood":3,"blackstone":1}},
+	{"id":"pen_outpost_pair","name":"Outpost Double Gate 4 m","short":"OUT DOUBLE GATE","cat":"structure","subcategory":"Fences","cost":[2,0,0,2,0,0],"parts":{"cinderwood":5,"blackstone":2},"old_cost":[0,0,0,2,0,0],"snaps":["pen_end"],"snap_rot":PI/12.,"description":"4 m wide. Build on level ground. Press E to swing both leaves.","old_parts":{"cinderwood":5,"blackstone":2}},
+	{"id":"pen_outpost_stakes","name":"Outpost Palisade 2 m","short":"OUT PALISADE","cat":"structure","subcategory":"Fences","cost":[2,0,0,1,0,0],"parts":{"cinderwood":4,"blackstone":4},"old_cost":[0,0,0,1,0,0],"snaps":["pen_end"],"snap_rot":PI/12.,"description":"2 m wide. Defensive stakes. Aim at a post to extend. Rotate with the wheel or R. Hold Alt to place freely.","old_parts":{"cinderwood":4,"blackstone":4}},
 ]
 const CATS = ["structure", "station", "storage", "decor"]
 const CAT_NAMES = ["STRUCTURE", "STATIONS", "STORAGE", "DECOR"]
@@ -1419,6 +1419,12 @@ func _refresh_sills(center):
 		if wall.id in LOG_WALLS and absf(wall.pos.distance_to(center) - 1.) < JOINT_TOLERANCE:
 			_refresh_log_panel(wall)
 
+# A piece placed before mixed recipes keeps its original refund across saves.
+# Look up both prices locally. Saves only identify the recipe generation.
+func refund_parts(rec):
+	var d = piece_def(rec.id)
+	return d.get("old_parts", {}) if rec.get("legacy_cost", false) else d.get("parts", {})
+
 func remove_piece(rec):
 	if not rec or not (rec in pieces):
 		return null
@@ -1453,6 +1459,7 @@ func remove_piece(rec):
 		_align_planks(rec)
 	if rec.id in STRAIGHT_WALLS or rec.id in ["roof", "outpost_roof", "slope_wall", "slope_wall_r", "outpost_slope_l", "outpost_slope_r"]:
 		refresh_wall_ends()
+	if rec.get("legacy_cost", false): return d.old_cost
 	return Settlement.refund(rec, d.cost) if rec.id == "core" else d.cost
 
 func clear_all():
@@ -1569,6 +1576,7 @@ func serialize():
 			"p": [snappedf(rec.pos.x, 0.001), snappedf(rec.pos.y, 0.001), snappedf(rec.pos.z, 0.001)],
 			"r": snappedf(rec.rot_y, 0.0001)
 		})
+		if not rec.get("legacy_cost", false) and piece_def(rec.id).has("old_cost"): arr[-1].mixed = true
 		if rec.has("swing"): arr[-1].swing = rec.swing
 		if rec.id in frontier.BEAMS: arr[-1].beam_depth = LOG_PITCH
 		if rec.has("stock"):
@@ -1641,6 +1649,7 @@ func deserialize(arr):
 		if row is Dictionary and row.has("id") and row.has("p") and row.has("r"):
 			var p = row.p
 			var rec = place_piece(str(row.id), Vector3(float(p[0]), float(p[1]), float(p[2])), float(row.r))
+			if not row.get("mixed", false) and piece_def(rec.id).has("old_cost"): rec.legacy_cost = true
 			if rec.has("swing"): fences.restore(rec,row.get("swing",0))
 			if rec.id in frontier.BEAMS and not row.has("beam_depth"): old_beams.append(rec)
 			if rec.has("stock"):

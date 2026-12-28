@@ -28,22 +28,22 @@ const RECIPES=[
  {"id":"hide_cloak","group":"Armor","name":"Hide Cloak","desc":"Heavy insulation: 40% slower heat loss at night","cost":[0,0,2,0,0,4]},
  {"id":"scanner_mk2","group":"Tools","name":"Visor Scanner Mk II","desc":"Extends Q scan range from 32m to 55m","cost":[0,0,0,1,1,0]},
  {"id":"field_pack","group":"Armor","name":"Expedition Pack","desc":"16 extra pack slots and 100 kg more carrying capacity","cost":[0,0,4,1,0,4]},
- {"id":"canopy_bow","group":"Weapons","name":"Canopy Bow","desc":"Hold LMB to draw, release to shoot. RMB cancels. Click Ammo to switch arrows.","cost":[4,0,0,0,0,0],"parts":{"hardcap":2,"spore_leather":2,"resin":2},"line":"You’ve persuaded a mushroom to store kinetic energy. I am updating the botany file."},
- {"id":"alloy_spear","group":"Weapons","name":"Alloy Spear","desc":"28 damage, 8 stamina. A long thrust that keeps your shield available.","cost":[3,0,0,2,0,0],"parts":{"hardcap":1,"spore_leather":1},"line":"You kept the stick. You upgraded the point. I should have predicted that."},
- {"id":"cinder_hatchet","group":"Weapons","name":"Cinder Hatchet","desc":"22 damage, 5 stamina. Quick one-handed chops at close range.","cost":[2,0,0,2,0,0],"parts":{"hardcap":2,"spore_leather":1},"line":"I see we’ve reached the part of survival where you want something with a better grip."},
- {"id":"breaker_maul","group":"Weapons","name":"Breaker Maul","desc":"55 damage, 16 stamina. A slow two-handed strike with heavy knockback.","cost":[5,0,0,4,0,0],"parts":{"hardcap":3,"spore_leather":2},"line":"I calculated the force of that swing. Please keep it away from the reactor."},
+ {"id":"canopy_bow","group":"Weapons","name":"Canopy Bow","desc":"Hold LMB to draw, release to shoot. RMB cancels. Click Ammo to switch arrows.","cost":[4,0,0,0,0,2],"parts":{"cinderwood":6,"mycelium_fiber":6,"resin":4},"line":"You’ve persuaded a mushroom to store kinetic energy. I am updating the botany file."},
+ {"id":"alloy_spear","group":"Weapons","name":"Alloy Spear","desc":"28 damage, 8 stamina. A long thrust that keeps your shield available.","cost":[3,0,0,4,0,2],"parts":{"cinderwood":4,"mycelium_fiber":3},"line":"You kept the stick. You upgraded the point. I should have predicted that."},
+ {"id":"cinder_hatchet","group":"Weapons","name":"Cinder Hatchet","desc":"22 damage, 5 stamina. Quick one-handed chops at close range.","cost":[0,0,0,3,0,3],"parts":{"cinderwood":4,"resin":2},"line":"I see we’ve reached the part of survival where you want something with a better grip."},
+ {"id":"breaker_maul","group":"Weapons","name":"Breaker Maul","desc":"55 damage, 16 stamina. A slow two-handed strike with heavy knockback.","cost":[0,0,0,6,0,4],"parts":{"cinderwood":6,"blackstone":9,"hardcap":3},"line":"I calculated the force of that swing. Please keep it away from the reactor."},
  {"id":"wooden_arrow","group":"Weapons","name":"Wooden Arrows ×12","quantity":12,"desc":"Sharpened timber shafts for the Canopy Bow. 22 damage at full draw.","cost":[2,0,0,0,0,0]},
- {"id":"arrow","group":"Weapons","name":"Alloy Arrows ×12","quantity":12,"desc":"Alloy-tipped shafts for the Canopy Bow. 32 damage at full draw.","cost":[2,0,0,1,0,0]},
- {"id":"scout_hood","group":"Armor","name":"Scout Hood","desc":"3% less damage. 20% slower spore buildup.","cost":[0,0,0,0,0,0],"parts":{"hardcap":1,"spore_leather":2,"resin":1}},
- {"id":"scout_vest","group":"Armor","name":"Scout Vest","desc":"20% less damage. 15% slower spore buildup.","cost":[0,0,0,0,0,0],"parts":{"hardcap":3,"spore_leather":4,"resin":2}},
- {"id":"scout_legs","group":"Armor","name":"Scout Leggings","desc":"5% less damage. 10% slower spore buildup.","cost":[0,0,0,0,0,0],"parts":{"hardcap":2,"spore_leather":3,"resin":1}},
- {"id":"scout_boots","group":"Armor","name":"Scout Boots","desc":"2% less damage. 5% slower spore buildup.","cost":[0,0,0,0,0,0],"parts":{"hardcap":1,"spore_leather":2,"resin":1}},
- {"id":"canopy_buckler","group":"Armor","name":"Canopy Buckler","desc":"2% armor. 85% block for 4 stamina. 0.40 s parry window.","cost":[0,0,0,1,0,0],"parts":{"hardcap":2,"spore_leather":1,"resin":1}},
- {"id":"amber_helm","group":"Armor","name":"Amberguard Helm","desc":"5% less damage. 3% less knockback.","cost":[0,0,0,1,0,0],"parts":{"hardcap":2,"spore_leather":1,"resin":2}},
- {"id":"amber_plate","group":"Armor","name":"Amberguard Plate","desc":"25% less damage. 8% less knockback.","cost":[0,0,0,3,0,0],"parts":{"hardcap":5,"spore_leather":2,"resin":4}},
- {"id":"amber_legs","group":"Armor","name":"Amberguard Greaves","desc":"8% less damage. 6% less knockback.","cost":[0,0,0,2,0,0],"parts":{"hardcap":3,"spore_leather":2,"resin":3}},
- {"id":"amber_boots","group":"Armor","name":"Amberguard Boots","desc":"4% less damage. 8% less knockback.","cost":[0,0,0,1,0,0],"parts":{"hardcap":2,"spore_leather":2,"resin":2}},
- {"id":"amber_shield","group":"Armor","name":"Amberguard Shield","desc":"4% armor. 95% block for 6 stamina. 0.25 s parry window.","cost":[0,0,0,3,0,0],"parts":{"hardcap":4,"spore_leather":1,"resin":3}}]
+ {"id":"arrow","group":"Weapons","name":"Alloy Arrows ×12","quantity":12,"desc":"Fiber-bound Cinderwood and timber shafts with alloy tips. 32 damage at full draw.","cost":[2,0,0,1,0,0],"parts":{"cinderwood":1,"mycelium_fiber":1}},
+ {"id":"scout_hood","group":"Armor","name":"Scout Hood","desc":"3% less damage. 20% slower spore buildup.","cost":[0,0,0,0,0,3],"parts":{"spore_leather":2,"mycelium_fiber":3,"hardcap":2,"spore_powder":2}},
+ {"id":"scout_vest","group":"Armor","name":"Scout Vest","desc":"20% less damage. 15% slower spore buildup.","cost":[0,0,0,0,0,6],"parts":{"spore_leather":4,"mycelium_fiber":6,"hardcap":4,"spore_powder":2}},
+ {"id":"scout_legs","group":"Armor","name":"Scout Leggings","desc":"5% less damage. 10% slower spore buildup.","cost":[0,0,0,0,0,4],"parts":{"spore_leather":3,"mycelium_fiber":4,"hardcap":2,"resin":2}},
+ {"id":"scout_boots","group":"Armor","name":"Scout Boots","desc":"2% less damage. 5% slower spore buildup.","cost":[0,0,0,0,0,3],"parts":{"spore_leather":2,"mycelium_fiber":2,"hardcap":1,"resin":2}},
+ {"id":"canopy_buckler","group":"Armor","name":"Canopy Buckler","desc":"2% armor. 85% block for 4 stamina. 0.40 s parry window.","cost":[0,0,0,2,0,3],"parts":{"cinderwood":3,"hardcap":4,"mycelium_fiber":3}},
+ {"id":"amber_helm","group":"Armor","name":"Amberguard Helm","desc":"5% less damage. 3% less knockback.","cost":[0,0,0,2,0,4],"parts":{"hardcap":3,"spore_leather":2,"resin":3}},
+ {"id":"amber_plate","group":"Armor","name":"Amberguard Plate","desc":"25% less damage. 8% less knockback.","cost":[0,0,0,5,0,7],"parts":{"hardcap":6,"spore_leather":3,"resin":5}},
+ {"id":"amber_legs","group":"Armor","name":"Amberguard Greaves","desc":"8% less damage. 6% less knockback.","cost":[0,0,0,3,0,5],"parts":{"hardcap":4,"spore_leather":2,"resin":4}},
+ {"id":"amber_boots","group":"Armor","name":"Amberguard Boots","desc":"4% less damage. 8% less knockback.","cost":[0,0,0,2,0,4],"parts":{"hardcap":3,"spore_leather":1,"resin":2}},
+ {"id":"amber_shield","group":"Armor","name":"Amberguard Shield","desc":"4% armor. 95% block for 6 stamina. 0.25 s parry window.","cost":[0,0,0,5,0,4],"parts":{"cinderwood":5,"hardcap":6,"resin":4}}]
 const INTRO=[
  ["MARA   /   EMERGENCY LINK","Autumn Star broke apart on entry. One human life sign. I’m on your wrist now. Try to keep that arm."],
  ["SURVEY   /   KHEPRI  IX","Atmosphere breathable. Gravity 1.14 g. Category 9 deathworld. Permanent habitation deemed impossible."],
@@ -949,12 +949,13 @@ func dismantle_aimed():
  if rec.has("stock") and inventory.used(rec.stock)>0:
   say("Empty "+rec.title+" before dismantling it.",3.)
   return
+ var parts=builder.refund_parts(rec)
  var refund=builder.remove_piece(rec)
  if refund:
   for i in 6: bag[i]+=refund[i]
-  for key in d.get("parts",{}): inventory.give(key,d.parts[key])
+  for key in parts: inventory.give(key,parts[key])
   builder.aim_dismantle=null
-  say("Dismantled "+d.name+"  /  Refunded "+builder.cost_text(refund,d.get("parts",{})),2.4,"SUIT   /   BUILD")
+  say("Dismantled "+d.name+"  /  Refunded "+builder.cost_text(refund,parts),2.4,"SUIT   /   BUILD")
   save_game()
 
 func interact():

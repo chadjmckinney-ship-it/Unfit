@@ -306,32 +306,20 @@ func draw_details(d):
  box(853,496,309,1,LINE)
  tag(853,521,"PACK + STORAGE" if linked else "MATERIALS")
  tag(1066,521,"HAVE / NEED",DIM)
- var row=0
+ var rows=[]
  for k in d.cost.size():
-  var need=d.cost[k]
-  if need<=0: continue
-  var count=supply[k]
-  var missing=count<need
-  var y=550+row*28
-  box(854,y-12,9,9,RED if missing else Color(game.TINT[k]))
-  text_at(874,y,game.LABELS[k],17,RED if missing else WHITE)
-  text_at(1037,y,"%d / %d"%[count,need],16,RED if missing else ICE,hud.mono,123,HORIZONTAL_ALIGNMENT_RIGHT)
-  row+=1
+  if d.cost[k]>0: rows.append([game.LABELS[k],Color(game.TINT[k]),supply[k],d.cost[k]])
  for key in d.get("parts",{}):
-  var need=d.parts[key]
-  var count=game.inventory.stash(key)
-  var y=550+row*28
-  box(854,y-12,9,9,RED if count<need else ICE)
-  text_at(874,y,game.inventory.defs[key].name,17,RED if count<need else WHITE)
-  text_at(1037,y,"%d / %d"%[count,need],16,RED if count<need else ICE,hud.mono,123,HORIZONTAL_ALIGNMENT_RIGHT)
-  row+=1
- if row<=3:
-  var count=-1
-  for k in d.cost.size():
-   if d.cost[k]<=0: continue
-   var available=int(supply[k]/d.cost[k])
-   count=available if count<0 else mini(count,available)
-  var low=12 if row==3 else 0 # room for a third material
-  box(853,604+low,309,1,LINE)
-  if d.id=="core" and not game.world.rescued: tag(853,632+low,"LOCKED    /    RESCUE ISSA",RED)
-  elif count>=0: tag(853,632+low,"CAN BUILD    ×%d"%count,ICE if count>0 else RED)
+  rows.append([game.inventory.defs[key].name,ICE,game.inventory.stash(key),d.parts[key]])
+ var step=mini(28,78/maxi(1,rows.size()-1))
+ var quantity=-1
+ for i in rows.size():
+  var row=rows[i]
+  var available=int(row[2]/row[3])
+  quantity=available if quantity<0 else mini(quantity,available)
+  var y=545+i*step
+  box(854,y-11,9,9,RED if available==0 else row[1])
+  text_at(874,y,row[0],16,RED if available==0 else WHITE)
+  text_at(1037,y,"%d / %d"%[row[2],row[3]],16,RED if available==0 else ICE,hud.mono,123,HORIZONTAL_ALIGNMENT_RIGHT)
+ if d.id=="core" and not game.world.rescued: tag(853,645,"LOCKED    /    RESCUE ISSA",RED)
+ elif quantity>=0: tag(853,645,"CAN BUILD    ×%d"%quantity,ICE if quantity>0 else RED)

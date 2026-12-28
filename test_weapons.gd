@@ -5,6 +5,7 @@ func verify(g):
  var inv=g.inventory
  var bench=g.workbench
  var ids=g.RECIPES.map(func(r): return r.id)
+ for id in ["hide","blackstone","mycelium_fiber","cinderwood"]: inv.give(id,26)
  g.gear.shell_guard=true
  g.open_bench()
  bench.browse("Weapons")
@@ -20,9 +21,12 @@ func verify(g):
   assert(f.guard_active()==(i in [f.HATCHET,f.ALLOY_SPEAR]))
   assert(preload("res://item_icons.gd").has(id))
  bench.select(ids.find("arrow"))
+ var wood=inv.stash("cinderwood")
+ var fiber=inv.stash("mycelium_fiber")
  var stock=g.bag.duplicate()
  assert(bench.craft() and bench.craft() and f.arrows()==36)
  assert(g.bag[0]==stock[0]-4 and g.bag[3]==stock[3]-2)
+ assert(inv.stash("cinderwood")==wood-2 and inv.stash("mycelium_fiber")==fiber-2)
  inv.give("timber",6)
  var timber=g.bag[0]
  var alloy=g.bag[3]

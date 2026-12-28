@@ -28,6 +28,9 @@ static func verify(g):
  var before=b.serialize()
  var was={"pos":g.pos,"yaw":g.yaw,"pitch":g.pitch,"mode":g.mode,"building":g.building,"selected":b.selected,"turn":b.free_rot,"bag":g.bag.duplicate(),"slots":g.inventory.slots.duplicate(true),"cam":g.cam.global_transform}
  b.clear_all()
+ g.inventory.slots.fill(null)
+ g.inventory.publish()
+ for mat in ["cinderwood","blackstone"]: g.inventory.give(mat,12)
  await g.get_tree().physics_frame
  # ---- solid where you see it, open where you don't, whichever way it faces
  var p=g.world.ground(0.,30.)+Vector3.UP*40.

@@ -3,11 +3,12 @@ extends RefCounted
 static func verify(g):
  assert(g.diagnostic and g.save_path.begins_with("user://verify_"))
  var original=g.records.read_slot(g.save_path)
+ await verify_refunds(g)
  g.select_world("ASH",g.BASIN.Layout.VERSION,true)
  g.mode="play"
  g.rescue.restore({"stage":2,"home":[-7,0,-3]})
  g.gear={}
- g.bag=[10,20,0,0,0,0]
+ g.bag=[10,14,0,0,0,0]
  var inv=g.inventory
  inv.restore(null)
  var w=g.world
@@ -48,19 +49,20 @@ static func verify(g):
  var b=g.builder
  inv=g.inventory
  var d=b.piece_def("forge")
- assert(d.cost==[6,20,0,0,0,0] and d.parts=={"resin":4,"spore_leather":2})
+ assert(d.cost==[6,14,0,0,0,0] and d.parts=={"blackstone":6,"resin":4,"spore_leather":2})
  var p=Vector3(0.,.32,6.5)
  g.set_player_pos(p+Vector3.BACK*2.65)
  b.place_piece("foundation",p,0.)
  b.select_piece(b.PIECES.find(d))
  g.building=true
+ inv.give("blackstone",6)
  inv.give("resin",4)
  inv.give("spore_leather",1)
  await g.get_tree().physics_frame
  await g.get_tree().physics_frame
  g.cam.look_at_from_position(g.to_global(g.pos+Vector3.UP*1.6),g.to_global(p))
  g.interact()
- assert(b.forges.is_empty() and inv.stash("resin")==4 and g.bag[1]==20)
+ assert(b.forges.is_empty() and inv.stash("resin")==4 and g.bag[1]==14 and inv.stash("blackstone")==6)
  inv.give("spore_leather",1)
  g.interact()
  assert(b.forges.size()==1,b.preview_reason)
@@ -113,13 +115,41 @@ static func verify(g):
  f.collect()
  assert(rec.ready==0 and g.bag[3]==2 and not rec.ingot.visible and f.first_ingot)
  g.resume_play()
- inv.give("timber",12)
- assert(inv.spend(b.piece_def("large_chest").cost) and g.bag[3]==0)
+ var chest=b.piece_def("large_chest")
+ inv.give("timber",6)
+ inv.give("cinderwood",5)
+ assert(not inv.spend(chest.cost,chest.parts) and g.bag[3]==2 and inv.stash("cinderwood")==5)
+ inv.give("cinderwood",1)
+ assert(inv.spend(chest.cost,chest.parts) and g.bag[3]==0 and inv.stash("cinderwood")==0)
  g.building=true
  b.aim_dismantle=rec
  g.dismantle_aimed()
  assert(b.forges.is_empty() and inv.stash("resin")==4 and inv.stash("spore_leather")==2)
- assert(g.bag==d.cost)
+ assert(g.bag==d.cost and inv.stash("blackstone")==6)
  g.building=false
  assert(g.records.write_slot(g.save_path,original) and g.load_game())
  print("PASS Capwood mining, forge costs, placement, queue, refunds, full packs, sleep, alloy spending and reloads")
+
+static func verify_refunds(g):
+ var b=g.builder
+ b.clear_all()
+ var checks=0
+ for d in b.PIECES:
+  if not d.has("old_cost"): continue
+  assert(d.cost.max()>0 and not d.parts.is_empty())
+  for key in d.parts: assert(g.inventory.defs.has(key) and d.parts[key]>0)
+  b.place_piece(d.id,Vector3(0,10,0),0.)
+  b.place_piece(d.id,Vector3(10,10,0),0.)
+  var both=b.serialize()
+  assert(both[0].mixed and both[1].mixed)
+  both[0].erase("mixed")
+  b.deserialize(JSON.parse_string(JSON.stringify(both)))
+  b.deserialize(JSON.parse_string(JSON.stringify(b.serialize())))
+  var old=b.pieces[0]
+  var current=b.pieces[1]
+  assert(b.refund_parts(old)==d.get("old_parts",{}) and b.remove_piece(old)==d.old_cost,d.id)
+  assert(b.refund_parts(current)==d.parts and b.remove_piece(current)==d.cost,d.id)
+  checks+=1
+  await g.get_tree().process_frame
+ assert(checks>=31)
+ print("PASS ",checks," mixed construction recipes and legacy refunds through two reloads")
