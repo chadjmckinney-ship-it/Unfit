@@ -3,7 +3,9 @@ extends SceneTree
 # with simpler versions for distance and the skin kept inside the model.
 # Run: godot --headless --path . -s art/bake_painted.gd -- <folder> <name>...
 # How many times the bare-muscle texture repeats in a metre once the hide is off
-const REPEAT={"grimmaw":2.1,"strider":1.3,"relay":1.,"fleetling":3.,"shardback":4.2,"shardback_ball":4.2,"shell_guard":4.2,"ambermaw":1.6,"mothercap":1.}
+const REPEAT={"grimmaw":2.1,"strider":1.3,"relay":1.,"fleetling":3.,"shardback":4.2,"shardback_ball":4.2,"shell_guard":4.2,"ambermaw":1.6,"mothercap":1.,"living_filter":1.,"heart_amber":1.}
+# These never move, so they carry no bones
+const STILL=["living_filter","heart_amber"]
 func _init():
  var from=OS.get_cmdline_user_args()[0]
  for name in Array(OS.get_cmdline_user_args()).slice(1):
@@ -45,6 +47,9 @@ func _init():
   a[Mesh.ARRAY_WEIGHTS]=take.call(4)
   a[Mesh.ARRAY_BONES]=f.get_buffer(n*16).to_int32_array()
   a[Mesh.ARRAY_INDEX]=f.get_buffer(int(d.corners)*4).to_int32_array()
+  if name in STILL:
+   a[Mesh.ARRAY_WEIGHTS]=null
+   a[Mesh.ARRAY_BONES]=null
   var im=ImporterMesh.new()
   im.add_surface(Mesh.PRIMITIVE_TRIANGLES,a,[],{},null,"",(Mesh.ARRAY_CUSTOM_RGBA_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)|(Mesh.ARRAY_CUSTOM_RGBA8_UNORM<<Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT))
   im.generate_lods(60.,25.,[])
@@ -67,6 +72,15 @@ func _init():
    true_+=(P[ids[i+1]]-P[ids[i]]).cross(P[ids[i+2]]-P[ids[i]]).length()
   mesh.set_meta("metre",sqrt(flat_/true_))
   mesh.set_meta("lod_count",im.get_surface_lod_count(0))
+  if name=="living_filter":
+   # What you bump into: a lighter cut of the same shape, gaps between the roots and all
+   var light=ids
+   for i in im.get_surface_lod_count(0):
+    if im.get_surface_lod_indices(0,i).size()/3>5000: light=im.get_surface_lod_indices(0,i)
+   var solid=PackedVector3Array()
+   for i in light: solid.append(P[i])
+   mesh.set_meta("solid",solid)
+   print("SOLID ",solid.size()/3)
   if name=="mothercap":
    # What you bump into: a lighter cut of the same shape, without the lids that turn
    var light=ids

@@ -37,6 +37,8 @@ const TRANSIT_PADS = ["waystone_pad", "waystone_field", "transit_hub", "transit_
 var containers = []
 var cores = []
 const BedModel = preload("res://cabin_beds.gd")
+const Filter = preload("res://living_filter.gd")
+var filter_model = Filter.new()
 const BED_IDS = ["bed", "outpost_bed"]
 var beds = []
 var transit_pads = []
@@ -98,6 +100,7 @@ const PIECES = [
 	{"id": "core", "name": "Settlement Core", "short": "CORE", "cat": "station", "subcategory": "Settlement", "cost": [0, 0, 0, 2, 1, 0], "snaps": [], "snap_rot": PI / 12.0},
 	{"id": "bed", "name": "Frontier Bed", "short": "FRONTIER BED", "cat": "station", "subcategory": "Settlement", "cost": [2, 0, 2, 0, 0, 0], "snaps": [], "snap_rot": PI / 12.0},
 	{"id":"outpost_bed","name":"Outpost Bed","short":"OUTPOST BED","cat":"station","subcategory":"Settlement","cost":[0,0,0,1,0,2],"parts":{"cinderwood":4,"mycelium_fiber":3},"snaps":[],"snap_rot":PI/12.0},
+	{"id":"living_filter","name":"Living Filter","short":"FILTER","cat":"station","subcategory":"Settlement","cost":[0,0,0,2,0,0],"parts":{"heart_amber":2,"mycelium_fiber":6},"snaps":[],"snap_rot":PI/12.0,"description":"Cleans the air of a closed, roofed room. A minute inside speeds stamina recovery for 15 minutes."},
 	{"id":"chest","name":"Timber Chest","short":"CHEST","cat":"storage","subcategory": "Chests", "cost":[6,0,0,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"16 slots for supplies and gear. Use racks or piles for wood and stone."},
 	{"id":"large_chest","name":"Reinforced Large Chest","short":"LARGE CHEST","cat":"storage","subcategory": "Chests", "cost":[6,0,0,2,0,0],"parts":{"cinderwood":6},"old_cost":[12,0,0,2,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"24 slots for supplies and gear. Use racks or piles for wood and stone."},
 	{"id":"cupboard","name":"Food Cupboard","short":"CUPBOARD","cat":"storage","subcategory": "Food", "cost":[8,0,2,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"24 slots for meals, drinks and raw ingredients."},
@@ -770,6 +773,9 @@ func build_visuals(parent, id, is_ghost = false):
 	if id == "foundation":
 		masonry.create(world, parent, is_ghost)
 		return
+	if id == Filter.ID:
+		filter_model.build(self, parent, is_ghost)
+		return
 	if id == "forge":
 		_init_pbr()
 		forge_model.build(self, parent, is_ghost)
@@ -953,6 +959,8 @@ func build_colliders(body, id):
 	# Smooth surfaces for walking, solid rectangular construction and glazed walls.
 	# Everything else defaults to its assembled local shape, shared across placements.
 	match id:
+		"living_filter":
+			SurfaceCollision.attach(body, filter_model.solid())
 		"forge":
 			if not fitted_shapes.has(id):
 				fitted_shapes[id] = SurfaceCollision.from_faces(forge_model.meshes.Hearth.get_faces())
@@ -1240,11 +1248,17 @@ func _same_slot_group(a, b):
 		return true
 	return a == b
 
+# What has to happen before a piece can be built at all
+func locked(d):
+	if d.id == "core" and not world.rescued: return "Rescue Issa"
+	if d.id == Filter.ID and not get_parent().mother.won: return "Beat Old Mother Cap"
+	return ""
+
 func validate_placement(d, p, rot_y, player_pos, bag):
 	preview_reason = ""
 	if d.get("deferred", false): return false
-	if d.id == "core" and not world.rescued:
-		preview_reason = "Rescue Issa to unlock the Core"
+	if locked(d) != "":
+		preview_reason = locked(d) + " to unlock " + ("the Core" if d.id == "core" else "the " + d.name)
 		return false
 	if not affordable(d, bag):
 		preview_reason = "Need " + cost_text(d.cost, d.get("parts", {}))
@@ -1289,8 +1303,8 @@ func validate_placement(d, p, rot_y, player_pos, bag):
 	if d.id in TRANSIT_PADS and transit_model.too_steep(world, d.id, p) and not _on_deck(p):
 		preview_reason = "Too steep here. Level it or lay a foundation"
 		return false
-	if d.id in Storage.SIZES or d.id == "forge" or d.id in TRANSIT_PADS or d.id in BED_IDS:
-		var bounds = Storage.SIZES.get(d.id, transit_model.PADS[d.id].room if d.id in TRANSIT_PADS else Vector3(1.94, 1.48, 1.45))
+	if d.id in Storage.SIZES or d.id in ["forge", Filter.ID] or d.id in TRANSIT_PADS or d.id in BED_IDS:
+		var bounds = Filter.ROOM if d.id == Filter.ID else Storage.SIZES.get(d.id, transit_model.PADS[d.id].room if d.id in TRANSIT_PADS else Vector3(1.94, 1.48, 1.45))
 		var center = p
 		if d.id in BED_IDS:
 			bounds = BedModel.clearance(d.id)
@@ -1305,7 +1319,7 @@ func validate_placement(d, p, rot_y, player_pos, bag):
 		query.transform = Transform3D(Basis(Vector3.UP, rot_y), to_global(center + Vector3.UP * bounds.y * 0.5))
 		query.collision_mask = 2 | Storage.RACK_TARGET
 		if not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty():
-			preview_reason = "Leave space for the bed" if d.id in BED_IDS else "Leave space for the forge" if d.id == "forge" else ("Leave space for the pad" if d.id in TRANSIT_PADS else "Leave space for storage")
+			preview_reason = "Leave space for the bed" if d.id in BED_IDS else "Leave space for the forge" if d.id == "forge" else "Leave space for the filter" if d.id == Filter.ID else ("Leave space for the pad" if d.id in TRANSIT_PADS else "Leave space for storage")
 			return false
 	if d.id in kitchen.ROOM:
 		if d.id == "kitchen_rack" and not pieces.any(func(o): return o.id in WALL_FACE and o.sockets.any(func(s): return s.kind == "wall_face" and s.world_pos.distance_to(p) < .02 and absf(wrapf(s.world_rot - rot_y, -PI, PI)) < .02)):

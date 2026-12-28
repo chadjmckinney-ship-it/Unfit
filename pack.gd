@@ -1022,7 +1022,7 @@ func character():
   txt(x,557,d.name,12 if d.name.length()>15 else 14,TEXT,hud.bold,146,HORIZONTAL_ALIGNMENT_CENTER)
   txt(x,579,hud.clock(ceili(m.left)),15,ink,hud.mono,146,HORIZONTAL_ALIGNMENT_CENTER)
   draw_rect(Rect2(x+8,587,130,3),EDGE)
-  draw_rect(Rect2(x+8,587,130*clampf(m.left/d.secs,0.,1.),3),ink)
+  draw_rect(Rect2(x+8,587,130*clampf(m.left/g.food.lasts(d),0.,1.),3),ink)
  button(Rect2(751,610,455,46),"Manage equipment",["tab",4])
 
 func change_page(direction):

@@ -11,6 +11,7 @@ var actor=MODEL.instantiate()
 var player=actor.get_node("AnimationPlayer")
 var chance=RandomNumberGenerator.new()
 var remaining=0.
+var mask
 
 func _init(solid_body=true):
  name="Bodd"
@@ -53,6 +54,7 @@ func fit_mask(w):
  actor.get_node("Armature/Skeleton3D").add_child(socket)
  socket.bone_name="mixamorig_Head"
  var seal=w.group(socket,Vector3(0,.108,.286))
+ mask=seal
  w.orb(seal,Vector3.ZERO,Vector3(.389,.192,.218),"342827")
  w.orb(seal,Vector3(0,0,.048),Vector3(.358,.171,.166),"37454a")
  w.orb(seal,Vector3(0,.048,.055),Vector3(.184,.154,.121),"37454a")
@@ -82,6 +84,10 @@ func fit_mask(w):
  for ring in [[.0,.05,.022,"233038"],[.016,.04,.012,"bb9366"],[.026,.033,.009,"24262b"]]:
   w.taper(valve,Vector3.UP*ring[0],ring[1],ring[1],ring[2],ring[3],0.,16)
  for i in [-1,0,1]: w.box(valve,Vector3(0,.032,.013*i),Vector3(.04,.005,.004),"85f6d4",.6)
+
+# Off in clean air
+func unmask(off):
+ if mask: mask.visible=not off
 
 func tick(dt):
  if dt<=0.: return

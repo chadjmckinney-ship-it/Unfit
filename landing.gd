@@ -58,6 +58,7 @@ var food=preload("res://food.gd").new()
 var combat=preload("res://combat.gd").new()
 var strider=preload("res://strider.gd").new()
 var mother=preload("res://mothercap.gd").new()
+var air=preload("res://clean_air.gd").new()
 var grader=preload("res://grader.gd").new()
 var creatures=preload("res://creatures.gd").new()
 var beast=null
@@ -285,6 +286,7 @@ func setup_world(key,revision=BASIN.Layout.VERSION):
  strider.setup(self)
  add_child(mother)
  mother.setup(self)
+ air.setup(self)
  weather=preload("res://basin_weather.gd").new()
  world.add_child(weather)
  weather.setup(self)
@@ -751,6 +753,7 @@ func find_target():
  if harvest_target:
   prompt="HOLD LMB    "+cut_label() if combat.held==0 else "Switch to the cutter in your pack" if "cutter" not in inventory.hotbar else "%s    Switch to the cutter"%inventory.key_label(inventory.hotbar.find("cutter"))
  if prompt=="": prompt=trip.pad_prompt()
+ if prompt=="": prompt=air.prompt()
 
 func harvest_amount(rec):
  return rec.amount+(rec.get("bonus",inventory.Gear.STATS.cutter_mk2["Bonus yield"]) if has_gear("cutter_mk2") else 0)
@@ -811,6 +814,7 @@ func rest():
  trip.end_drive()
  elapsed=(floor(elapsed/Clock.DAY)+1.)*Clock.DAY
  warmth=100.
+ air.slept()
  creatures.clear_wild()
  refresh_daily()
  say("Morning. Your shelter held through the cold. Reeds and capfruit have regrown in the basin.",5.)
@@ -886,6 +890,10 @@ func update_harvest(dt):
 
 func work_on_target(dt,holding):
  var before=strider.cuts
+ if mother.gift.work(dt,holding):
+  harvest_progress=0.
+  aim_beam(mother.gift.work_at())
+  return
  if strider.work(dt,holding):
   harvest_progress=0.
   aim_beam(strider.work_at())
@@ -1162,6 +1170,7 @@ func climate(dt):
  day=Clock.sunlight(cycle)
  world.set_day(day)
  shelter=builder.shelter_state(pos)
+ air.tick(dt)
  weather.tick(dt)
  if cycle<Clock.SUNSET:
   night_seen=false
@@ -1277,6 +1286,7 @@ func persist():
  data["first_ingot"]=forge.first_ingot
  data["strider"]=strider.serialize()
  data["mother"]=mother.serialize()
+ data["air"]=air.serialize()
  data["terrain"]=grader.serialize()
  data["weather_release"]=weather.released if weather.released>=0. or not world.rescued else elapsed
  data["world_km"]=world.Wilds.WIDTH_KM
@@ -1345,6 +1355,7 @@ func load_game():
  weather.restore(data.get("weather_release"))
  strider.deserialize(data.get("strider"),not data.has("strider") and trip.had_network(data.get("journey")))
  mother.deserialize(data.get("mother"))
+ air.deserialize(data.get("air"))
  trip.restore(data.get("journey"))
  world.wilds.cap.restore(world.wilds,data.get("capwood"),last_day_num)
  forge.first_ingot=data.get("first_ingot",false)==true
@@ -1412,6 +1423,7 @@ func verify():
   begin()
   assert(save_game())
   await preload("res://test_mothercap.gd").new().run(self)
+  await preload("res://test_living_filter.gd").new().run(self)
   DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
   get_tree().quit()
   return
@@ -1669,6 +1681,7 @@ func verify():
  preload("res://test_settlement.gd").verify(self)
  await preload("res://test_capwood_life.gd").new().run(self)
  await preload("res://test_mothercap.gd").new().run(self)
+ await preload("res://test_living_filter.gd").new().run(self)
  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
  print("PASS harvest trees/rocks, pickups, timber/stone build, workbench, gear, build tabs, snapping, dismantle, physics, shelter, heater, beacon, food, creatures, combat, save and reload")
  get_tree().quit()

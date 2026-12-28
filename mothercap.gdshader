@@ -20,6 +20,8 @@ instance uniform float lit=1.;
 instance uniform vec2 tell=vec2(0.);
 // Down to her last cap: the light burns up through the cracks in her bark, and reddens her gills from the middle out
 instance uniform float mad=0.;
+// Stripped of her bark for what it is worth, from the ground up: pale wood where the knife has been
+instance uniform float bare=0.;
 // Her heartbeat, counted in beats
 instance uniform float throb=0.;
 float thump(float t){
@@ -66,6 +68,17 @@ void fragment(){
   float d=texture(close,q.zy).r*w.x+texture(close,q.xz*vec2(1.,1.)).r*w.y+texture(close,q.xy).r*w.z;
   tone*=mix(1.,.62+.86*d,near);
   r.r=clamp(r.r+(.5-d)*.2*near,0.,1.);
+ }
+ if(bare>0. && UV2.x<.5){
+  float ragged=texture(close,rest.xy*vec2(1.3,.35)+rest.z*.9).r;
+  float off=smoothstep(.02,.10,bare*.62+.16*(ragged-.5)-rest.y+.10*sin(atan(rest.x,-rest.z)*5.+1.));
+  // The hollow her heart sat in keeps its bark
+  off*=smoothstep(1.0,1.16,length(vec2(length(rest.xz-vec2(0.,-.405))/.262,(rest.y-.50)/.47)));
+  float grain=texture(close,vec2(atan(rest.x,-rest.z)*2.2,rest.y*.35)).r;
+  // Long grain, with the ridges the bark grew over still showing
+  float ridge=dot(tone,vec3(.33));
+  vec3 wood=mix(vec3(.25,.125,.055),vec3(.66,.42,.22),clamp(grain*.75+ridge*1.3-.12,0.,1.))*(.72+1.1*min(ridge,.45));
+  tone=mix(tone,wood,off*(.70+.30*smoothstep(.2,.5,ragged)));
  }
  // She lives in deep shade
  tone*=mix(1.25,1.32-.27*smoothstep(.13,.35,c.a),cap);

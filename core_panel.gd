@@ -287,7 +287,7 @@ func production():
   var id=r.PRODUCTS[i]
   btn(g.inventory.defs[id].name,102+i*262,302,250,choose_product.bind(id),here and r.product==id,enabled)
  var status=r.batch() if here else "Assign Issa a bed at this Core."
- if status=="": status="Working   /   next batch in %d s"%ceili(r.INTERVAL-r.progress)
+ if status=="": status="Working   /   next batch in %d s"%ceili((r.INTERVAL-r.progress)/r.pace())
  label(status,103,363,534,18,m.ICE if status.begins_with("Working") else m.ORANGE,true)
  if not enabled: btn("Manage duty",102,414,225,select.bind(1))
  else:
@@ -384,7 +384,7 @@ func kitchen():
  label("%d / %d"%[page+1,pages],321,408,90,16,m.SOFT)
  btn("Next",478,401,143,browse_meals.bind(1),false,page+1<pages)
  var status=r.batch()
- if status=="": status="Cooking   /   next serving in %d s"%ceili(r.INTERVAL-r.progress)
+ if status=="": status="Cooking   /   next serving in %d s"%ceili((r.INTERVAL-r.progress)/r.pace())
  label(status,103,466,528,17,m.ICE if status.begins_with("Cooking") else m.ORANGE,true)
  if not r.on_duty or r.problem!="": btn("Manage duty",103,506,220,select.bind(1))
  else:

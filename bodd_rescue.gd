@@ -45,6 +45,15 @@ func return_bearing():
  if d.length()<6.: return "At Breakwater"
  return "%s %s"%[g.trip.distance_text(d.length()),sites.bearing(d)]
 
+# Easy breathing makes a quicker cook
+func pace(): return 1.25 if bed and g.air.at(bed.pos) else 1.
+func breathe():
+ var clear=stage==HOME and g.air.at(actor.position)
+ actor.unmask(clear)
+ if clear and not g.air.told.has("bodd") and g.message_time<=0. and g.pos.distance_to(actor.position)<8.:
+  g.air.told.bodd=true
+  g.say("I can smell the pan. I haven’t smelled a pan since the pod. Whatever that thing is, human, never move it.",8.,VOICE)
+
 func hint():
  match stage:
   WAITING: return "I can’t leave without a filter. Defeat Old Mother Cap and take the organ from her open heart. You can leave her alive."
@@ -71,7 +80,8 @@ func collect():
  var rec=g.trip.radio.near()
  if not rec or not can_take(rec): return false
  stage=ORGAN
- g.say("Filter organ recovered. Build an Orrun Respirator at a workbench under Tools.",7.)
+ g.mother.gift.first()
+ g.say("Filter organ and 2 heart amber recovered. The organ makes Bodd’s respirator, at a workbench under Tools. The amber will grow a Living Filter: look under Stations when you build.",9.)
  return true
 
 func fabricate(need):
@@ -266,6 +276,7 @@ func tick(dt):
   super.tick(dt)
   if stage==HOME:
    position_cook()
+   breathe()
    if actor.position.distance_squared_to(g.pos)<10000.: actor.tick(dt)
    return
  follow(dt)

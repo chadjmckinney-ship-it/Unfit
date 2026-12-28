@@ -80,6 +80,11 @@ func tick(g,dt,weather=null):
   plume=0.
   concentration=0.
   storm=0.
+ if g.air.clean:
+  plume=0.
+  concentration=0.
+  storm=0.
+  exposure-=dt*g.air.CLEAR
  exposure+=dt*maxf(lerpf(-.043,.048,concentration)+.032*storm,lerpf(-.043,.21,plume))
  if exposure>.16 and not announced and g.message_time<=0. and (remark!=1 or storm==0.):
   announced=true
@@ -88,7 +93,8 @@ func tick(g,dt,weather=null):
 func spore_resistance():
  if not wearer: return 0.
  var armor=wearer.Gear.bonus(wearer,"Spore resistance")*.01
- return 1.-(1.-armor)*(1.-wearer.g.food.total("spore_resist"))
+ var used_to_it=wearer.g.mother.gift.RESIST if wearer.g.mother.won else 0.
+ return 1.-(1.-armor)*(1.-wearer.g.food.total("spore_resist"))*(1.-used_to_it)
 
 func recovery():
  return 1.-.42*smoothstep(.08,.94,exposure)

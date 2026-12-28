@@ -31,6 +31,8 @@ func quantity(): return recipe().quantity
 func outputs(): return g.inventory.CHESTS
 func rescued(): return g.rescue.stage==g.rescue.SAFE
 
+func pace(): return 1.
+
 func at_home(c): return core!=null and is_same(c,core)
 
 func local_beds(c):
@@ -252,7 +254,7 @@ func tick(dt):
   if clear!=null: place(clear)
   else: place(fallback)
  if not on_duty or target==0 or problem!="": return
- progress+=dt
+ progress+=dt*pace()
  if progress>=INTERVAL:
   progress=0.
   var issue=batch(true)

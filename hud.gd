@@ -191,6 +191,12 @@ func _draw():
   var penalty=roundi(100.*(1.-cap.recovery()))
   var hint="Stamina regen -%d%%"%penalty if penalty>0 else "Seek clear air" if cap.concentration>.48 else "Breathing clear"
   label(38,208,warning+" / "+hint,ORANGE if cap.concentration>.48 else ICE)
+ var air=g.air.hud_line()
+ if air!="":
+  var y=189 if cap.concentration<=.48 and cap.exposure<=.015 else 220
+  rect(26,y,315,27,PANEL)
+  label(38,y+19,air,ICE)
+  if g.air.fresh>0.: rect(26,y+25,315.*g.air.fresh/g.air.LASTS,2,ICE)
  anchor_at(Vector2(1280,0))
  panel(909,24,346,130)
  var env_tag="SHELTERED" if g.shelter.sheltered else ("ROOF ONLY" if g.shelter.roof else "OUTSIDE")
@@ -350,7 +356,7 @@ func _draw():
  anchor_at(DESIGN if carrying else Vector2(0,720),1.,-84.*maxf(0.,interface_scale-1.))
  if g.message_time>0:
   if g.building:
-   var top=(222. if cap.concentration>.48 or cap.exposure>.015 else 192.)*interface_scale
+   var top=(192.+30.*(int(cap.concentration>.48 or cap.exposure>.015)+int(g.air.hud_line()!="")))*interface_scale
    anchor_at(Vector2(0,211),1.,maxf(0.,top-211.))
    panel(26,211,440,135)
    label(44,238,g.channel)
@@ -380,7 +386,7 @@ func meal_slots(x,y):
    txt(Vector2(sx+8,y+16),d.short,12,tone,mono)
    txt(Vector2(sx+57,y+16),clock(ceili(m.left)),12,ORANGE if m.left<30. else PALE,mono)
    rect(sx+8,y+26,87,4,Color("294151"))
-   rect(sx+8,y+26,87.*clampf(m.left/d.secs,0.,1.),4,tone)
+   rect(sx+8,y+26,87.*clampf(m.left/f.lasts(d),0.,1.),4,tone)
   else:
    txt(Vector2(sx+8,y+23),"DRINK" if drink else "FOOD %d"%(i+1),13,DIM,mono)
    rect(sx+8,y+29,87,2,Color(tone,.35))

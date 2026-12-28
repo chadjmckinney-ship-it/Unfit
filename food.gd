@@ -211,14 +211,20 @@ func serving(index):
   return {"id":id,"left":drinks[id]}
  return active[index] if index>=0 and index<active.size() else null
 
+# Once her spores are nothing to you, food with the Capwood in it lasts half as long again
+func tainted(d): return d.need.has("glowcap") or d.need.has("spore_powder")
+func lasts(d):
+ if inventory and inventory.g.mother.won and tainted(d): return d.secs*inventory.g.mother.gift.LONGER
+ return d.secs
+
 func eat(id,replace_index=-1):
  var d=def(id)
  if d.is_empty() or is_ingredient(id) or pantry.get(id,0)<1: return "none"
  if is_drink(id):
-  drinks={id:d.secs}
+  drinks={id:lasts(d)}
  else:
   var current=active.find_custom(func(m): return m.id==id)
-  var serving_data={"id":id,"left":d.secs}
+  var serving_data={"id":id,"left":lasts(d)}
   if current>=0: active[current]=serving_data
   elif replace_index>=0 and replace_index<active.size(): active[replace_index]=serving_data
   elif active.size()<SLOTS: active.append(serving_data)
@@ -264,7 +270,7 @@ func health_recovery():
  for meal in active: rate+=meal_healing(def(meal.id))
  return rate
 
-func stamina_recovery(): return recovery()+total("stamina_recovery")
+func stamina_recovery(): return recovery()+total("stamina_recovery")+(inventory.g.air.stamina() if inventory else 0.)
 func cold_resist(): return min(COLD_CAP,total("cold"))
 
 func effects(d):
@@ -279,7 +285,7 @@ func effects(d):
  return out
 
 func effect_text(d):
- return ", ".join(effects(d))+"  /  %d min"%roundi(d.secs/60.)
+ return ", ".join(effects(d))+"  /  %d min"%roundi(lasts(d)/60.)
 func need_text(d):
  var out=[]
  for k in d.need: out.append("%d %s"%[d.need[k],ingredient_name(k).to_lower()])

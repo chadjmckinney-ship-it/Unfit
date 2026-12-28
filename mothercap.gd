@@ -79,6 +79,7 @@ var flinch=0.
 var tremor=0.
 var tremor_age=9.
 var voice=preload("res://mothercap_voice.gd").new()
+var gift=preload("res://mothercap_gift.gd").new()
 var rng=RandomNumberGenerator.new()
 
 func setup(game):
@@ -87,6 +88,7 @@ func setup(game):
  rng.seed=w.layout.stream(66103)
  add_child(voice)
  ground.begin(self)
+ gift.setup(self)
 func sound(id,at=null,pace=1.): voice.say(id,base+Vector3.UP*5. if at==null else at,pace)
 
 func flat(v):
@@ -131,6 +133,7 @@ func find():
  return true
 func let_go():
  voice.hush()
+ gift.clear()
  body=null
  den=null
  plates=null
@@ -200,6 +203,7 @@ func wake():
   g.say("The old growth has a pulse. It also has your attention, which I believe was the idea.",6.)
 
 func tick(dt):
+ gift.tick(dt)
  if not find(): return
  if stood!=null and dt>0.: drift=drift.lerp((g.pos-stood)/dt,minf(1.,dt*7.)).limit_length(8.)
  stood=g.pos
@@ -209,6 +213,7 @@ func tick(dt):
  if fighting(): fight(dt)
  else: quiet(dt)
  look(dt)
+ gift.show()
  lines[0]=body.limbs[0].line()
  lines[1]=body.limbs[1].line()
  body.pose(dt)
@@ -493,6 +498,7 @@ func lose_cap():
  if lost==3:
   go("spent")
   won=true
+  g.inventory.describe()
   g.combat.mark_big=true
   ground.clear_all()
   sound("last")
@@ -733,10 +739,11 @@ func finish(by,at):
  g.save_game()
 func let_her_sleep(said=true):
  spared=true
+ gift.spared()
  g.rescue.cook.mother_defeated()
  go("sated")
  sound("sigh")
- if said: g.say("She will light them again, in her own time. I don’t think she will get up for you twice.",7.)
+ if said: g.say("She will light them again, in her own time. The heart is already growing over. Come back in three days and there will be more of it.",8.)
  g.save_game()
 func by_heart(near):
  var c=chambers()[0][0]
@@ -747,16 +754,22 @@ func prompt():
  if not is_instance_valid(body) or g.building or dist()>9.: return ""
  if state=="asleep" and by_heart(3.1): return "E    Reach for the heart"
  if state=="spent" and body.spent>.9 and by_heart(5.): return "E    Let her sleep    /    Or finish her with the spear"
- return ""
+ return gift.prompt()
 func interact():
  if prompt()=="": return false
- if state=="asleep": wake()
- else: let_her_sleep()
+ match state:
+  "asleep": wake()
+  "spent": let_her_sleep()
+  # Her body is held, not tapped: see gift.work
+  "sated": gift.take()
  return true
 
 # ---- saving ----
 
-func serialize(): return {"won":won,"spared":spared,"killed":killed,"met":met}
+func serialize():
+ var d={"won":won,"spared":spared,"killed":killed,"met":met}
+ gift.serialize(d)
+ return d
 func yes(d,id): return d.get(id) is bool and d[id]
 func deserialize(d):
  won=false
@@ -768,4 +781,6 @@ func deserialize(d):
   spared=won and yes(d,"spared")
   killed=won and yes(d,"killed") and not spared
   met=yes(d,"met")
+ gift.deserialize(d if d is Dictionary else {})
+ g.inventory.describe()
  calm()

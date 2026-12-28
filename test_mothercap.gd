@@ -463,6 +463,7 @@ func endings(rec):
   m.deserialize(null)
   cook.stage=cook.WAITING
   stand(0.,-5.)
+  empty_pack()
   bare()
   for i in 3:
    if i: until("open",40.)
@@ -476,21 +477,27 @@ func endings(rec):
   assert(g.prompt.contains("filter organ"))
   g.interact()
   assert(cook.stage==cook.ORGAN)
+  # and the first two pieces of amber with it, once
+  assert(m.gift.given and held("heart_amber")==2)
+  m.gift.first()
+  assert(held("heart_amber")==2)
   g.find_target()
   assert(g.prompt.contains("Let her sleep"))
   if spare:
    assert(m.interact() and m.spared and m.state=="sated")
    run_(12.)
-   assert(m.body.awake==0. and m.body.caps==Vector3.ONE and m.prompt()=="")
+   assert(m.body.awake==0. and m.body.caps==Vector3.ONE and m.prompt().contains("3 days"))
    # She won't get up for you twice
    m.hurt(50.,"spear",{"what":"heart","at":m.base})
    run_(1.)
    assert(m.state=="sated" and not m.killed)
+   tribute()
   else:
    g.combat.held=1
    assert(g.combat.land()==m and m.killed and m.state=="dead")
    run_(3.)
-   assert(m.body.heart==0. and m.body.caps==Vector3.ZERO and m.prompt()=="")
+   assert(m.body.heart==0. and m.body.caps==Vector3.ZERO and m.prompt().contains("Cut out"))
+   butcher()
   # It stays that way
   var kept=JSON.parse_string(JSON.stringify(m.serialize()))
   assert(g.save_game() and g.records.read_slot(g.save_path).mother==kept)
@@ -510,3 +517,98 @@ func endings(rec):
  assert(m.body==null and m.state=="asleep" and m.ground.roots.is_empty())
  await beat(2)
  print("PASS Old Mother Cap can be spared or finished, and stays as you left her")
+
+func held(id): return g.inventory.total(g.inventory.slots,id)
+func empty_pack():
+ g.inventory.slots=g.inventory.empty(g.inventory.capacity())
+ g.inventory.publish()
+# Spared: a piece every three days, however long you are gone
+func tribute():
+ var gift=m.gift
+ var day=g.elapsed
+ stand(0.,-3.4)
+ assert(gift.ripe()==0 and m.prompt().contains("3 days"))
+ g.elapsed+=2*g.Clock.DAY
+ assert(m.prompt().contains("tomorrow") and gift.ripe()==0)
+ g.elapsed+=g.Clock.DAY
+ m.tick(STEP)
+ assert(gift.ripe()==1 and gift.lumps.size()==1 and m.prompt().contains("+1"))
+ assert(m.interact() and held("heart_amber")==3 and gift.ripe()==0)
+ m.tick(STEP)
+ assert(gift.lumps.is_empty())
+ # Away for a month and a bit: it all waited, and the part grown piece isn't lost
+ g.elapsed+=32*g.Clock.DAY
+ assert(gift.ripe()==10)
+ m.tick(STEP)
+ assert(gift.lumps.size()==3)
+ var kept=JSON.parse_string(JSON.stringify(m.serialize()))
+ m.deserialize(kept)
+ m.tick(STEP)
+ assert(m.state=="sated" and gift.ripe()==10 and gift.given)
+ stand(0.,-3.4)
+ assert(m.interact() and held("heart_amber")==13 and m.prompt().contains("ready tomorrow"))
+ # From across the clearing there is nothing to press
+ stand(0.,-9.)
+ assert(m.prompt()=="")
+ g.elapsed=day
+ # A save from before any of this: she owes the first two
+ m.deserialize({"won":true,"spared":true})
+ m.tick(STEP)
+ stand(0.,-3.4)
+ assert(gift.ripe()==2 and m.interact() and held("heart_amber")==15 and gift.ripe()==0)
+ trait_()
+ print("PASS Old Mother Cap spared grows heart amber every three days")
+# Living in her breath
+func trait_():
+ var f=g.food
+ var brew=f.FOODS.filter(func(d): return f.tainted(d))
+ var plain=f.FOODS.filter(func(d): return not f.tainted(d))
+ assert(not brew.is_empty() and not plain.is_empty())
+ for d in brew: assert(f.lasts(d)==d.secs*1.5)
+ for d in plain: assert(f.lasts(d)==d.secs)
+ var strong=cap.spore_resistance()
+ m.won=false
+ assert(f.lasts(brew[0])==brew[0].secs)
+ var weak=cap.spore_resistance()
+ m.won=true
+ assert(absf((1.-strong)-(1.-weak)*.75)<.001)
+# Killed: three cuts, and then nothing, ever
+func butcher():
+ var gift=m.gift
+ stand(0.,-3.4)
+ empty_pack()
+ g.combat.held=1
+ assert(gift.ripe()==0)
+ # Let go and it doesn't count itself down
+ assert(not gift.work(1.,false) and gift.left==0.)
+ for i in 3:
+  assert(m.prompt()!="")
+  var n=0
+  while gift.cuts==i and n<400:
+   assert(gift.work(STEP,true))
+   n+=1
+  assert(n*STEP>3. and n*STEP<7.)
+  m.tick(STEP)
+ assert(held("heart_amber")==4 and held("resin")==12 and held("cinderwood")==30 and held("mycelium_fiber")==20)
+ assert(m.prompt()=="" and not gift.work(9.,true) and m.body.bare==1.)
+ g.elapsed+=60*g.Clock.DAY
+ assert(gift.ripe()==0 and m.prompt()=="")
+ var kept=JSON.parse_string(JSON.stringify(m.serialize()))
+ m.deserialize(kept)
+ m.tick(STEP)
+ assert(gift.cuts==3 and m.prompt()=="")
+ g.elapsed-=60*g.Clock.DAY
+ # Cut before the amber was ever handed over, from an old save: the first two come out as well
+ m.deserialize({"won":true,"killed":true})
+ m.tick(STEP)
+ empty_pack()
+ while gift.cuts==0: gift.work(STEP,true)
+ assert(held("heart_amber")==6)
+ # A full pack leaves it on the ground and loses nothing
+ for i in g.inventory.slots.size(): g.inventory.slots[i]=["stone",50]
+ g.inventory.publish()
+ while gift.cuts==1: gift.work(STEP,true)
+ assert(held("cinderwood")==0 and gift.cuts==2)
+ empty_pack()
+ gift.cuts=3
+ print("PASS Old Mother Cap killed is cut up once for everything she had")

@@ -175,7 +175,7 @@ func draw_details(d):
     text_at(733,y,recipe.name,19,WHITE,hud.bold)
     y+=32
  else:
-  tag(733,285,"EFFECTS    /    %d MIN"%roundi(d.secs/60.))
+  tag(733,285,"EFFECTS    /    %d MIN"%roundi(pantry.lasts(d)/60.))
   var effects=pantry.effects(d)
   if pantry.meal_healing(d)>0.:
    text_at(733,313,", ".join(effects.slice(0,2)),18)
@@ -229,7 +229,7 @@ func draw_status():
   if m:
    var d=pantry.def(m.id)
    value=d.short+" "+hud.clock(ceili(m.left))
-   ratio=m.left/d.secs
+   ratio=m.left/pantry.lasts(d)
   elif i==pantry.SLOTS: value="NO DRINK"
   tag(x,577,value,WHITE if ratio>0 else DIM)
   box(x,586,119,3,LINE)

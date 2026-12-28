@@ -45,14 +45,8 @@ func setup(game):
   [.6,"Skin hunted animals. Used to craft clothing and a larger pack."]]
  for i in MATERIALS.size():
   define(MATERIALS[i],g.LABELS[i],"Materials",info[i][0],LIMITS[i],info[i][1])
- for f in g.food.FOODS:
-  var desc=g.food.effect_text(f)
-  if f.id=="reed_heart": desc="Cooking ingredient. Use in broth, Deathworld stew or Glowcap medley at the Outpost stove."
-  elif f.id=="emberroot": desc="Cooking ingredient. Make ember ribs at a heater or stove. Also used in Cindercap meals and drinks at the Outpost stove."
-  elif f.get("drink",false): desc+=". Replaces the current drink."
-  elif f.need.is_empty(): desc+=". Eat raw or cook at a heater or range."
-  if f.id=="capfruit": desc+=" Juice requires 2 capfruits."
-  define(f.id,f.name,"Drinks" if f.get("drink",false) else "Food",.25 if f.need.is_empty() else .5,20 if f.need.is_empty() else 10,desc)
+ describe()
+ define("heart_amber","Heart amber","Materials",.5,20,"Living amber from Old Mother Cap’s heart. Two pieces grow a Living Filter. If she still lives, she makes another every 3 days.")
  define("cinderwood","Cinderwood","Materials",1.2,50,"Dark heartwood from Cinder logs and stumps. Store in a log rack.")
  define("blackstone","Blackstone","Materials",1.8,50,"Dense volcanic stone from the Capwood. Store in a stone pile or bin.")
  define("resin","Amber resin","Materials",.25,30,"Collect the golden sap at the roots of Cinder trees.")
@@ -73,6 +67,17 @@ func setup(game):
  define("cutter","Suit cutter","Gear",0.,1,"Built into your suit. Hold the left mouse button to cut or mine.")
  define("filter_organ","Filter organ","Special",0.,1,"Old Mother Cap's living filter. Build the Orrun Respirator under Tools at a workbench.")
  define("relay","Long-range relay","Special",0.,1,"Recovered from the Strider. V activates overdrive for 3 minutes. One day to recharge. Q detects distant signals.")
+
+# Again when food starts to last longer
+func describe():
+ for f in g.food.FOODS:
+  var desc=g.food.effect_text(f)
+  if f.id=="reed_heart": desc="Cooking ingredient. Use in broth, Deathworld stew or Glowcap medley at the Outpost stove."
+  elif f.id=="emberroot": desc="Cooking ingredient. Make ember ribs at a heater or stove. Also used in Cindercap meals and drinks at the Outpost stove."
+  elif f.get("drink",false): desc+=". Replaces the current drink."
+  elif f.need.is_empty(): desc+=". Eat raw or cook at a heater or range."
+  if f.id=="capfruit": desc+=" Juice requires 2 capfruits."
+  define(f.id,f.name,"Drinks" if f.get("drink",false) else "Food",.25 if f.need.is_empty() else .5,20 if f.need.is_empty() else 10,desc)
 
 func define(id,title,group,kg,limit,desc):
  defs[id]={"id":id,"name":title,"group":group,"kg":kg,"limit":limit,"desc":desc,"icon":id}
@@ -602,8 +607,8 @@ static func valid_slots(list,n,kind):
    if kind in CABINETS or s[1]>30: return false
   elif id in EQUIP:
    if kind in CABINETS or s[1]!=1: return false
-  elif id in ["haunch","shell_plate"]:
-   if s[1]>20 or (kind in CABINETS and id=="shell_plate"): return false
+  elif id in ["haunch","shell_plate","heart_amber"]:
+   if s[1]>20 or (kind in CABINETS and id!="haunch"): return false
   else:
    var row=Food.FOODS.find_custom(func(d): return d.id==id)
    if row<0 or s[1]>(20 if Food.FOODS[row].need.is_empty() else 10): return false

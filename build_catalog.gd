@@ -280,7 +280,7 @@ func draw_card(slot):
  var y=b.position.y
  var on=inspecting==idx
  var equipped=game.builder.selected==idx
- var enough=d.id!="core" or game.world.rescued
+ var enough=game.builder.locked(d)==""
  enough=enough and game.builder.affordable(d,supply)
  canvas.draw_rect(b.get_rect(),Color("183e4b" if on else "102937"))
  if on: canvas.draw_rect(b.get_rect().grow(-1),ICE,false,2.)
@@ -322,5 +322,5 @@ func draw_details(d):
   box(854,y-11,9,9,RED if available==0 else row[1])
   text_at(874,y,row[0],16,RED if available==0 else WHITE)
   text_at(1037,y,"%d / %d"%[row[2],row[3]],16,RED if available==0 else ICE,hud.mono,123,HORIZONTAL_ALIGNMENT_RIGHT)
- if d.id=="core" and not game.world.rescued: tag(853,645,"LOCKED    /    RESCUE ISSA",RED)
+ if game.builder.locked(d)!="": tag(853,645,"LOCKED    /    "+game.builder.locked(d).to_upper(),RED)
  elif quantity>=0: tag(853,645,"CAN BUILD    ×%d"%quantity,ICE if quantity>0 else RED)

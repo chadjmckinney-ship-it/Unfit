@@ -39,6 +39,9 @@ var slack:=0.
 var drained:=0.
 # Down to her last cap: how far the light has burned through the cracks in her bark, and how fast her limbs go
 var mad:=0.
+# Cut up after she is dead: the heart taken out of her, and her bark stripped as high as a man can reach
+var hollow:=0.
+var bare:=0.
 var pace:=1.
 # The warning that runs from her heart out along a limb before it strikes: how far it has got on her right and her left
 var tell:=Vector2.ZERO
@@ -447,10 +450,10 @@ func pose(dt):
  # In beats: slow asleep, and quicker with every cap she has lost
  throb+=dt*lerpf(.30,.62+.36*(3.-caps.x-caps.y-caps.z)+.5*sting+.35*mad,awake)*(1.-.45*spent)
  var beat=thump(throb)
- swell("heart",Vector3.ONE*(1.+.035*beat+.05*held))
+ swell("heart",Vector3.ONE*(1.+.035*beat+.05*held)*maxf(.02,1.-hollow))
  # Shut, she goes nearly dark
  var glow=lit*(1.-.82*fold)
  above.light_color=Color("8feadb").lerp(Color("ffa355"),mad*.75)
  above.light_energy=.7*glow*(.86+.14*sin(breath*.9))*(caps.x*.6+caps.y*.2+caps.z*.2)*(1.+flash)
  ember.light_energy=1.3*heart*lerpf(.45,1.,glow)*lerpf(.12,1.,lid)*(.8+.2*beat)
- for v in [["caps",caps],["flash",flash],["heart",heart*lerpf(.45,1.,glow)],["lids",lid],["lit",glow],["tell",tell],["mad",mad*glow],["throb",fposmod(throb,64.)]]: body.set_instance_shader_parameter(v[0],v[1])
+ for v in [["caps",caps],["flash",flash],["heart",heart*lerpf(.45,1.,glow)],["lids",lid],["lit",glow],["tell",tell],["mad",mad*glow],["bare",bare],["throb",fposmod(throb,64.)]]: body.set_instance_shader_parameter(v[0],v[1])
