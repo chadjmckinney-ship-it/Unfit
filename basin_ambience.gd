@@ -1,9 +1,13 @@
 extends Node3D
 
-# Local, nonmusical sound textures. Generate once across successive worlds.
+# Share the two stereo rain loops and the generated textures across worlds.
 const RATE=16000
 const CHANNELS=["wind","leaves","insects","rain","roof","heater","wreck","thunder","creak","hiss"]
-static var bank={}
+static var bank={
+ "rain":preload("res://audio/rain_outdoor.res"),
+ "roof":preload("res://audio/rain_cabin.res")
+}
+var rain_cover=0.
 var players={}
 var targets={}
 var volume=.72
@@ -29,8 +33,6 @@ static func texture(kind):
  var old=0.
  var hit=0.
  var phase=0.
- var freq=0.
- var decay=0.
  for i in samples:
   var t=float(i)/RATE
   var n=rng.randf_range(-1.,1.)
@@ -55,18 +57,12 @@ static func texture(kind):
     var chirp=maxf(0.,sin(11.*t+sin(1.5*t)*3.))
     x=sin(t*18800.+1.2*sin(t*190.))*.105*chirp*chirp*(.55+.45*sin(t*3.))
     x+=sin(t*23600.+sin(t*71.))*.028*(.54+.46*sin(t*34.))
-   "roof","rain","heater":
-    var patter=kind=="roof"
-    var fire=kind=="heater"
-    if rng.randf()<(0.00085 if fire else (.004 if patter else .013)):
+   "heater":
+    if rng.randf()<.00085:
      hit=rng.randf_range(.12,.6)
-     freq=rng.randf_range(.12,.58) if patter else rng.randf_range(.38,1.49)
-     decay=.991 if patter else .974
-    phase+=freq
-    hit*=decay
-    if fire: x=.96*slow+hit*n
-    elif patter: x=.44*mid+.92*slow+hit*(sin(phase)*.6+.34*n)
-    else: x=.125*n+.47*mid+hit*n*.62
+     rng.randf() # Preserve the original seeded crackle timing.
+    hit*=.974
+    x=.96*slow+hit*n
    "wreck":
     x=.147*sin((TAU*3.)*t*31.+.47*sin(t*3.))+.053*sin((TAU*3.)*t*63.)+slow*.64
    "split":
@@ -129,8 +125,13 @@ func mix(s,dt):
  targets.wind=bed*(.09+.53*s.flurry)+damp*s.bloom.wind*(.52+.14*sin(g.elapsed*1.71))
  targets.leaves=bed*(.055+.36*s.flurry)*(1.-.62*storm)
  targets.insects=bed*(.075+.31*(1.-g.day))*(1.-storm)
- targets.rain=bed*storm*.8
- targets.roof=s.zone*storm*(.61 if g.shelter.roof else 0.)
+ # Keep both recordings running. Crossfade through the porch mix without
+ # restarting the drops or doubling their level. Allow a little rain through walls.
+ var cover=1. if inside else (.57 if g.shelter.roof else 0.)
+ rain_cover=cover if dt<=0. or storm<=0. else move_toward(rain_cover,cover,dt*.6)
+ var angle=rain_cover*1.46
+ targets.rain=s.zone*storm*cos(angle)
+ targets.roof=s.zone*storm*sin(angle)
  targets.heater=s.zone*.54*(1.-smoothstep(1.,13.,g.pos.distance_to(heat.pos))) if heat else 0.
  targets.wreck=s.zone*damp*.55*(1.-smoothstep(3.,21.,wreck))
  if s.zone<=0.: targets.thunder=0.

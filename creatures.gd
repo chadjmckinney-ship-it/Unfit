@@ -3,6 +3,7 @@ extends Node3D
 # Every creature spends wind to flee or lunge. At zero it is helpless for WINDED seconds.
 
 const WINDED=6.
+const GrimmawVoice=preload("res://grimmaw_voice.gd")
 const HEATER_RING=8.
 # Spawn distances are relative to the player. Navigation follows the terrain rim.
 const HERD=3
@@ -90,6 +91,7 @@ class Creature extends CharacterBody3D:
  var push=Vector3.ZERO
  var flared=false
  var growl=0.
+ var calls:GrimmawVoice
  # Shardbacks: the boulder it digs at, seconds since it heard mining and since its state changed, whether it has
  # made up its mind, how much of a roll is left, and how far over onto its back it is
  var home=null
@@ -137,6 +139,7 @@ var rng=RandomNumberGenerator.new()
 var voice=AudioStreamPlayer.new()
 # Carries direction only; sound() sets the loudness
 var far_voice=AudioStreamPlayer3D.new()
+var distant_call=AudioStreamPlayer.new()
 var sounds={}
 
 func setup(game):
@@ -146,11 +149,11 @@ func setup(game):
  add_child(far_voice)
  far_voice.attenuation_model=AudioStreamPlayer3D.ATTENUATION_DISABLED
  far_voice.max_polyphony=3
- # Low, sliding tones made here so the game needs no sound files
- sounds.howl=tone(2.4,func(u): return 150.+190.*sin(PI*min(1.,u*1.25)),.5,.05)
- sounds.growl=tone(1.,func(u): return 62.+20.*u,.6,.45)
+ # First dusk has no hunter yet. Keep its distant call separate from player impacts.
+ add_child(distant_call)
+ distant_call.stream=GrimmawVoice.CLIPS.night
+ distant_call.volume_db=linear_to_db(.46)
  sounds.thud=tone(.16,func(u): return 130.-90.*u,.7,.3)
- sounds.rise=tone(CROUCH,func(u): return 58.+95.*u*u,.85,.4)
  sounds.stab=tone(.13,func(u): return 210.-150.*u,.9,.5)
  sounds.whiff=tone(.16,func(u): return 420.-180.*u,.16,.9)
  sounds.clang=tone(.28,func(u): return 760.-60.*u,.5,.12)
@@ -179,7 +182,7 @@ func tone(secs,pitch,loud,rough):
  return a
 func sound(id,at=null):
  var near=1.
- if at!=null: near=clampf(1.-at.distance_to(g.pos)/38.,.5 if id=="howl" else .05,1.)
+ if at!=null: near=clampf(1.-at.distance_to(g.pos)/38.,.05,1.)
  var from=voice if at==null else far_voice
  if at!=null: far_voice.position=at+Vector3.UP
  from.stream=sounds[id]
@@ -248,6 +251,8 @@ func sculpted(c,kind):
 
 func draw_grimmaw(c):
  var w=g.world
+ c.calls=GrimmawVoice.new()
+ c.add_child(c.calls)
  sculpted(c,"grimmaw")
  # Two pairs: big ones under the brow, small ones further down the snout
  for s in [-1,1]:
@@ -427,7 +432,7 @@ func tick(dt):
  if night:
   if day_num==0 and not howled and clock>DUSK+22.:
    howled=true
-   sound("howl")
+   distant_call.play()
    g.say("That was a Grimmaw. The survey lost two teams to them. It would like you to know it can smell the stew.",9.)
   if day_num>=1:
    if night_day!=day_num:
@@ -459,6 +464,7 @@ func tick(dt):
   elif c.kind=="shardback": shards.run(c,dt,night)
   elif c.kind in Life.KINDS: life.run(c,dt,night)
   else: run_grimmaw(c,dt,night)
+  if c.calls: c.calls.tick(c,dt,g.pos)
   settle(c,dt)
   animate(c,dt)
  for c in all:
@@ -471,7 +477,7 @@ func tick(dt):
   for c in all:
    if (hunting(c) or life.menacing(c)) and c.position.distance_to(g.pos)<26.:
     growl_wait=25.
-    sound("growl",companion.position)
+    companion.calls.call_out("growl")
     g.say(pet_name+" is growling at something out there.",3.5,"SUIT   /   MOTION")
     break
 
@@ -533,7 +539,7 @@ func spawn_hunter():
   met=true
   g.say("Large heat signature, circling. Survey guidance on Grimmaws is four words long. Do not approach. Do not feed.",8.)
  else: g.say("Grimmaw, "+bearing(p)+" of you. It is coming in.",4.,"SUIT   /   MOTION")
- sound("howl",p)
+ c.calls.call_out("night")
  return true
 func clear_wild(bodies=true):
  # A new day changes the Basin's animals over. The Capwood's come and go by themselves.
@@ -551,6 +557,7 @@ func wear(c,amount):
   c.wind=0.
   c.state="winded"
   c.t=WINDED
+  if c.calls: c.calls.call_out("winded")
   if not c.pet: g.say(("Fleetling" if c.kind=="fleetling" else "Grimmaw")+" is winded. "+("Now." if c.kind=="fleetling" else ("Strike, or offer it a haunch." if g.food.pantry.haunch>0 else "Now.")),2.5,"SUIT   /   MOTION")
   return true
  return false
@@ -725,7 +732,7 @@ func run_grimmaw(c,dt,night):
      c.state="crouch"
      c.t=CROUCH
      c.bored=0.
-     sound("rise",c.position)
+     c.calls.call_out("crouch")
      if not c.foe and not g.combat.taught:
       g.combat.taught=true
       g.say("It’s winding up to lunge. Hold right mouse to block. With it held, Space dodges the way you’re moving.",7.)
@@ -734,6 +741,7 @@ func run_grimmaw(c,dt,night):
    turn(c,flat(to),dt)
    if c.t<=0.:
     c.state="lunge"
+    c.calls.call_out("lunge")
     c.t=.55
     c.struck=false
     c.goal=flat(to)
@@ -801,7 +809,7 @@ func roam(c,dt,d):
  if d<WARN and not safe_ground(g.pos) and can_reach(c,g.pos):
   c.state="warn"
   c.t=3.5
-  sound("growl",c.position)
+  c.calls.call_out("growl")
   g.say("Grimmaw, "+bearing(c.position)+". It has seen you. Back away, or be ready.",3.5,"SUIT   /   MOTION")
   return
  if c.t<=0.:
@@ -822,7 +830,7 @@ func prowl(c,hearth,at,dt):
  c.stare-=dt
  if c.growl<=0.:
   c.growl=rng.randf_range(9.,15.)
-  sound("growl",c.position)
+  c.calls.call_out("growl")
  var out=c.position-hearth
  out.y=0.
  var r=out.length()
@@ -943,7 +951,7 @@ func draw_scavenger():
   w.state="scent"
   w.t=40.
   w.lure=c
-  sound("growl",p)
+  w.calls.call_out("growl")
   g.say("Large heat signature, coming straight in. It smelled what you opened.",5.)
   return
 
@@ -977,6 +985,7 @@ func run_pet(c,dt):
    turn(c,to,dt)
    if c.t<=0.:
     c.t=1.5
+    c.calls.call_out("lunge")
     sound("thud",c.position)
     hurt(enemy,10.)
   return
@@ -1041,6 +1050,7 @@ func finish_name():
  pet_name=naming.strip_edges()
  if pet_name=="": pet_name="Grimmaw"
  g.resume_play()
+ if companion: companion.calls.call_out("greeting")
  g.say("You have brought the apex predator indoors. You are asking it who’s a good girl. Its tail is destroying the furniture. Welcome aboard, "+pet_name+".",10.)
  g.save_game()
 
@@ -1101,6 +1111,7 @@ func hurt(c,amount,by=""):
   kill(c)
   if by!="": g.combat.felt(c,by)
   return
+ if c.calls and amount>0.: c.calls.call_out("hurt")
  if by!="": g.combat.felt(c,by)
  if c.kind=="shardback": shards.struck(c)
  elif c.kind in Life.KINDS: life.struck(c)
@@ -1116,7 +1127,8 @@ func kill(c):
  c.ragged=c.kind!="shardback" and c.stoned>=c.max_hp*.5
  if c.kind=="shardback": shards.killed+=1
  c.collision_layer=0
- sound("yelp",c.position)
+ if c.calls: c.calls.call_out("death")
+ else: sound("yelp",c.position)
  if c.kind in Life.KINDS:
   life.died(c)
   return
@@ -1139,6 +1151,7 @@ func interact(c):
  if c.pet:
   if pat_wait<=0.:
    pat_wait=2.
+   c.calls.call_out("greeting")
    c.set_meta("happy",3.)
    var lines=[pet_name+" leans on you with its full weight.",pet_name+" has decided your arm is a chew toy. Gently.",pet_name+" rolls over. The ground shakes.",pet_name+" sneezes. It is not a small sneeze."]
    g.say(lines[rng.randi()%lines.size()],4.,"SUIT   /   MOTION")
@@ -1231,6 +1244,7 @@ func serialize():
   if c.state=="dead" and c.plump: bodies[-1].plump=true
  return {"feeds":feeds,"last_fed":last_fed,"night":night_day,"arrived":maxi(0,arrived-all.filter(hunting).size()),"name":pet_name,"bonded":companion!=null,"howled":howled,"met":met,"skinned":skinned_one,"scraps":scraps_seen,"shards":shards.serialize(),"capwood":life.serialize(),"bodies":bodies}
 func deserialize(d):
+ distant_call.stop()
  for c in all: c.queue_free()
  all=[]
  companion=null
