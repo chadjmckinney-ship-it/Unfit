@@ -159,7 +159,6 @@ func setup(game):
  distant_call.volume_db=linear_to_db(.46)
  sounds.thud=tone(.16,func(u): return 130.-90.*u,.7,.3)
  sounds.whiff=tone(.16,func(u): return 420.-180.*u,.16,.9)
- sounds.clang=tone(.28,func(u): return 760.-60.*u,.5,.12)
  sounds.yelp=tone(.3,func(u): return 620.-260.*u,.35,.04)
  shards.setup(self)
  life.setup(self)
@@ -768,7 +767,6 @@ func run_grimmaw(c,dt,night):
      sound("thud",c.position)
     else:
      var day_was=int(g.elapsed/Clock.DAY)
-     sound("thud",c.position)
      var met_with=g.combat.take(BITE,c.position)
      if met_with=="dodged": c.struck=false
      elif met_with=="parried":
@@ -1115,7 +1113,8 @@ func hurt(c,amount,by=""):
  c.hp-=amount
  if by=="sling": c.stoned+=amount
  c.knock=1.
- sound("stab" if by=="spear" else "thud",c.position)
+ if by=="": sound("thud",c.position)
+ else: g.combat.impact(by,c.position+Vector3.UP)
  if by!="":
   # It feels every hit, but only a parry or its own exhaustion stops a lunge
   c.hold=.07 if by=="spear" else .03

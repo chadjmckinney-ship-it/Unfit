@@ -147,6 +147,7 @@ func dodge(way):
  g.stamina-=DODGE_COST
  dodging=DODGE_TIME
  dodge_wait=DODGE_TIME+.25
+ g.creatures.sound("dodge")
  strike=-1.
  cancel_draw()
  kick=Vector3(-.03,0,-.09*signf(dodge_dir.dot(g.aim.cross(Vector3.UP))))
@@ -255,6 +256,7 @@ func attack():
   cooldown=stats["Attack delay"]
   swing=1.
   strike=MELEE[held].hit
+  g.creatures.sound(g.creatures.weapon_voice.SWINGS[MELEE[held].by])
   return true
  if held==2:
   if g.bag[1]<1:
@@ -302,6 +304,11 @@ func loose():
  g.creatures.sound("bow")
  return true
 
+# Use the weapon that actually connected, including shots still in flight.
+func impact(by,at):
+ var id=g.creatures.weapon_voice.IMPACTS.get(by,"thud")
+ g.creatures.sound(id,at)
+
 func land():
  strike=-1.
  if held not in MELEE: return null
@@ -318,7 +325,7 @@ func land():
   if her!=null:
    g.mother.hurt(damage,hit.by,her)
    return g.mother
-  g.creatures.sound("whiff")
+  if hit.by=="spear": g.creatures.sound("miss")
  return c
 
 func fly(dt):
@@ -338,7 +345,9 @@ func fly(dt):
   elif not wall.is_empty() and g.mother.mine(wall.collider):
    g.mother.hurt(s.damage,s.by,{"what":"bark","at":to_local(wall.position)})
    s.life=0.
-  elif not wall.is_empty() and (not struck or from.distance_to(to_local(wall.position))<from.distance_to(struck.position+Vector3.UP*.7)-.7): s.life=0.
+  elif not wall.is_empty() and (not struck or from.distance_to(to_local(wall.position))<from.distance_to(struck.position+Vector3.UP*.7)-.7):
+   impact(s.by,to_local(wall.position))
+   s.life=0.
   elif struck:
    g.creatures.hurt(struck,s.damage,s.by)
    s.life=0.
@@ -361,7 +370,7 @@ func take(amount,from,heavy=false,leak=.5):
  var facing=g.aim.dot(d.normalized())>.3
  var hands=g.pos+Vector3.UP*1.35+g.aim*.9
  if blocking and facing and guard_age<=parry_window() and not heavy:
-  g.creatures.sound("clang")
+  g.creatures.sound("parry")
   burst(hands,"fff0b0",14,4.5)
   kick=Vector3(.02,0,0)
   mark=1.
@@ -376,10 +385,11 @@ func take(amount,from,heavy=false,leak=.5):
   g.stamina-=effort
   amount*=leak if heavy else GUARD_LEAK
   result="blocked"
-  g.creatures.sound("clang")
+  g.creatures.sound("block")
   burst(hands,"ffd489",6)
   kick=Vector3(-.03,0,0)
  else:
+  if amount>0.: g.creatures.sound("damage")
   flash=1.
   kick=Vector3(-.07,0,.07*(1. if g.aim.cross(Vector3.UP).dot(d)<0. else -1.))
  health-=amount
@@ -413,6 +423,7 @@ func down():
 
 func serialize(): return {"health":health,"held":held,"taught":taught}
 func deserialize(d):
+ g.creatures.weapon_voice.silence()
  cancel_draw()
  strike=-1.
  swing=0.

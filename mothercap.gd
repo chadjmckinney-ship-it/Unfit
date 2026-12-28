@@ -700,7 +700,7 @@ func hurt(amount,by,hit):
  if by=="spear": g.combat.freeze=.07
  if hit.what=="limb":
   # Stuck fast, and she feels it: enough of that and she opens
-  g.creatures.sound("thud")
+  g.combat.impact(by,at)
   g.combat.burst(at,"c98a4a",9)
   hacks+=1
   wound(amount*.5)
@@ -710,7 +710,7 @@ func hurt(amount,by,hit):
    body.hurt(1.)
    go("open",OPEN[stage()])
   return
- g.creatures.sound("stab" if by=="spear" else "thud")
+ g.combat.impact(by,at)
  g.combat.burst(at,"ffb648",12,4.2)
  body.hurt(clampf(amount/24.,.45,1.2))
  wound(amount)
@@ -730,7 +730,7 @@ func finish(by,at):
  g.combat.mark=1.
  g.combat.mark_big=true
  if by=="spear": g.combat.freeze=.09
- g.creatures.sound("stab" if by=="spear" else "thud")
+ g.combat.impact(by,at)
  g.combat.burst(at,"ffb648",20,5.)
  body.hurt(1.2)
  sound("last")

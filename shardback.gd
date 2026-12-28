@@ -293,7 +293,6 @@ func roll(c,to,d,dt):
  if not c.struck and d<BODY+.5 and absf(g.pos.y-c.position.y)<1.1:
   c.struck=true
   var today=int(g.elapsed/h.Clock.DAY)
-  h.sound("thud",c.position)
   var met=g.combat.take(HIT,c.position)
   if int(g.elapsed/h.Clock.DAY)!=today: return # you went down, and the day was cleared
   match met:

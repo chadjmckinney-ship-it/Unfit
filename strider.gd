@@ -656,7 +656,7 @@ func hurt(amount,by,at):
  knock=1.
  g.combat.mark=1.
  g.combat.mark_big=false
- g.creatures.sound("stab" if by=="spear" else "thud")
+ g.combat.impact(by,at)
  if by=="spear": g.combat.freeze=.07
  g.combat.burst(at,"ff8a70" if low() else "a9c7c4",10)
  if state=="down":
