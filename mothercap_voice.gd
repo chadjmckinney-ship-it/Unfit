@@ -1,7 +1,7 @@
 extends Node3D
 # What Old Mother Cap sounds like: old wood, wet gills and one enormous pair of lungs. Her breath, her limbs, the ground and
 # the chips off her plates each have players of their own, so eleven roots at once can't swallow the breath you have to hide from.
-# Her slam and the boom in her blast are Chad's downloads.
+# Her slam, the boom in her blast and the one in her pods are Chad's downloads.
 const CLIPS={
  "wake":preload("res://audio/mothercap/wake.res"),
  "fold":preload("res://audio/mothercap/fold.res"),
@@ -21,9 +21,9 @@ const CLIPS={
 }
 # Loudness beside her, and how far off it carries in metres
 const MIX={"wake":[.8,90.],"fold":[.8,90.],"last":[.95,110.],"sigh":[.7,60.],"crack":[.9,90.],"roar":[.84,120.],"draw":[1.,90.],"blast":[1.15,130.],
- "heave":[.85,55.],"sweep":[.85,55.],"slam":[1.05,80.],"roots":[.75,50.],"burst":[.55,48.],"pop":[.6,40.],"tink":[.6,40.]}
+ "heave":[.85,55.],"sweep":[.85,55.],"slam":[1.05,80.],"roots":[.75,50.],"burst":[.55,48.],"pop":[.68,48.],"tink":[.6,40.]}
 const LIMBS=["heave","sweep"]
-const GROUND=["roots","burst","pop"]
+const GROUND=["roots","burst"]
 var lungs=AudioStreamPlayer3D.new()
 var limbs=[AudioStreamPlayer3D.new(),AudioStreamPlayer3D.new()]
 var hits=AudioStreamPlayer3D.new()
@@ -31,12 +31,16 @@ var chips=AudioStreamPlayer3D.new()
 # A cap breaking, so the groan right behind it doesn't cut it off
 var breaks=AudioStreamPlayer3D.new()
 var earth=[]
+# Five pods can come down inside half a second, and each boom outlasts a ring of roots
+var pods=[]
 var limb_i=0
 var earth_i=0
+var pod_i=0
 var rng=RandomNumberGenerator.new()
 
 func _init():
  for i in 6: earth.append(AudioStreamPlayer3D.new())
+ for i in 5: pods.append(AudioStreamPlayer3D.new())
  hits.max_polyphony=2
  for player in players():
   player.attenuation_model=AudioStreamPlayer3D.ATTENUATION_DISABLED
@@ -51,6 +55,9 @@ func say(id,at,pace=1.):
  elif id in GROUND:
   earth_i=(earth_i+1)%earth.size()
   player=earth[earth_i]
+ elif id=="pop":
+  pod_i=(pod_i+1)%pods.size()
+  player=pods[pod_i]
  elif id=="slam": player=hits
  elif id=="tink": player=chips
  elif id=="crack": player=breaks
@@ -60,6 +67,6 @@ func say(id,at,pace=1.):
  player.volume_db=linear_to_db(MIX[id][0])
  player.max_distance=MIX[id][1]
  player.play()
-func players(): return [lungs,hits,chips,breaks]+limbs+earth
+func players(): return [lungs,hits,chips,breaks]+limbs+earth+pods
 func hush():
  for player in players(): player.stop()

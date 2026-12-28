@@ -379,6 +379,10 @@ func voices():
  for i in 11: m.sound("burst",g.pos)
  for id in ["slam","tink","pop","heave","sweep","roots"]: m.sound(id,g.pos)
  assert(v.lungs.stream==v.CLIPS.draw and v.lungs.playing)
+ # Five pods at once are five booms, and roots coming up under them take none away
+ for i in 5: m.sound("pop",g.pos)
+ for i in 11: m.sound("burst",g.pos)
+ assert(v.pods.all(func(p): return p.playing and p.stream==v.CLIPS.pop))
  m.blast()
  assert(v.lungs.stream==v.CLIPS.blast)
  # Her last cap breaking is heard under the groan that follows it
