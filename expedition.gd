@@ -398,6 +398,7 @@ func arrive(at,rec):
  focus={}
  g.set_player_pos(at)
  g.strider.calm()
+ g.mother.calm()
  g.combat.shove=Vector3.ZERO
  armed=false
  g.yaw=0.

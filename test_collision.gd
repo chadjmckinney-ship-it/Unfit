@@ -576,12 +576,12 @@ static func verify_encounters(g):
  for at in [Vector3(2.28,1.33,1.69),Vector3(3.96,1.37,1.69),Vector3(3.99,.28,1.69)]:
   assert(ray(g,camp.to_global(at),Vector3.FORWARD*1.4,1).is_empty())
  # Beside the antenna, between roots, between blades, through coral and between fins.
- var gaps=[Vector3(.58,4.5,3),Vector3(1.1,1.2,6),Vector3(0,5.2,9),Vector3(0,6,9),Vector3(0,15,9)]
+ var gaps=[Vector3(.58,4.5,3),Vector3(2.0,1.2,6),Vector3(0,5.2,9),Vector3(0,6,9),Vector3(0,15,9)]
  for i in 5:
   var root=fixtures[i]
   var hit=ray(g,root.to_global(Vector3(0,1.75,10)),Vector3.FORWARD*20.,1)
   assert(hit and hit.collider.get_parent()==root,"Missing encounter collision %d"%i)
-  assert(ray(g,root.to_global(gaps[i]),Vector3.FORWARD*(2.95 if i==1 else 18.),1).is_empty(),"Blocked encounter gap %d"%i)
+  assert(ray(g,root.to_global(gaps[i]),Vector3.FORWARD*(4.9 if i==1 else 18.),1).is_empty(),"Blocked encounter gap %d"%i)
  row.free()
  print("PASS shelter and all four Keeper surfaces and open gaps")
 

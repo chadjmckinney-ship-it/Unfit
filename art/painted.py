@@ -176,7 +176,20 @@ def lay(parts,tall):
         ops.object.mode_set(mode='OBJECT'); me.polygons.foreach_set('select',w); me.update(); ops.object.mode_set(mode='EDIT'); ops.mesh.select_mode(type='FACE')
     for i,q in enumerate(parts):
         pick(own==i)
-        if q.split is not None and (q.even or len(q.F)<13000): ops.uv.unwrap(method='MINIMUM_STRETCH',margin=.0,no_flip=True,iterations=10)   # evener, but slow on big parts
+        if q.split is not None and (q.even or len(q.F)<13000):
+            ops.uv.unwrap(method='MINIMUM_STRETCH',margin=.0,no_flip=True,iterations=10)   # evener, but slow on big parts
+            # One piece it can't solve can spoil the whole lot, so any without room are done again on their own, and failing that the other way
+            w=np.flatnonzero(own==i); f=F[w]; s=np.sort(np.concatenate([f[:,[0,1]],f[:,[1,2]],f[:,[2,0]]]),1); face=np.tile(np.arange(len(w)),3); k=np.lexsort((s[:,1],s[:,0])); same=(s[k][1:]==s[k][:-1]).all(1); g=groups(len(w),face[k][:-1][same],face[k][1:][same],label[w]); full=np.bincount(g,np.linalg.norm(np.cross(P[f[:,1]]-P[f[:,0]],P[f[:,2]]-P[f[:,0]]),axis=1))
+            def lost():
+                ops.object.mode_set(mode='OBJECT'); u=np.empty(len(me.loops)*2); me.uv_layers.active.data.foreach_get('uv',u); u=np.nan_to_num(u,posinf=0,neginf=0).reshape(-1,3,2)[w]; a,b=u[:,1]-u[:,0],u[:,2]-u[:,0]; room=np.bincount(g,np.abs(a[:,0]*b[:,1]-a[:,1]*b[:,0])); lo_,hi_=np.full((len(full),2),9e9),np.full((len(full),2),-9e9); np.minimum.at(lo_,g,u.min(1)); np.maximum.at(hi_,g,u.max(1)); far=(hi_-lo_).max(1); return np.flatnonzero((far<1e-6)|(room<1e-3*far*far))   # squashed to a point or a line
+            def only(c): m=np.zeros(len(F),bool); m[w]=np.isin(g,c); pick(m)
+            bad=lost()
+            if len(bad):
+                for c in bad: only([c]); ops.uv.unwrap(method='MINIMUM_STRETCH',margin=.0,no_flip=True,iterations=10)
+                still=[]
+                for c in lost(): still.append(c); only([c]); ops.uv.unwrap(method='ANGLE_BASED',margin=.0)
+                say("laid out again",len(bad),"of",len(full),"pieces,",len(still),"the other way"); left=lost(); assert not len(left),("pieces with no room on the sheet",left,full[left])
+            ops.object.mode_set(mode='EDIT')
         elif q.split is not None: ops.uv.unwrap(method='ANGLE_BASED',margin=.0)
         else: ops.uv.smart_project(angle_limit=1.2,island_margin=.0,area_weight=.6)
     say("flattened"); pick(np.ones(len(F),bool)); ops.uv.select_all(action='SELECT'); ops.uv.average_islands_scale(); ops.object.mode_set(mode='OBJECT')
@@ -246,6 +259,18 @@ class Sheet:
         png(os.path.join(OUT,name+"_c.png"),c); png(os.path.join(OUT,name+"_r.png"),np.stack([h[...,2],h[...,1],h[...,3],h[...,0]],-1)); say("painted",name)
 def png(path,a):
     a=(np.clip(a,0,1)*255+.5).astype(np.uint8); h,w,k=a.shape; raw=np.concatenate([np.zeros((h,1),np.uint8),a.reshape(h,-1)],1).tobytes(); bit=lambda t,d:struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)); open(path,'wb').write(b'\x89PNG\r\n\x1a\n'+bit(b'IHDR',struct.pack('>IIBBBBB',w,h,8,{3:2,4:6}[k],0,0,0))+bit(b'IDAT',zlib.compress(raw,1))+bit(b'IEND',b''))
+class Skin(Sheet):
+    # Keeps a fifth picture in the paint's alpha, for whatever an animal's own shader needs. Its paint functions return five things
+    def __init__(s,size): Sheet.__init__(s,size); s.X=np.zeros((size,size),np.float32)
+    def paint(s,part,*a):
+        f=part.paint; got=[]
+        def g(p,n): *four,extra=f(p,n); got.append(extra); return four
+        part.paint=g; who,_=s.cover(a[2],a[3]); Sheet.paint(s,part,*a); part.paint=f; y,x=np.nonzero(who>=0); s.X[y,x]=got[0]
+    def save(s,name):
+        Sheet.save(s,name); path=os.path.join(OUT,name+"_c.png"); import subprocess
+        im=bpy.data.images.load(path); im.colorspace_settings.name='Non-Color'; px=np.empty(len(im.pixels),np.float32); im.pixels.foreach_get(px); px=px.reshape(s.n,s.n,4)[::-1].copy(); X=s.X*s.on; W=s.on.astype(np.float32)
+        for _ in range(6): k=W>0; A=sum(np.roll(X*W,d,(0,1)) for d in ((1,0),(-1,0),(0,1),(0,-1))); N_=sum(np.roll(W,d,(0,1)) for d in ((1,0),(-1,0),(0,1),(0,-1))); X=np.where(k,X,A/np.maximum(N_,1)); W=np.maximum(W,(N_>0).astype(np.float32))
+        px[...,3]=X; png(path,px); bpy.data.images.remove(im)
 
 # ---- the finished model ----
 class Animal:

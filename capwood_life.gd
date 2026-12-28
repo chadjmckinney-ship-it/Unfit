@@ -13,6 +13,7 @@ const LIKE={"lanternback":"fleetling","cinderling":"grimmaw","ambermaw":"grimmaw
 # How hard a hit shoves each one, against a Grimmaw
 const LIGHT={"lanternback":.2,"cinderling":1.25,"ambermaw":.04}
 const HEARTH=8.
+const HERS=30.
 const FAR_OFF=140.
 
 # ---- Lanternback ----
@@ -108,6 +109,8 @@ func haze(p):
  var f=field(p)
  return f.x*f.y*smoothstep(-.09,.32,g.world.wilds.cap.habitat.banks.get_noise_2d(p.x+115.,p.z+337.))
 func allowed(p,kind):
+ # Nothing else lives in Old Mother Cap’s clearing
+ if g.world.wilds.distress.dens.has(1) and Vector2(p.x,p.z).distance_to(g.world.wilds.distress.dens[1].p)<HERS: return false
  return not h.warded(p,LIKE[kind],3.) and not h.heater_near(p,HEARTH+3.) and g.world.margin(Vector2(p.x,p.z))>6.
 # Ground that calls a fight off once you are standing on it
 func haven(): return h.warded(g.pos,LIKE.cinderling) or h.heater_near(g.pos,HEARTH)!=null

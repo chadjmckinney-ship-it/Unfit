@@ -314,6 +314,10 @@ func land():
   if at!=null:
    g.strider.hurt(damage,hit.by,at+Vector3.UP*1.2)
    return g.strider
+  var her=g.mother.in_reach(hit.reach)
+  if her!=null:
+   g.mother.hurt(damage,hit.by,her)
+   return g.mother
   g.creatures.sound("whiff")
  return c
 
@@ -326,7 +330,15 @@ func fly(dt):
   s.life-=dt
   var struck=g.creatures.on_path(from,to)
   var wall=space.intersect_ray(PhysicsRayQueryParameters3D.create(to_global(from),to_global(to),3))
-  if not wall.is_empty() and (not struck or from.distance_to(to_local(wall.position))<from.distance_to(struck.position+Vector3.UP*.7)-.7): s.life=0.
+  # Her heart lies in a hollow of her own shell, so it is asked about before the shell is
+  var her=g.mother.on_path(from,to)
+  if her!=null and (wall.is_empty() or g.mother.mine(wall.collider)):
+   g.mother.hurt(s.damage,s.by,her)
+   s.life=0.
+  elif not wall.is_empty() and g.mother.mine(wall.collider):
+   g.mother.hurt(s.damage,s.by,{"what":"bark","at":to_local(wall.position)})
+   s.life=0.
+  elif not wall.is_empty() and (not struck or from.distance_to(to_local(wall.position))<from.distance_to(struck.position+Vector3.UP*.7)-.7): s.life=0.
   elif struck:
    g.creatures.hurt(struck,s.damage,s.by)
    s.life=0.

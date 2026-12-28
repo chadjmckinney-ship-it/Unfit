@@ -57,6 +57,7 @@ var builder=preload("res://build.gd").new()
 var food=preload("res://food.gd").new()
 var combat=preload("res://combat.gd").new()
 var strider=preload("res://strider.gd").new()
+var mother=preload("res://mothercap.gd").new()
 var grader=preload("res://grader.gd").new()
 var creatures=preload("res://creatures.gd").new()
 var beast=null
@@ -279,6 +280,8 @@ func setup_world(key,revision=BASIN.Layout.VERSION):
  creatures.setup(self)
  add_child(strider)
  strider.setup(self)
+ add_child(mother)
+ mother.setup(self)
  weather=preload("res://basin_weather.gd").new()
  world.add_child(weather)
  weather.setup(self)
@@ -292,7 +295,7 @@ func select_world(key:String,revision=BASIN.Layout.VERSION,force=false):
  cap_target=null
  cutting_body=null
  harvest_progress=0.
- for node in [combat.view,combat,grader,strider,creatures,food,builder,rescue,world]:
+ for node in [combat.view,combat,grader,strider,mother,creatures,food,builder,rescue,world]:
   node.free()
  position=Vector3.ZERO
  world=BASIN.new()
@@ -304,6 +307,7 @@ func select_world(key:String,revision=BASIN.Layout.VERSION,force=false):
  grader=preload("res://grader.gd").new()
  creatures=preload("res://creatures.gd").new()
  strider=preload("res://strider.gd").new()
+ mother=preload("res://mothercap.gd").new()
  setup_world(key,revision)
  set_player_pos(world.ground(SPAWN.x,SPAWN.z)+Vector3.UP*.05)
  if menu: menu.apply_prefs()
@@ -573,7 +577,7 @@ func update_camera():
  cam.position=player.position+Vector3.UP*(1.66+sin(bob)*.029)
  cam.h_offset=0.
  cam.v_offset=0.
- cam.rotation=Vector3(pitch,yaw,0)+combat.kick+strider.camera_shake()
+ cam.rotation=Vector3(pitch,yaw,0)+combat.kick+strider.camera_shake()+mother.camera_shake()
 
 func move_player(delta,move,sprint):
  var speed=2.2 if combat.blocking else 4.5
@@ -684,6 +688,8 @@ func find_target():
  prompt=rescue.interaction()
  if prompt!="": return
  prompt=strider.prompt()
+ if prompt!="": return
+ prompt=mother.prompt()
  if prompt!="": return
  beast=creatures.aimed(3.)
  if beast: prompt=creatures.prompt(beast)
@@ -1025,6 +1031,9 @@ func interact():
   strider.interact()
   find_target()
   return
+ if mother.interact():
+  find_target()
+  return
  if beast and creatures.interact(beast):
   find_target()
   return
@@ -1178,6 +1187,7 @@ func _process(delta):
  grader.tick(dt)
  creatures.tick(dt)
  strider.tick(dt)
+ mother.tick(dt)
  weather.veil.slam.tick(self,weather.veil.actor,dt)
  inventory.sync()
  if fallen!="": return
@@ -1225,6 +1235,7 @@ func persist():
  data["capwood"]=world.wilds.cap.serialize()
  data["first_ingot"]=forge.first_ingot
  data["strider"]=strider.serialize()
+ data["mother"]=mother.serialize()
  data["terrain"]=grader.serialize()
  data["weather_release"]=weather.released if weather.released>=0. or not world.rescued else elapsed
  data["world_km"]=world.Wilds.WIDTH_KM
@@ -1292,6 +1303,7 @@ func load_game():
  rescue.restore(data.get("issa"))
  weather.restore(data.get("weather_release"))
  strider.deserialize(data.get("strider"),not data.has("strider") and trip.had_network(data.get("journey")))
+ mother.deserialize(data.get("mother"))
  trip.restore(data.get("journey"))
  world.wilds.cap.restore(world.wilds,data.get("capwood"),last_day_num)
  forge.first_ingot=data.get("first_ingot",false)==true
@@ -1352,6 +1364,13 @@ func verify():
   begin()
   assert(save_game())
   await preload("res://test_bodd_home.gd").verify(self)
+  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+  get_tree().quit()
+  return
+ if "--mother-only" in OS.get_cmdline_user_args():
+  begin()
+  assert(save_game())
+  await preload("res://test_mothercap.gd").new().run(self)
   DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
   get_tree().quit()
   return
@@ -1608,6 +1627,7 @@ func verify():
  await preload("res://test_cinder_sites.gd").verify(self)
  preload("res://test_settlement.gd").verify(self)
  await preload("res://test_capwood_life.gd").new().run(self)
+ await preload("res://test_mothercap.gd").new().run(self)
  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
  print("PASS harvest trees/rocks, pickups, timber/stone build, workbench, gear, build tabs, snapping, dismantle, physics, shelter, heater, beacon, food, creatures, combat, save and reload")
  get_tree().quit()

@@ -29,9 +29,11 @@ static func build(wild,data,at,rec):
    2: stormback(w,root)
    3: undertow(w,root)
    4: warden(w,root)
-  data.blocks.append(Vector3(p.x,3.7,p.y))
- if not breakwater: Collision.attach(body,Collision.from_model(root))
+  data.blocks.append(Vector3(p.x,6.7 if rec.region==1 else 3.7,p.y))
+ if rec.keeper and rec.region==1: Collision.attach(body,preload("res://mothercap_body.gd").solid())
+ elif not breakwater: Collision.attach(body,Collision.from_model(root))
  data.encounter=root
+ if rec.keeper and rec.region==1: preload("res://mothercap_grove.gd").plant(wild,data,at,rec)
  # Attach after collecting static faces so the rest pose never blocks movement.
  if breakwater:
   w.lamp(root,Vector3(.82,2.05,3.85),"ffedce",1.3,2.4)
@@ -86,41 +88,9 @@ static func shelter(w,n,r):
  w.orb(n,Vector3.UP*10.4,Vector3.ONE*.46,AMBER,4.)
  w.lamp(n,Vector3.UP*10.52,AMBER,3.,6.)
 
-static func mother(w,n):
- # Resting colony cradled in its root legs, with three mature fruiting bodies.
- var bark="543039"
- var gill="ff9762"
- w.orb(n,Vector3(0,2.6,0),Vector3(6.,5.6,5.3),bark)
- for i in 10:
-  var leg=w.group(n,Vector3.ZERO)
-  leg.rotation.y=TAU*i/10.
-  var knee=Vector3(.52,3.7+.55*sin(i*3.),3.28)
-  var toe=Vector3(-.37,-.18,4.55+.5*cos(i*5.))
-  w.rod(leg,Vector3(0,2.1,1.3),knee,.52,bark)
-  w.rod(leg,knee,toe,.32,"84443b")
-  w.orb(leg,knee,Vector3(1.34,1.76,1.29),"ad5140")
-  for j in 3:
-   w.orb(leg,knee+Vector3(-.27+.28*j,.32+.21*sin(j),.56),Vector3(.18,.3,.18),gill,1.1)
- for side in [-1.,1.]:
-  for j in 3:
-   var pos=Vector3(side*(.46+.53*j),2.45+.23*j,2.45-.16*j)
-   w.orb(n,pos,Vector3(.64,.59,.53),"301e33")
-   w.orb(n,pos+Vector3(0,0,.2),Vector3(.44,.14,.17),"ffbc51",2.5)
- for i in 3:
-  var crown=w.group(n,[Vector3(0,3.,-1.3),Vector3(-2.,2.8,1.),Vector3(2.2,2.7,.45)][i])
-  crown.rotation.z=[.06,.39,-.29][i]
-  crown.scale=Vector3.ONE*[1.3,.74,.89][i]
-  w.taper(crown,Vector3.UP*2.42,.72,1.,5.1,"98514a",0.,14)
-  w.orb(crown,Vector3.UP*4.74,Vector3(6.9,1.1,6.9),"af4936",.35)
-  for j in 26:
-   var ray=w.group(crown,Vector3.ZERO)
-   ray.rotation.y=TAU*j/26.
-   w.rod(ray,Vector3(0,4.06,.58),Vector3(0,4.64,3.47),.063,gill,1.45)
-   w.orb(ray,Vector3(0,4.93,3.25),Vector3(.97,.6+.17*sin(j*3.),1.06),BONE)
-   if j%3==0: w.orb(ray,Vector3(0,5.61,2.41),Vector3(.55,.34,.63),"fff0ba")
-  w.orb(crown,Vector3.UP*5.02,Vector3(7.21,1.61,7.21),"e1b385")
-  w.orb(crown,Vector3.UP*5.49,Vector3(4.87,1.19,4.87),"f1d2a7")
-  w.lamp(crown,Vector3(0,3.36,1.8),gill,2.,6.)
+static func mother(_w,n):
+ # Asleep among the trees, facing whoever comes up the slope to her
+ n.add_child(preload("res://mothercap_body.gd").new())
 
 static func stormback(w,n):
  w.orb(n,Vector3(0,1.96,0),Vector3(5.6,4.1,8.1),"453042")

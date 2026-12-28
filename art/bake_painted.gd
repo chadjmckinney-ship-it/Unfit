@@ -3,7 +3,7 @@ extends SceneTree
 # with simpler versions for distance and the skin kept inside the model.
 # Run: godot --headless --path . -s art/bake_painted.gd -- <folder> <name>...
 # How many times the bare-muscle texture repeats in a metre once the hide is off
-const REPEAT={"grimmaw":2.1,"strider":1.3,"relay":1.,"fleetling":3.,"shardback":4.2,"shardback_ball":4.2,"shell_guard":4.2,"ambermaw":1.6}
+const REPEAT={"grimmaw":2.1,"strider":1.3,"relay":1.,"fleetling":3.,"shardback":4.2,"shardback_ball":4.2,"shell_guard":4.2,"ambermaw":1.6,"mothercap":1.}
 func _init():
  var from=OS.get_cmdline_user_args()[0]
  for name in Array(OS.get_cmdline_user_args()).slice(1):
@@ -67,6 +67,46 @@ func _init():
    true_+=(P[ids[i+1]]-P[ids[i]]).cross(P[ids[i+2]]-P[ids[i]]).length()
   mesh.set_meta("metre",sqrt(flat_/true_))
   mesh.set_meta("lod_count",im.get_surface_lod_count(0))
+  if name=="mothercap":
+   # What you bump into: a lighter cut of the same shape, without the lids that turn
+   var light=ids
+   for i in im.get_surface_lod_count(0):
+    if im.get_surface_lod_indices(0,i).size()/3>9000: light=im.get_surface_lod_indices(0,i)
+   var solid=PackedVector3Array()
+   for i in range(0,light.size(),3):
+    if a[Mesh.ARRAY_TEX_UV2][light[i]].x>2.5: continue
+    for k in 3: solid.append(P[light[i+k]])
+   mesh.set_meta("solid",solid)
+   # The plates turn, so each is a dozen small blocks fitted to it, kept with the bone that carries them
+   var plates={}
+   for b in d.bones.size():
+    if not d.bones[b][0].begins_with("lid"): continue
+    var mine=PackedVector3Array()
+    for i in n:
+     if a[Mesh.ARRAY_TEX_UV2][i].x>2.5 and a[Mesh.ARRAY_BONES][i*4]==b: mine.append(P[i])
+    var box=AABB(mine[0],Vector3.ZERO)
+    for v in mine: box=box.expand(v)
+    var cells={}
+    for v in mine:
+     var u=(v-box.position)/box.size
+     var cell=Vector2i(mini(3,int(u.x*4.)),mini(3,int(u.y*4.)))
+     if not cells.has(cell): cells[cell]=PackedVector3Array()
+     cells[cell].append(v)
+    var blocks=[]
+    for cell in cells.values():
+     var hull={}
+     for k in 34:
+      var h=1.-2.*(k+.5)/34.
+      var way=Vector3(cos(k*2.39996)*sqrt(1.-h*h),h,sin(k*2.39996)*sqrt(1.-h*h))
+      var far=cell[0]
+      for v in cell:
+       if v.dot(way)>far.dot(way): far=v
+      hull[far]=true
+     if hull.size()>3: blocks.append(PackedVector3Array(hull.keys()))
+    plates[d.bones[b][0]]=blocks
+   mesh.set_meta("plates",plates)
+   print("PLATES ",plates.values().map(func(v): return v.size()))
+   print("SOLID ",solid.size()/3)
   # Kept as pictures: a texture comes out empty when saved without a screen
   mesh.set_meta("skin",skin)
   var steps=[]

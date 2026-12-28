@@ -102,6 +102,8 @@ func prompt():
  if not rec: return ""
  if g.rescue.cook.can_take(rec): return "E    Recover filter organ"
  if by_bodd(rec) and g.rescue.cook.stage==g.rescue.cook.READY: return "E    Fit respirator and escort Bodd"
+ # Once you know whose ground it is, E there is hers
+ if rec.keeper and rec.region==1 and (found.has(1) or g.mother.busy()): return ""
  if rec.keeper: return "E    Inspect "+layout().KEEPERS[rec.region]+" territory"
  if by_bodd(rec) or contacted.has(rec.region): return "E    Talk to "+layout().SURVIVORS[rec.region]
  return "E    Answer shelter intercom"
@@ -120,6 +122,7 @@ func clue(r):
 func interact():
  var rec=near()
  if not rec: return false
+ if rec.keeper and prompt()=="": return false
  var r=rec.region
  if g.rescue.cook.can_take(rec):
   found[r]=true
