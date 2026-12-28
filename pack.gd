@@ -97,6 +97,7 @@ func open(storage=null):
  inv=g.inventory
  inv.sync()
  box=storage
+ if g.weather.audio: g.weather.audio.workshop.lid(box,true)
  turning=false
  tab=0
  filter=0
@@ -145,6 +146,7 @@ func notify(msg):
 func close():
  title.release_focus()
  search.release_focus()
+ if g.weather.audio: g.weather.audio.workshop.lid(box,false)
  box=null
  inv.tidy()
  hide()
@@ -371,6 +373,7 @@ func transfer(ref,j=-1):
    notify("Use a log rack for this wood." if item in ["timber","cinderwood"] else "Use a stone pile or bin.")
    return
  if inv.transfer(box,ref[0]=="box",ref[1],j):
+  if ref[0]=="pack" and g.weather.audio: g.weather.audio.workshop.deposit(box)
   selected=[]
   save()
  else: notify("No room or incompatible storage.")
@@ -410,6 +413,7 @@ func click(ref,double_click):
    save("Stacks sorted and merged")
   "bulk":
    var changed=inv.bulk(box,key=="take")
+   if changed and key=="store" and g.weather.audio: g.weather.audio.workshop.deposit(box)
    selected=[]
    save("Transferred what fits" if changed else "No matching stacks or room")
   "distress": g.trip.radio.select(key)

@@ -2,6 +2,7 @@ extends "res://scroll_menu.gd"
 
 const LIMIT=20
 const SECONDS=60.
+const PULSE_RATE=3.7
 const ORE=3
 const FUEL=2
 const ICE=Color("88ffe2")
@@ -62,11 +63,13 @@ func tick(g,inspecting=0.):
    var done=mini(rec.queued,1+floori((g.elapsed-rec.due)/SECONDS))
    rec.queued-=done
    rec.ready+=done
+   if g.weather.audio and g.weather.audio.workshop.audible(g,rec.pos):
+    g.weather.audio.workshop.play_at("Alloy",rec.pos+Vector3.UP*.8)
    rec.due=rec.due+done*SECONDS if rec.queued else 0.
    light(rec)
    if rec==station: refresh()
   if rec.queued and rec.pos.distance_squared_to(g.pos)<1600.:
-   var pulse=.5+.5*sin((rec.due-g.elapsed)*3.7)
+   var pulse=.5+.5*sin((rec.due-g.elapsed)*PULSE_RATE)
    rec.bellows.scale.y=.69+.31*pulse
    rec.fire.get_node("Glow").light_energy=.58+.32*pulse+.09*sin((rec.due-g.elapsed)*33.)
 
@@ -105,7 +108,9 @@ func enqueue(maximum):
  if available==0: return
  var count=available if maximum else 1
  if not game.inventory.pay({"alloy_ore":count*ORE,"timber":count*FUEL}): return
- if station.queued==0: station.due=game.elapsed+SECONDS
+ if station.queued==0:
+  station.due=game.elapsed+SECONDS
+  if game.weather.audio: game.weather.audio.workshop.play_at("Ignition",station.pos+Vector3.UP*.8)
  station.queued+=count
  light(station)
  notice=""

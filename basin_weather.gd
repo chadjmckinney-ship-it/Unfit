@@ -69,6 +69,7 @@ func restore(value):
   audio.radio.stop()
   audio.harvesting.silence()
   audio.construction.silence()
+  audio.workshop.silence()
  if air: air.revision=-1
  released=float(value) if (value is float or value is int) and is_finite(value) and value>=0. else (0. if w.rescued else -1.)
  last_time=-1.
@@ -232,3 +233,4 @@ func tick(dt):
 func _process(_dt):
  if audio and not audio.players.is_empty():
   audio.quiet(g.mode!="play")
+  audio.workshop.update(g)

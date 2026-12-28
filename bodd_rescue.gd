@@ -250,6 +250,9 @@ func work_problem():
  if not on_duty or not stove: return "Assign a stove under Residents."
  return ""
 
+func production_sound(sound):
+ if sound.audible(g,stove.pos): sound.cook(product,stove.pos+Vector3.UP)
+
 func tick(dt):
  if stage==WAITING:
   var body=g.weather.veil.actor

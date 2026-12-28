@@ -238,6 +238,10 @@ func batch(commit=false):
    inv.refresh_model(boxes[i])
  return ""
 
+func production_sound(sound):
+ var bench=g.builder.nearest_piece(bed.pos,station_id(),WALK+.001)
+ if bench and sound.audible(g,bench.pos): sound.craft(recipe(),bench.pos+Vector3.UP,false)
+
 func tick(dt):
  if not bed: return
  sync()
@@ -251,7 +255,9 @@ func tick(dt):
  progress+=dt
  if progress>=INTERVAL:
   progress=0.
-  batch(true)
+  var issue=batch(true)
+  if issue=="" and g.weather.audio and g.mode=="play":
+   production_sound(g.weather.audio.workshop)
 
 func serialize():
  sync()

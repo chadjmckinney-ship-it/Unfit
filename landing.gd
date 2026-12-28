@@ -241,6 +241,9 @@ func craft_recipe(idx):
   say("Need "+need+" for "+r.name+".",3.0,"WORKBENCH")
   return false
  if not inventory.craft_gear(r): return false
+ if weather.audio:
+  var bench=builder.nearest_piece(pos,"workbench",3.2)
+  if bench: weather.audio.workshop.craft(r,bench.pos+Vector3.UP)
  if r.has("line"):
   say(r.line,7.)
  else: say("Crafted "+r.name+"  /  "+r.desc,5.5,"WORKBENCH")
@@ -850,6 +853,9 @@ func cook_food(d,count=1):
  var station=near_fixture()
  if station!=provisions.station or d not in provisions.rows: return
  if food.cook(d,station,count):
+  if weather.audio:
+   var stove=builder.nearest_piece(pos,station,3.5)
+   if stove: weather.audio.workshop.cook(d.id,stove.pos+Vector3.UP)
   var quantity="  ×%d"%count if count>1 else ""
   var line=food.cooking_line(d)
   if line!="": say(line,7.)
@@ -1136,6 +1142,7 @@ func press_fruit(rec):
  var need=food.def("juice").need
  if inventory.pay(need,"juice",1):
   builder.kitchen.squeeze(rec.node)
+  if weather.audio: weather.audio.workshop.squeeze(rec.pos+Vector3.UP*.7)
   say("Pressed %d capfruits into 1 juice. Find it under Drinks in your pack."%need.capfruit,3.,"SUIT   /   PACK")
   save_game()
  elif inventory.stash("capfruit")<need.capfruit: say("The press needs %d capfruits. They grow beside trees in the basin."%need.capfruit,4.)
