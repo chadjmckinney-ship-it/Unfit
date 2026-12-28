@@ -269,6 +269,7 @@ func attack():
   var dir=-g.cam.global_basis.z
   ball.position=to_local(g.cam.global_position)+dir*.5
   shots.append({"node":ball,"by":"sling","damage":Gear.STATS.sling.Damage,"vel":dir*34.+Vector3.UP*.8,"life":2.5})
+  g.creatures.sound("sling")
   return true
  return false
 
@@ -298,7 +299,7 @@ func loose():
  shaft.basis=Basis.looking_at(dir)*Basis(Vector3.RIGHT,-PI*.5)
  shots.append({"node":shaft,"by":"arrow","damage":roundi(lerpf(ammo.min,ammo.max,power)),
   "vel":dir*lerpf(22.,54.,power)+Vector3.UP*.85,"life":3.})
- g.creatures.sound("whiff")
+ g.creatures.sound("bow")
  return true
 
 func land():

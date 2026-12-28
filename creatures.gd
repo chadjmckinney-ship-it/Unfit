@@ -140,12 +140,14 @@ var voice=AudioStreamPlayer.new()
 # Carries direction only; sound() sets the loudness
 var far_voice=AudioStreamPlayer3D.new()
 var distant_call=AudioStreamPlayer.new()
+var weapon_voice=preload("res://weapon_voice.gd").new()
 var sounds={}
 
 func setup(game):
  g=game
  rng.seed=g.world.layout.stream(77123)
  add_child(voice)
+ add_child(weapon_voice)
  add_child(far_voice)
  far_voice.attenuation_model=AudioStreamPlayer3D.ATTENUATION_DISABLED
  far_voice.max_polyphony=3
@@ -154,7 +156,6 @@ func setup(game):
  distant_call.stream=GrimmawVoice.CLIPS.night
  distant_call.volume_db=linear_to_db(.46)
  sounds.thud=tone(.16,func(u): return 130.-90.*u,.7,.3)
- sounds.stab=tone(.13,func(u): return 210.-150.*u,.9,.5)
  sounds.whiff=tone(.16,func(u): return 420.-180.*u,.16,.9)
  sounds.clang=tone(.28,func(u): return 760.-60.*u,.5,.12)
  sounds.yelp=tone(.3,func(u): return 620.-260.*u,.35,.04)
@@ -181,6 +182,9 @@ func tone(secs,pitch,loud,rough):
  a.data=data
  return a
 func sound(id,at=null):
+ if weapon_voice.CLIPS.has(id):
+  weapon_voice.play(id,at)
+  return
  var near=1.
  if at!=null: near=clampf(1.-at.distance_to(g.pos)/38.,.05,1.)
  var from=voice if at==null else far_voice

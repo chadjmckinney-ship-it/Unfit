@@ -151,6 +151,34 @@ func verify(g):
  assert(inv.total(inv.slots,"arrow")==12 and inv.select_arrow("arrow") and f.arrows()==12)
  print("PASS Wooden and alloy arrows, inventory, damage, empty selection, switch, legacy and new saves")
  print("PASS Bow cancellation, full draw, single arrow payment, projectile hit and empty pack")
+ var noise=g.creatures.weapon_voice
+ for clip in noise.CLIPS.values(): assert(clip.mix_rate==48000 and not clip.stereo and clip.loop_mode==AudioStreamWAV.LOOP_DISABLED)
+ noise.release.stream=null
+ noise.hit.stream=null
+ var had=g.bag[1]
+ g.bag[1]=2
+ f.held=2
+ f.cooldown=0.
+ assert(f.attack() and noise.release.stream==noise.CLIPS.sling)
+ g.bag[1]=had
+ for shot in f.shots: shot.node.queue_free()
+ f.shots.clear()
+ f.held=f.BOW
+ f.cooldown=0.
+ g.stamina=60.
+ assert(f.attack())
+ f.tension=1.
+ assert(f.loose() and noise.release.stream==noise.CLIPS.bow)
+ for shot in f.shots: shot.node.queue_free()
+ f.shots.clear()
+ # A spear hit is heard from where it lands, and nothing the animal does can cut it short
+ assert(noise.hit.stream==null)
+ c.hp=200.
+ g.creatures.hurt(c,1.,"spear")
+ assert(noise.hit.stream==noise.CLIPS.stab and noise.hit.position.distance_to(c.position)<1.1)
+ g.creatures.sound("thud",c.position)
+ assert(noise.hit.stream==noise.CLIPS.stab and g.creatures.far_voice.stream==g.creatures.sounds.thud)
+ print("PASS Bow, sling and spear sounds: each plays its own, and a cry can't swallow a hit")
  await g.get_tree().create_timer(.35).timeout
 
 func click(g,button,pressed):
