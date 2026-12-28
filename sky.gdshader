@@ -1,5 +1,6 @@
 shader_type sky;
 uniform float day = 1.0;
+uniform float veil = 0.;
 uniform vec4 weather = vec4(0.0);
 uniform float basin = 1.;
 uniform float clock = 0.;
@@ -95,6 +96,17 @@ void sky(){
   float bolt=abs(side+.26*h+jag);
   float light=exp(-bolt*390.)*smoothstep(.65,.98,angle)*(1.-smoothstep(.23,.43,h));
   col+=vec3(.63,.8,1.)*weather.y*(.24+pow(max(angle,0.),9.)+light*4.);
+ }
+ // The scattering front rolls overhead, then closes the remaining
+ // gaps above the horizon. Use the existing sky noise on every preset.
+ if(veil>0.){
+  float billow=thick*.72+wisps*.28;
+  float front=smoothstep(.0,.62,veil*1.43-.68+.46*h+.26*(billow-.5));
+  float shadow=mix(veil,front,.65);
+  vec3 rim=mix(vec3(.019,.047,.078),vec3(.043,.133,.141),billow);
+  vec3 spores=mix(rim,vec3(.004,.009,.026),smoothstep(.0,.74,h)*(.62+.38*w));
+  spores+=vec3(.075,.038,.011)*smoothstep(.48,.82,billow)*(1.-h);
+  col=mix(col,spores,shadow);
  }
  COLOR=col;
 }

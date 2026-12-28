@@ -18,6 +18,7 @@ static func verify(g):
    first[id]=t
   elif id==5: cold_rain=t
  assert(first.size()==7 and cold_rain>0.)
+ verify_veil(g)
  verify_roofs(g)
  g.set_player_pos(g.world.ground(0.,35.))
  s.released=-1.
@@ -73,6 +74,46 @@ static func verify(g):
  g.shelter=g.builder.shelter_state(g.pos)
  s.tick(0.)
  print("PASS 7 forecasts, clear opening, smooth fronts, heat, shelter, insulation and Basin boundary")
+
+# Exercise the same pose data as the streamed body, including the time
+# between breaths. These tests also run before the animated den is installed.
+static func verify_veil(g):
+ var v=g.weather.veil
+ var body={"awake":0.,"spent":0.,"heart":1.,"caps":Vector3.ONE,"lungs":-1.}
+ v.update(5.,0.,body)
+ assert(v.strength==0.)
+ body.awake=1.
+ body.lungs=1.
+ v.update(5.,0.,body)
+ assert(v.strength==0.)
+ body.lungs=-1.
+ v.update(v.COVER_TIME*.5,10.,body)
+ assert(is_equal_approx(v.strength,.5))
+ body.lungs=0.
+ v.update(v.COVER_TIME*.5,v.FULL,body)
+ assert(v.strength==1.)
+ body.lungs=1.
+ body.caps=Vector3(1,0,1)
+ v.update(1.,0.,body)
+ assert(v.strength==1. and v.inhale==1. and is_equal_approx(v.light,2./3.))
+ body.caps=Vector3(1,0,0)
+ v.update(1.,(v.FULL+v.EDGE)*.5,body)
+ assert(is_equal_approx(v.strength,.5) and is_equal_approx(v.light,1./3.))
+ v.update(0.,v.EDGE,body)
+ assert(v.strength==0.)
+ for end in [{"spent":1.},{"heart":0.},{"caps":Vector3.ZERO},{"awake":0.},null]:
+  body.lungs=-1.
+  v.update(v.COVER_TIME,0.,body)
+  assert(v.strength==1.)
+  var done=body.merged(end,true) if end else null
+  v.update(v.CLEAR_TIME*.5,0.,done)
+  assert(is_equal_approx(v.strength,.5))
+  v.update(v.CLEAR_TIME*.5,0.,done)
+  assert(v.strength==0. and not v.engaged)
+ v.update(v.COVER_TIME,0.,body)
+ g.weather.restore(g.weather.released)
+ assert(v.strength==0. and v.progress==0. and not v.engaged)
+ print("PASS Old Mother Cap first exhale, range, cap loss, retreat, surrender, death, unload and restore")
 
 # Rain lands on every deck and roof, including building styles added later.
 static func verify_roofs(g):

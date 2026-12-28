@@ -38,6 +38,7 @@ var last_bolt=-1
 var thunder_at=-1.
 var next_frame=0.
 var previous_zone=-1.
+var veil=preload("res://mother_veil.gd").new()
 
 func setup(game):
  g=game
@@ -57,6 +58,7 @@ func setup(game):
   w.env.sky.process_mode=Sky.PROCESS_MODE_REALTIME
 
 func restore(value):
+ veil.reset()
  if air: air.revision=-1
  released=float(value) if (value is float or value is int) and is_finite(value) and value>=0. else (0. if w.rescued else -1.)
  last_time=-1.
@@ -136,6 +138,7 @@ func tick(dt):
  sample(g.elapsed)
  var cap=w.wilds.cap
  cap.tick(g,dt)
+ veil.tick(g,dt)
  if DisplayServer.get_name()=="headless": return
  w.flora.stream(w,Vector2(g.pos.x,g.pos.z))
  w.sync_landscape_origin()
@@ -186,6 +189,7 @@ func tick(dt):
   w.env.fog_sky_affect+=.035*forest
   w.env.ambient_light_energy*=1.-.26*woods
   cap.material.set_shader_parameter("daylight",sun)
+ veil.apply(w,sun,t)
  var sky=w.sky_mat
  sky.set_shader_parameter("weather",Vector4(shade,flash,aurora,meteors))
  sky.set_shader_parameter("clock",fposmod(t,86400.))
