@@ -53,7 +53,7 @@ func fell(tree):
  if away.is_zero_approx(): away=Vector3.FORWARD
  if not tree.has("key"): stump(tree)
  start_fall(tree,away,0.,game.elapsed+Clock.DECAY)
- sound("split",tree.pos)
+ game.harvest_sound("trunk",tree.pos)
 
 func start_fall(tree,away,t,expires):
  var pivot=w.group(self,tree.pos+Vector3.UP*HINGE)
@@ -135,7 +135,7 @@ func impact(fall):
   body.angular_velocity=axis*(1.+offset*2.)+side*.55
  var crown=pivot.position+axis*(tree.height-HINGE)
  burst(crown,Color("65d7df" if tree.has("slices") else "ec7556"),54,3.9)
- sound("crash",pivot.position+axis*2.)
+ game.harvest_sound("impact",pivot.position+axis*2.)
  pivot.queue_free()
  falls.erase(fall)
 
@@ -221,7 +221,7 @@ func collect(record):
  record.taken=true
  var body=record.body
  burst(body.position,Color("efba7a"),22,2.5)
- sound("split",body.position)
+ game.harvest_sound(record.kind,body.position)
  body.collision_layer=0
  body.queue_free()
  return record
@@ -335,15 +335,3 @@ func burst(point,color,count,speed):
  add_child(chips)
  chips.finished.connect(chips.queue_free)
  chips.emitting=true
-
-func sound(kind,point):
- var audio=game.weather.audio
- if not audio or audio.volume<=0.: return
- var player=AudioStreamPlayer3D.new()
- player.stream=audio.bank[kind]
- player.volume_db=linear_to_db(audio.volume)
- player.position=point
- player.unit_size=4.
- add_child(player)
- player.finished.connect(player.queue_free)
- player.play()

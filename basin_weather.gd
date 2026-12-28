@@ -67,6 +67,7 @@ func restore(value):
   audio.score.reset()
   audio.chase.reset()
   audio.radio.stop()
+  audio.harvesting.silence()
  if air: air.revision=-1
  released=float(value) if (value is float or value is int) and is_finite(value) and value>=0. else (0. if w.rescued else -1.)
  last_time=-1.

@@ -592,6 +592,7 @@ func move_player(delta,move,sprint):
   stamina=max(0.,stamina-delta*12.)
  else: stamina+=delta*15*food.stamina_recovery()*world.wilds.cap.recovery()
  stamina=min(stamina,food.max_stamina())
+ var running=speed>4.5
  if inventory.weight>inventory.max_kg() and combat.dodging<=0.: speed*=.65
  speed*=world.wilds.cap.discoveries.traction(world.wilds,pos)
  var horiz=move.normalized()*speed if move.length()>.01 else Vector3.ZERO
@@ -623,6 +624,9 @@ func move_player(delta,move,sprint):
   pos.x=confined.x
   pos.z=confined.y
   player.position=pos+position
+ if weather.audio:
+  var travel=Vector2(player.position.x-prev_pos.x,player.position.z-prev_pos.z)
+  weather.audio.footsteps.advance(self,travel.length() if move.length()>.05 else 0.,running,speed,weather.audio.volume)
  sync_origin(pos)
  if player.is_on_floor() and move.length()>.05:
   bob+=move.length()*speed*delta*1.8
@@ -867,14 +871,28 @@ func find_harvest():
    harvest_target=hrec
    harvest_hit=rhit.position-position
 
+func harvest_sound(kind,point):
+ if weather.audio: weather.audio.harvesting.strike(kind,point)
+
 func update_harvest(dt):
- if strider.work(dt,Input.is_physical_key_pressed(KEY_E)):
+ work_on_target(dt,Input.is_physical_key_pressed(KEY_E))
+ if weather.audio: weather.audio.harvesting.cutting(beam.visible,weather.audio.volume)
+
+func work_on_target(dt,holding):
+ var before=strider.cuts
+ if strider.work(dt,holding):
   harvest_progress=0.
   aim_beam(strider.work_at())
+  if weather.audio and strider.cuts>before:
+   weather.audio.harvesting.dress("strider",before,strider.work_at())
   return
- if creatures.cut(dt,Input.is_physical_key_pressed(KEY_E)):
+ # Use the stage before rewards. A lean Cinderling can skip the meat stage.
+ before=carcass.cuts if is_instance_valid(carcass) else 0
+ if creatures.cut(dt,holding):
   harvest_progress=0.
   aim_beam(creatures.center(carcass))
+  if weather.audio and carcass.cuts>before:
+   weather.audio.harvesting.dress(carcass.kind,before,creatures.center(carcass))
   return
  if building or not harvest_target:
   harvest_progress=0.
@@ -883,7 +901,7 @@ func update_harvest(dt):
  if cutting_body!=harvest_target.body:
   cutting_body=harvest_target.body
   harvest_progress=0.
- var active=(combat.held==0 and not combat.blocking and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)) or (Input.is_physical_key_pressed(KEY_E) and not cutter_only and not target and not beast)
+ var active=(combat.held==0 and not combat.blocking and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)) or (holding and not cutter_only and not target and not beast)
  if not active:
   harvest_progress=max(0.,harvest_progress-dt*2.5)
   beam.visible=false
@@ -927,6 +945,7 @@ func complete_harvest(hrec):
    var cap=world.wilds.cap
    cap.picked[hrec.key]=true
    cap.ore.set_mined(world.wilds,hrec,true)
+   harvest_sound("blackstone",hrec.pos)
   else: world.timber.collect(hrec)
   say(mixed_text(pair),2.8,"SUIT   /   CUTTER")
   save_game()
@@ -944,6 +963,7 @@ func complete_harvest(hrec):
   return
  var amt=harvest_amount(done)
  bag[done.bag_idx]+=amt
+ if done.kind=="rock": harvest_sound("rock",done.pos)
  food.refresh(int(elapsed/Clock.DAY))
  if done.kind=="log" and bag[0]==amt and builder.pieces.size()==0:
   say("Timber +%d. "%amt+"Mine a boulder for stone. Press B, then Tab, and choose Stations to find the workbench.",6.)
@@ -1047,6 +1067,7 @@ func interact():
   var first=not food.seen.has("found_"+kind.food)
   food.seen["found_"+kind.food]=true
   food.gather(target,int(elapsed/Clock.DAY))
+  if target.type!=5: harvest_sound("plant",target.root.position)
   if first and target.type==3: say("Edible, for you. Tab opens your pack. Two of them roasted at a heater go a lot further. Fell the tree and the fruit goes with it.",8.)
   elif first and target.type==4: say("Emberroot. Your skin temperature went up just holding it. Cook it with a haunch at a heater for ember ribs.",7.)
   elif first and target.type==5: say("Three tins of coffee survived reentry. Nothing else in that locker did. I’m told this is the correct priority.",7.)
@@ -1060,7 +1081,9 @@ func interact():
   target.taken=true
   target.root.visible=false
   bag[bi]+=amt
-  if t==1: food.pantry.reed_heart+=1
+  if t==1:
+   food.pantry.reed_heart+=1
+   harvest_sound("plant",target.root.position)
   if t==0 and bag[3]==2: say("Alloy is scarce here. In the Capwood, look for rusty seams. A Frontier Field Forge can turn that ore into alloy.",7.)
   elif t==1 and bag[2]==2: say("Reed fiber is waterproof — good for roofing panels. Save the heart for broth or stew at an Outpost stove.",6.)
   elif t==2 and bag[4]==1: say("Flux crystal — powers heaters, beacons, and tool upgrades.",5.)

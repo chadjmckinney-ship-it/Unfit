@@ -296,6 +296,7 @@ func mine(g,item):
   return
  picked[item.key]=true
  ore.set_mined(g.world.wilds,item,true)
+ g.harvest_sound("ore",item.pos)
  g.say("Alloy ore +%d. Smelt it with timber at a Frontier Field Forge."%amount,4.,"SUIT   /   CUTTER")
  g.save_game()
 
@@ -308,6 +309,7 @@ func collect(g,item):
  if item.id in Forage.REGROW_DAYS:
   regrow_on[item.key]=int(g.elapsed/g.Clock.DAY)+Forage.REGROW_DAYS[item.id]
  set_taken(item,true)
+ g.harvest_sound(item.id,item.pos)
  if item.id=="resin": g.creatures.life.maw.robbed(item.pos)
  g.say("+%d   %s"%[item.amount,g.inventory.defs[item.id].name],2.,"SUIT   /   PACK")
  g.save_game()
