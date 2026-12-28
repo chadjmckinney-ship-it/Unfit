@@ -137,7 +137,9 @@ func run():
 func capwood():
  var life=h.life
  var maw=life.maw
+ var hush=life.hush
  assert(is_equal_approx(Voice.CLIPS.cinderling.rattle[0].get_length(),Life.FLARE))
+ assert(absf(Voice.CLIPS.hushcap.lift[0].get_length()-hush.LIFT)<.001 and is_equal_approx(Voice.CLIPS.hushcap.heave[0].get_length(),hush.DRAW[0]))
  for kind in Voice.CLIPS:
   for id in Voice.CLIPS[kind]: assert(int(id in Voice.BODY)+int(id in Voice.BITS)+int(id in Voice.PAIN)<=1)
   for row in Voice.GOES_ON[kind].values()+Voice.QUIET[kind].values(): assert(Voice.CLIPS[kind].has(row[0]),kind+" has no "+row[0])
@@ -152,14 +154,15 @@ func capwood():
  h.clear_wild()
  # Cinderlings: the first one calls, and the others answer it one after another
  var pack={"at":g.world.ground(0.,-9.),"state":"roam","t":9.,"eyes":0.,"slain":0,"heard":0.,"turn":0.,"spin":1.,"back":0.,"next":9.,"lost":0.,"dull":0.,"from":g.pos,"keen":false}
- life.pack=pack
+ life.packs.append(pack)
  for i in 4:
   var c=h.spawn("cinderling",g.world.ground(-2.+i,-9.))
+  c.lot=pack
   c.slot=i
   c.state="roam"
   c.calls.tick(c,D,g.pos)
- var mates=life.mob()
- life.alarm(mates)
+ var mates=life.mob(pack)
+ life.alarm(pack,mates)
  var answers=[]
  for i in int(1.2/D):
   for c in mates:
@@ -175,7 +178,7 @@ func capwood():
  assert(saying(c.calls,"cinderling","death"))
  print("PASS Cinderling voice: one calls, the pack answers, a rattle exactly as long as the warning")
  h.clear_wild()
- life.pack=null
+ life.packs.clear()
  # Ambermaw: it hardly notices you through whole resin. Then a tree
  var m=h.spawn("ambermaw",g.world.ground(0.,-9.))
  var v=m.calls
@@ -196,4 +199,23 @@ func capwood():
  h.hurt(m,5.,"spear")
  assert(saying(v.pain,"ambermaw","hurt"))
  print("PASS Ambermaw voice: resin that taps, hooves that stop at the tree, all of the crash at once")
+ h.clear_wild()
+ # Hushcap: both swings creak for as long as they are drawn, and a stump breathes only for somebody close
+ var s=h.spawn("hushcap",g.world.ground(0.,-9.))
+ var w=s.calls
+ s.state="stump"
+ w.rest=0.
+ w.tick(s,D,s.position+Vector3(20,0,0))
+ assert(w.stream==null)
+ w.rest=0.
+ w.tick(s,D,s.position+Vector3(5,0,0))
+ assert(saying(w,"hushcap","breath") and w.rest>12.)
+ s.slot=0
+ hush.pull_back(s,Vector3.BACK)
+ assert(saying(w,"hushcap","heave") and is_equal_approx(w.pitch_scale,1.))
+ hush.pull_back(s,Vector3.BACK)
+ assert(is_equal_approx(w.stream.get_length()/w.pitch_scale,hush.DRAW[1]))
+ hush.raise_foot(s,Vector3.BACK)
+ assert(saying(w,"hushcap","lift") and w.pitch_scale==1.)
+ print("PASS Hushcap voice: creaks as long as each swing, and breathing you have to lean in for")
  h.clear_wild()

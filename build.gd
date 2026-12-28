@@ -40,6 +40,9 @@ const BedModel = preload("res://cabin_beds.gd")
 const Filter = preload("res://living_filter.gd")
 const Rod = preload("res://lightning_rod.gd")
 var filter_model = Filter.new()
+const YardModel = preload("res://yard_model.gd")
+const Yard = preload("res://yard.gd")
+var yard_model = YardModel.new()
 const BED_IDS = ["bed", "outpost_bed"]
 var beds = []
 var transit_pads = []
@@ -103,6 +106,9 @@ const PIECES = [
 	{"id": "bed", "name": "Frontier Bed", "short": "FRONTIER BED", "cat": "station", "subcategory": "Settlement", "cost": [2, 0, 2, 0, 0, 0], "snaps": [], "snap_rot": PI / 12.0},
 	{"id":"outpost_bed","name":"Outpost Bed","short":"OUTPOST BED","cat":"station","subcategory":"Settlement","cost":[0,0,0,1,0,2],"parts":{"cinderwood":4,"mycelium_fiber":3},"snaps":[],"snap_rot":PI/12.0},
 	{"id":"living_filter","name":"Living Filter","short":"FILTER","cat":"station","subcategory":"Settlement","cost":[0,0,0,2,0,0],"parts":{"heart_amber":2,"mycelium_fiber":6},"snaps":[],"snap_rot":PI/12.0,"description":"Cleans the air of a closed, roofed room. A minute inside speeds stamina recovery for 15 minutes."},
+	{"id":"heartbed","name":"Heartbed","short":"HEARTBED","cat":"station","subcategory":"Settlement","cost":[0,0,0,0,0,0],"parts":{"heart_amber":1,"hushcap_crown":1,"cinderwood":2},"snaps":[],"snap_rot":PI/12.0,"description":"Grows three wild plants’ worth of capfruit, emberroot, Glowcap, spores or fiber, in any biome."},
+	{"id":"breathing_post","name":"Breathing Post","short":"POST","cat":"station","subcategory":"Settlement","cost":[0,0,0,2,0,0],"parts":{"heart_amber":2,"cinderwood":4,"mycelium_fiber":4},"snaps":[],"snap_rot":PI/12.0,"description":"No spores within 12 m of it, even in a storm. For yards and paths. It gives no Clean Air."},
+	{"id":"feeding_trough","name":"Feeding Trough","short":"TROUGH","cat":"station","subcategory":"Settlement","cost":[0,0,0,0,0,0],"parts":{"shell_plate":2,"cinderwood":2},"snaps":[],"snap_rot":PI/12.0,"description":"Pets you leave at home eat here once a day. A fed one digs, guards or sheds more."},
 	{"id":"chest","name":"Timber Chest","short":"CHEST","cat":"storage","subcategory": "Chests", "cost":[6,0,0,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"16 slots for supplies and gear. Use racks or piles for wood and stone."},
 	{"id":"large_chest","name":"Reinforced Large Chest","short":"LARGE CHEST","cat":"storage","subcategory": "Chests", "cost":[6,0,0,2,0,0],"parts":{"cinderwood":6},"old_cost":[12,0,0,2,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"24 slots for supplies and gear. Use racks or piles for wood and stone."},
 	{"id":"cupboard","name":"Food Cupboard","short":"CUPBOARD","cat":"storage","subcategory": "Food", "cost":[8,0,2,0,0,0],"snaps":[],"snap_rot":PI/12.0,"description":"24 slots for meals, drinks and raw ingredients."},
@@ -781,6 +787,9 @@ func build_visuals(parent, id, is_ghost = false):
 	if id == Rod.ID:
 		Rod.build(self, parent, is_ghost)
 		return
+	if YardModel.has(id):
+		yard_model.build(self, parent, id, is_ghost)
+		return
 	if id == "forge":
 		_init_pbr()
 		forge_model.build(self, parent, is_ghost)
@@ -966,6 +975,8 @@ func build_colliders(body, id):
 	match id:
 		"living_filter":
 			SurfaceCollision.attach(body, filter_model.solid())
+		"heartbed", "breathing_post", "feeding_trough":
+			SurfaceCollision.attach(body, YardModel.solid(id))
 		"forge":
 			if not fitted_shapes.has(id):
 				fitted_shapes[id] = SurfaceCollision.from_faces(forge_model.meshes.Hearth.get_faces())
@@ -1256,7 +1267,8 @@ func _same_slot_group(a, b):
 # What has to happen before a piece can be built at all
 func locked(d):
 	if d.id == "core" and not world.rescued: return "Rescue Issa"
-	if d.id == Filter.ID and not get_parent().mother.won: return "Beat Old Mother Cap"
+	if d.id in [Filter.ID, YardModel.BED, YardModel.POST] and not get_parent().mother.won: return "Beat Old Mother Cap"
+	if d.id == YardModel.TROUGH and get_parent().creatures.pets.all().is_empty(): return "Win over an animal first"
 	return ""
 
 func validate_placement(d, p, rot_y, player_pos, bag):
@@ -1308,8 +1320,8 @@ func validate_placement(d, p, rot_y, player_pos, bag):
 	if d.id in TRANSIT_PADS and transit_model.too_steep(world, d.id, p) and not _on_deck(p):
 		preview_reason = "Too steep here. Level it or lay a foundation"
 		return false
-	if d.id in Storage.SIZES or d.id in ["forge", Filter.ID] or d.id in TRANSIT_PADS or d.id in BED_IDS:
-		var bounds = Filter.ROOM if d.id == Filter.ID else Storage.SIZES.get(d.id, transit_model.PADS[d.id].room if d.id in TRANSIT_PADS else Vector3(1.94, 1.48, 1.45))
+	if d.id in Storage.SIZES or d.id in ["forge", Filter.ID] or YardModel.has(d.id) or d.id in TRANSIT_PADS or d.id in BED_IDS:
+		var bounds = Filter.ROOM if d.id == Filter.ID else YardModel.ROOM[d.id] if YardModel.has(d.id) else Storage.SIZES.get(d.id, transit_model.PADS[d.id].room if d.id in TRANSIT_PADS else Vector3(1.94, 1.48, 1.45))
 		var center = p
 		if d.id in BED_IDS:
 			bounds = BedModel.clearance(d.id)
@@ -1324,7 +1336,7 @@ func validate_placement(d, p, rot_y, player_pos, bag):
 		query.transform = Transform3D(Basis(Vector3.UP, rot_y), to_global(center + Vector3.UP * bounds.y * 0.5))
 		query.collision_mask = 2 | Storage.RACK_TARGET
 		if not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty():
-			preview_reason = "Leave space for the bed" if d.id in BED_IDS else "Leave space for the forge" if d.id == "forge" else "Leave space for the filter" if d.id == Filter.ID else ("Leave space for the pad" if d.id in TRANSIT_PADS else "Leave space for storage")
+			preview_reason = "Leave space for the bed" if d.id in BED_IDS else "Leave space for the forge" if d.id == "forge" else "Leave space for the filter" if d.id == Filter.ID else "Leave space for the " + YardModel.NOUN[d.id] if YardModel.has(d.id) else ("Leave space for the pad" if d.id in TRANSIT_PADS else "Leave space for storage")
 			return false
 	if d.id in kitchen.ROOM:
 		if d.id == "kitchen_rack" and not pieces.any(func(o): return o.id in WALL_FACE and o.sockets.any(func(s): return s.kind == "wall_face" and s.world_pos.distance_to(p) < .02 and absf(wrapf(s.world_rot - rot_y, -PI, PI)) < .02)):
@@ -1417,6 +1429,9 @@ func place_piece(id, p, rot_y):
 	elif id == "core":
 		rec.merge({"title": "Settlement %02d" % (cores.size()+1), "tier": 0, "active": false, "region": world.wilds.index_at(Vector2(p.x,p.z))})
 		cores.append(rec)
+	elif YardModel.has(id):
+		rec.merge(YardModel.fresh(id))
+		if not loading_pieces: sync_grass_decks()
 	elif id in BED_IDS:
 		beds.append(rec)
 	elif id in TRANSIT_PADS:
@@ -1482,7 +1497,7 @@ func remove_piece(rec):
 		masonry.remove(rec)
 		_refresh_sills(rec.pos)
 		sync_grass_decks()
-	elif rec.id in stone_steps.WIDTH or fences.gate(rec.id):
+	elif rec.id in stone_steps.WIDTH or fences.gate(rec.id) or YardModel.has(rec.id):
 		sync_grass_decks()
 	if rec.id in PLANK_WALLS or rec.id in GABLES:
 		_align_planks(rec)
@@ -1538,6 +1553,9 @@ func sync_grass_decks():
 			for offset in ([-1., 1.] if fences.kind(rec.id)=="pair" else [0.]):
 				var center=rec.pos+rec.node.basis.x*offset
 				decks.append(Vector4(center.x,center.z,cos(rec.rot_y),sin(rec.rot_y)))
+	# Nor through anything standing in the yard
+	for rec in pieces:
+		if YardModel.has(rec.id) and not _on_deck(rec.pos): decks.append(Vector4(rec.pos.x, rec.pos.z, cos(rec.rot_y), sin(rec.rot_y)))
 	world.set_grass_decks(decks)
 
 func _on_deck(p):
@@ -1627,6 +1645,8 @@ func serialize():
 			arr[-1].merge({"queued":rec.queued, "ready":rec.ready, "due":rec.due})
 		elif rec.id == "core":
 			arr[-1].merge({"title": rec.title, "tier": rec.tier})
+		elif YardModel.has(rec.id):
+			arr[-1].merge(Yard.pack(rec))
 		elif rec.id in TRANSIT_PADS:
 			arr[-1].merge({"title": rec.title})
 	return arr
@@ -1707,6 +1727,8 @@ func deserialize(arr):
 			elif rec.id == "core":
 				rec.title = row.get("title",rec.title)
 				rec.tier = int(row.get("tier",0))
+			elif YardModel.has(rec.id):
+				Yard.restore(self, rec, row)
 			elif rec.id in TRANSIT_PADS:
 				rec.title = row.get("title", rec.title)
 	loading_pieces = false

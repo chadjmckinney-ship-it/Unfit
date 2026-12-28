@@ -4,12 +4,15 @@ extends Node3D
 enum { STRANDED, CARRYING, SAFE }
 const DISTRESS=Color("ffbb77")
 const TEAL=Color("74ffe1")
+const Pod=preload("res://escape_pod.gd")
 var game
 var w
 var stage=STRANDED
 var pod
 var issa
 var pulse
+var ship
+var smoke
 var home=Vector3.ZERO
 var cook=preload("res://bodd_rescue.gd").new()
 var residents=preload("res://residency.gd").new()
@@ -23,22 +26,17 @@ func setup(g):
  cook.g=g
  w=g.world
  pod=w.group(self,w.ground(w.ISSA_SITE.x,w.ISSA_SITE.y))
- pod.rotation.y=-.84 if w.layout.key=="" else -w.ISSA_SITE.angle()-PI*.5
+ pod.rotation.y=Pod.heading(w)
  var hull=w.group(pod,Vector3(0,.12,-2.25))
- hull.rotation.z=-.18
- hull.rotation.x=.15
- w.orb(hull,Vector3(0,1.36,0),Vector3(3.,4.3,2.9),"a4bbc4")
- for side in [-1,1]:
-  w.box(hull,Vector3(side*1.34,1.35,0),Vector3(.22,2.52,1.1),"db603a").rotation.z=-side*.17
-  w.rod(hull,Vector3(.9*side,1.4,0),Vector3(2.25*side,-.6,.65),.13,"4f4557")
- w.orb(hull,Vector3(0,1.85,.73),Vector3(2.72,3.13,1.68),"182b40")
- for i in 7: w.box(hull,Vector3((i-3)*.21,3.12,1.1),Vector3(.14,.15,.18),"ffab55",2.)
- w.rod(hull,Vector3(.82,2.,-.3),Vector3(.82,6.,-.3),.06,"47394e")
- # Capture the shell, landing legs and aerial before adding the signal effect.
- var pose=w.global_transform.affine_inverse()*hull.global_transform
- w.register_block(pose.origin,1.54,w.SurfaceCollision.from_model(hull),pose)
- pulse=w.group(hull,Vector3(.82,6.,-.3))
- w.orb(pulse,Vector3.ZERO,Vector3.ONE*.48,"ff784a",4.)
+ ship=Pod.new()
+ hull.add_child(ship)
+ ship.position.y=-.12
+ var pose=w.global_transform.affine_inverse()*ship.global_transform
+ # The hull keeps its old footprint: seeded worlds were laid out around it.
+ w.register_block(pose.origin,1.54,Pod.shape(),pose)
+ for f in Pod.FEET: w.footprint(pose*Vector3(f.x,0,f.y),Pod.PAD)
+ smoke=ship.wisp(Vector3(.34,.62,1.62))
+ pulse=w.group(hull,ship.beacon()+Vector3.DOWN*.12)
  w.rod(pulse,Vector3.ZERO,Vector3.UP*18.,.061,"ff9865",2.8)
  for i in 3:
   var torus=TorusMesh.new()
@@ -53,6 +51,8 @@ func setup(g):
 func reset_state():
  w.rescued=stage==SAFE
  pulse.visible=stage==STRANDED
+ smoke.emitting=stage==STRANDED
+ ship.calling(stage==STRANDED)
  issa.position=home if stage==SAFE else pod.position
  issa.rotation.y=pod.rotation.y
  issa.cold=0. if stage==SAFE else 1.

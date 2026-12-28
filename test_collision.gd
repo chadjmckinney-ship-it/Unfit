@@ -585,6 +585,30 @@ static func verify_encounters(g):
  row.free()
  print("PASS shelter and all four Keeper surfaces and open gaps")
 
+# Issa's pod is solid where it is drawn, and open where the hatch tore away.
+static func verify_escape_pod(g):
+ var ship=g.rescue.ship
+ var drawn=ship.mesh.generate_triangle_mesh()
+ var matched=0
+ for i in 72:
+  var from=Vector3(0,.35+(i%6)*.55,0)+Vector3.FORWARD.rotated(Vector3.UP,i*TAU/72.)*3.6
+  var way=(Vector3(0,from.y,0)-from).normalized()
+  var seen=drawn.intersect_ray(from,way)
+  if seen.is_empty() or seen.position.distance_to(from)>3.9: continue
+  # Looking in past the torn hatch, the lit works are only for show.
+  if Vector2(seen.position.x,seen.position.z).length()<1.05 and from.y<2.6: continue
+  var hit=ray(g,ship.to_global(from),ship.global_basis*way*4.,1)
+  assert(hit and hit.position.distance_to(ship.to_global(seen.position))<.045,"Escape pod surface %d"%i)
+  matched+=1
+ assert(matched>55)
+ var gap=ray(g,ship.to_global(Vector3(.6,.8,3.2)),ship.global_basis*Vector3(0,0,-6.),1)
+ assert(gap and ship.to_local(gap.position).z< -1.)
+ var hatch=ray(g,ship.to_global(Vector3(-.25,1.3,3.2)),ship.global_basis*Vector3(0,0,-6.),1)
+ assert(hatch and ship.to_local(hatch.position).z>1.2)
+ # Under the bent leg, and beside the aerial.
+ for clear in [[Vector3(-3.2,.08,.2),Vector3(1.2,0,0)],[Vector3(1.4,3.7,3.),Vector3(0,0,-6.)]]:
+  assert(ray(g,ship.to_global(clear[0]),ship.global_basis*clear[1],1).is_empty())
+ print("PASS escape pod surfaces, torn hatch and clear air")
 static func verify_pens(g):
  var b=g.builder
  var f=b.fences
@@ -699,9 +723,7 @@ static func verify(g):
  # Old wreck cylinders stopped the log at 5.58 m, above the right wing.
  var wing=ray(g,w.to_global(Vector3(-2.0674,8.,-5.00347)),Vector3.DOWN*10.,1)
  assert(wing and wing.position.y>.7 and wing.position.y<1.1)
- var hull=g.rescue.pod.get_child(0)
- var pod=ray(g,hull.global_position+Vector3.UP*5.,Vector3.DOWN*5.,1)
- assert(pod and absf(pod.position.y-hull.global_position.y-3.4)<.16)
+ verify_escape_pod(g)
  for tree in w.harvestables+w.timber.grove:
   if tree.kind!="tree": continue
   var shape=tree.body.get_child(0).shape

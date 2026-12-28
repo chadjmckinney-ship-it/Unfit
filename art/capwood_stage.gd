@@ -19,7 +19,7 @@ func mount(kind):
  add_child(c)
  c.rig=Node3D.new()
  c.add_child(c.rig)
- c.beast=Model.new()
+ c.beast=Model.make(kind)
  c.rig.add_child(c.beast)
  c.beast.setup(kind)
  c.head=Node3D.new()

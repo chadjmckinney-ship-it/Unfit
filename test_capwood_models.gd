@@ -26,6 +26,7 @@ func run():
     assert(ids[4*i+j]<m.index.size())
    assert(absf(total-1.)<.002)
   var results=[]
+  var fans=[]
   for state in ["idle","eat","walk","run","winded","dead"]:
    c.state=state
    c.pace={"walk":1.6,"run":6.}.get(state,0.)
@@ -33,7 +34,8 @@ func run():
    m.damage=m.display
    stage.grade=Vector2(.11,-.19) if state=="run" else Vector2.ZERO
    var watching=0
-   for i in 90:
+   # The Hushcap takes its time folding up
+   for i in (200 if kind=="hushcap" else 90):
     c.position.z-=c.pace/60.
     c.position.y=stage.height(c.position.x,c.position.z)
     m.follow(c,1./60.,.2 if state=="eat" else 0.)
@@ -47,15 +49,19 @@ func run():
    if state in ["idle","eat"]:
     var bounds=extent(m,verts,ids,weights)
     results.append(bounds)
+    if kind=="lanternback": fans.append(extent(m,verts,ids,weights,func(p): return p.y>1.95).size.x)
     if kind!="drape":
-     # The Hushcap's stump sinks into the ground a little, so no gap shows on a slope
-     assert(bounds.position.y>(-.12 if kind=="hushcap" and state=="eat" else -.07) and bounds.position.y<.05)
+     # The Hushcap's stump goes well into the ground, so no gap shows on a slope, and its roots wait down there
+     assert(bounds.position.y>(-1. if kind=="hushcap" else -.07) and bounds.position.y<.05)
     if kind=="hushcap":
-     assert(absf(bounds.end.y-(1.3 if state=="eat" else 2.2))<.12)
+     assert(absf(bounds.end.y*m.SIZE[kind]-(3.05 if state=="eat" else 5.03))<.15,"Stands %.2f"%(bounds.end.y*m.SIZE[kind]))
+     # Nothing of a root shows once it is up
+     if state=="idle": assert(extent(m,verts,ids,weights,func(p): return true,"root").end.y<.02)
    if state=="eat":
     assert(m.shown<.002)
     if kind=="lanternback": assert(c.head.position.y<.66*m.SIZE[kind] and c.head.position.y>.44*m.SIZE[kind])
-  if kind=="lanternback": assert(results[0].size.x>results[1].size.x*1.5)
+  if kind=="lanternback":
+   assert(fans[0]>fans[1]*1.5,"Fan %.2f open, %.2f shut"%fans)
   if kind=="cinderling": assert(results[0].end.y>results[1].end.y+.04)
   if kind=="drape": assert(results[1].size.x>results[0].size.x*1.7)
   if kind=="ambermaw": assert(results[0].end.y>1.6 and results[0].end.y<1.8)
@@ -64,14 +70,19 @@ func run():
  stage.free()
  quit()
 
-func extent(m,vertices,ids,weights):
+# How much room it takes up, or only the part of it that each asks for
+func extent(m,vertices,ids,weights,only=Callable(),bone=""):
  var x=[]
  for j in m.index.size():
   x.append(m.bones.get_bone_global_pose(j)*m.bones.get_bone_global_rest(j).affine_inverse())
  var result=AABB()
+ var first=true
  for i in vertices.size():
+  if only.is_valid() and not only.call(vertices[i]): continue
+  if bone!="" and not str(m.bones.get_bone_name(ids[4*i])).begins_with(bone): continue
   var p=Vector3.ZERO
   for j in 4:
    p+=(x[ids[4*i+j]]*vertices[i])*weights[4*i+j]
-  result=AABB(p,Vector3.ZERO) if i==0 else result.expand(p)
+  result=AABB(p,Vector3.ZERO) if first else result.expand(p)
+  first=false
  return result

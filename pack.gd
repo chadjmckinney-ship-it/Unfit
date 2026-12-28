@@ -715,7 +715,12 @@ func draw_pack():
  for i in 40:
   var r=Rect2(52+(i%8)*80,202+(i/8)*75,73,68)
   if start+i<refs.size(): tile(r,refs[start+i])
-  elif not refs.is_empty(): panel(r,Color("0a202c"))
+  elif not refs.is_empty() and (filter!=0 or query!=""): panel(r,Color("0a202c"))
+  elif not refs.is_empty(): draw_rect(r.grow(-1.),Color("12303d70"),false,1.)
+ if filter==0 and query=="" and refs.size()<40:
+  var y=202+(refs.size()/8+5)*75*.5
+  txt(52,y-7,"A bigger pack holds more",18,DIM,hud.bold,630,HORIZONTAL_ALIGNMENT_CENTER)
+  txt(52,y+17,"Craft one under Armor at a workbench",15,DIM,hud.regular,630,HORIZONTAL_ALIGNMENT_CENTER)
  if refs.is_empty():
   txt(52,362,"No matching items",22,DIM,hud.bold,630,HORIZONTAL_ALIGNMENT_CENTER)
   if FILTERS[filter]=="Special" and not g.strider.relay: txt(52,394,"Quest items have their own space here.",16,DIM,hud.regular,630,HORIZONTAL_ALIGNMENT_CENTER)

@@ -4,6 +4,14 @@ extends Skeleton3D
 # back to the elbow. The two hands have their own original weights and pivots.
 const MODEL=preload("res://models/titan_arms.res")
 const LIMIT=deg_to_rad(17.)
+# A pole carried from underneath: its radius at the grip wrap, how far it lies
+# diagonally across the palm, and how deep the palm and each finger joint are.
+const POLE=.0243
+const SLANT=.20
+const PALM=.024
+const PADS=[.018,.014,.011]
+# No joint bends backwards. Knuckle, middle and end joint fold this far at most.
+const FOLDS=[90.,110.,80.]
 static var skin_material
 var surface=MeshInstance3D.new()
 var rest
@@ -52,7 +60,7 @@ func _init(side):
  surface.skeleton=NodePath("..")
  surface.extra_cull_margin=1.1
  add_child(surface)
- for key in ["shaft","spear","narrow","wide","trigger","string","pouch","guard","support"]:
+ for key in ["shaft","spear","narrow","wide","trigger","string","pouch","guard","support","carry"]:
   poses[key]=pose_for(key)
 
 func pose_for(key):
@@ -84,14 +92,34 @@ func pose_for(key):
    radius=.012 if key=="pouch" else .006
    angles=[68.,151.,231.]
    thumb=[Vector3(-31,25,30),Vector3(-6,32,23),Vector3(22,22,-3)]
+  "carry":
+   # Up the near side of the pole and over the top, ahead of the forefinger.
+   thumb=[Vector3(-78,58,24),Vector3(-15,85,53),Vector3(0,91,-42)]
+ var offset=Vector3(sign_x*(radius+.037),.124,.042)
+ if key=="support": offset.y=.112
+ if key in ["string","pouch"]: offset=Vector3(sign_x*.066,.143,.097)
+ # The pole rests on the palm at the base of the fingers.
+ if key=="carry": offset=Vector3(sign_x*(POLE+PALM),.130,.042)
  var rotations=[]
  for i in 5:
   var prev=Basis.IDENTITY
+  # Where this finger's knuckle and the pole's centre sit in the plane the finger curls in
+  var joint=Vector2(-rest[3+i*3].y,-sign_x*rest[3+i*3].x)
+  var centre=Vector2(offset.y-(rest[3+i*3].z+offset.z)*tan(SLANT),POLE+PALM)
+  var bent=0.
   for j in 3:
    var k=3+i*3+j
    var from=rest[k+1]-rest[k] if j<2 else rest[k]-rest[k-1]
    var a=angles[j]+[0.,-6.,-1.,-7.,0.][i]
    var spread=[-.025,.045,-.06,-.09,0.][i]
+   if key=="carry" and i<4:
+    # Lay each joint of the finger against the pole, wrapping up the far side and over the top.
+    var to=centre-joint
+    var touch=POLE+PADS[j]
+    a=rad_to_deg(to.angle()-(asin(touch/to.length()) if to.length()>touch else PI*.5))
+    a=clampf(fposmod(a-bent+180.,360.)+bent-180.,bent,bent+FOLDS[j])
+    bent=a
+    joint+=Vector2.from_angle(deg_to_rad(a))*from.length()*(1. if j<2 else .88)
    if key=="trigger" and i==1:
     a=[42.,103.,182.][j]
     spread=-.12
@@ -105,9 +133,6 @@ func pose_for(key):
    var turn=Basis(Quaternion((prev*from).normalized(),d))
    rotations.append((prev.inverse()*turn*prev).orthonormalized().get_rotation_quaternion())
    prev=turn*prev
- var offset=Vector3(sign_x*(radius+.037),.124,.042)
- if key=="support": offset.y=.112
- if key in ["string","pouch"]: offset=Vector3(sign_x*.066,.143,.097)
  return {"rot":rotations,"offset":offset}
 
 func hold(at,key,shoulder,straight,release,guide,guard=0.):

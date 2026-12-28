@@ -12,6 +12,8 @@ const STORAGE={"chest":16,"large_chest":24,"cupboard":24,"log_rack":24,"stone_pi
  "outpost_cabinet":36,"outpost_rack":36,"outpost_bin":36}
 const LEGACY_SLOTS={"log_rack":2,"stone_pile":2,"large_chest":32,
  "outpost_cabinet":40,"outpost_rack":48,"outpost_bin":48}
+# Packs held this many more slots before 2026-12-27. Those saves still load
+const ROOMIER=16
 const BULK={"log_rack":"timber","stone_pile":"stone","outpost_rack":"timber","outpost_bin":"stone"}
 const SPECIAL={"timber":"cinderwood","stone":"blackstone"}
 const CABINETS=["cupboard","outpost_cabinet"]
@@ -21,7 +23,7 @@ const EQUIP=Gear.SLOT
 const GEAR_KG={
  "scout_hood":0.8,"scout_vest":2.4,"scout_legs":1.6,"scout_boots":1.1,"canopy_buckler":1.5,
  "amber_helm":1.8,"amber_plate":5.8,"amber_legs":3.4,"amber_boots":2.1,"amber_shield":4.5,
- "canopy_bow":1.2,"alloy_spear":2.,"cinder_hatchet":1.4,"breaker_maul":5.,"cutter_mk2":.8,"scanner_mk2":.3,"hide_vest":3.,"hide_cloak":2.,"field_pack":1.,"shell_guard":2.5,"spear":1.5,"sling":.4,"grader":3.}
+ "canopy_bow":1.2,"alloy_spear":2.,"cinder_hatchet":1.4,"breaker_maul":5.,"mothers_thorn":3.5,"cutter_mk2":.8,"scanner_mk2":.3,"hide_vest":3.,"hide_cloak":2.,"field_pack":1.,"hushcap_pack":2.,"shell_guard":2.5,"spear":1.5,"sling":.4,"grader":3.}
 var g
 var defs={}
 var slots=[]
@@ -34,7 +36,7 @@ var chosen_arrow=""
 
 func setup(game):
  g=game
- slots=empty(40)
+ slots=empty(Gear.BASE["Pack slots"])
  hotbar=DEFAULT_BAR.duplicate()
  var info=[
   [1.,"Cut fallen logs and stumps. Used for structures, stations and storage."],
@@ -46,7 +48,7 @@ func setup(game):
  for i in MATERIALS.size():
   define(MATERIALS[i],g.LABELS[i],"Materials",info[i][0],LIMITS[i],info[i][1])
  describe()
- define("heart_amber","Heart amber","Materials",.5,20,"Living amber from Old Mother Cap’s heart. Two pieces grow a Living Filter. If she still lives, she makes another every 3 days.")
+ define("heart_amber","Heart amber","Materials",.5,20,"Living amber from Old Mother Cap’s heart. Used for a Living Filter, a Heartbed, a Breathing Post and Mother’s Thorn. If she still lives, she makes another every 3 days.")
  define("cinderwood","Cinderwood","Materials",1.2,50,"Dark heartwood from Cinder logs and stumps. Store in a log rack.")
  define("blackstone","Blackstone","Materials",1.8,50,"Dense volcanic stone from the Capwood. Store in a stone pile or bin.")
  define("resin","Amber resin","Materials",.25,30,"Collect the golden sap at the roots of Cinder trees.")
@@ -56,7 +58,8 @@ func setup(game):
  define("mycelium_fiber","Mycelium fiber","Materials",.1,30,"Pull from Cinder tree roots. Regrows in 3 days.")
  define("glowcap","Glowcap","Materials",.15,30,"Luminous caps for Outpost cooking and construction. Regrow in 2 days.")
  define("spore_powder","Spore powder","Materials",.08,30,"Golden dust for seasoning, tonics and armor. Bulbs refill in 3 days.")
- define("shell_plate","Shell plate","Materials",.6,20,"Living slate from a Shardback's back. Used to make a Shell Guard.")
+ define("shell_plate","Shell plate","Materials",.6,20,"Living slate from a Shardback's back. Used to make a Shell Guard and a Feeding Trough.")
+ define("hushcap_crown","Hushcap crown","Materials",1.5,20,"The hollow cap cut from a Hushcap. Light and watertight. Two make a Hushcap Pack. One makes a Heartbed.")
  define("haunch","Raw haunch","Food",1.,20,"Cook at a heater or range, or offer to a winded Grimmaw.")
  for r in g.RECIPES:
   if r.id=="respirator":
@@ -117,10 +120,13 @@ static func empty(count):
  return result
 
 func capacity():
- return Gear.STATS.field_pack["Pack slots"] if g.has_gear("field_pack") else Gear.BASE["Pack slots"]
+ return pack_slots(worn("Pack"))
 
 func max_kg():
- return Gear.STATS.field_pack["Carry limit"] if g.has_gear("field_pack") else Gear.BASE["Carry limit"]
+ return Gear.STATS.get(worn("Pack"),Gear.BASE)["Carry limit"]
+
+static func pack_slots(id):
+ return Gear.STATS.get(id,Gear.BASE)["Pack slots"]
 
 func equipped():
  var ids=["cutter"]
@@ -258,7 +264,7 @@ func exchange(slot,id,source=-1,destination=-1):
   if source<0 or source>=next.size() or next[source]!=[id,1]: return false
   next[source]=null
  if slot=="Pack":
-  var n=Gear.STATS.get(id,{}).get("Pack slots",Gear.BASE["Pack slots"])
+  var n=pack_slots(id)
   var displaced=next.slice(n)
   next.resize(n)
   for s in displaced:
@@ -300,7 +306,8 @@ func craft_gear(r):
   return false
  var slot=EQUIP[r.id]
  var old=worn(slot)
- var stow=not accepts_gear(slot,r.id)
+ # Never swap a pack for a smaller one here: what no longer fits would be lost
+ var stow=not accepts_gear(slot,r.id) or (slot=="Pack" and pack_slots(r.id)<capacity())
  var output=r.id if stow else (old if old in EQUIP else "")
  var shield=displaced_guard(r.id)
  if not pay(need,output,1 if output!="" else 0,false,-1,shield):
@@ -564,7 +571,9 @@ func serialize():
   if used(box.stock)>0: loose.append({"p":[box.pos.x,box.pos.y,box.pos.z],"stock":box.stock})
  return {"slots":slots,"hotbar":hotbar,"drops":loose,"chosen_arrow":chosen_arrow}
 
+# True when something had to be left in a cargo bag
 func restore(data):
+ var spilled=false
  chosen_arrow=data.get("chosen_arrow","") if data else ""
  hotbar=DEFAULT_BAR.duplicate()
  slots=empty(capacity())
@@ -575,11 +584,21 @@ func restore(data):
    var id=data.hotbar[i]
    hotbar[i]="" if g.food.is_ingredient(id) else id
   slots.assign(decode(data.slots))
+  var beyond=slots.slice(capacity())
+  slots.resize(capacity())
   for box in data.drops:
    var p=box.p
    spawn_drop(Vector3(p[0],p[1],p[2])).stock=decode(box.stock)
+  # A pack that has shrunk since the save: close the gaps, and set down only what is left
+  for s in beyond:
+   if not s: continue
+   var extra=insert(slots,s[0],s[1])
+   if extra>0:
+    leave(s[0],extra)
+    spilled=true
   publish()
  else: sync()
+ return spilled
 
 static func decode(list):
  var result=[]
@@ -607,7 +626,7 @@ static func valid_slots(list,n,kind):
    if kind in CABINETS or s[1]>30: return false
   elif id in EQUIP:
    if kind in CABINETS or s[1]!=1: return false
-  elif id in ["haunch","shell_plate","heart_amber"]:
+  elif id in ["haunch","shell_plate","hushcap_crown","heart_amber"]:
    if s[1]>20 or (kind in CABINETS and id!="haunch"): return false
   else:
    var row=Food.FOODS.find_custom(func(d): return d.id==id)
@@ -623,7 +642,13 @@ static func valid_save(d):
  for id in v.hotbar:
   if not id is String: return false
   if id not in ["","cutter"] and id not in EQUIP and not Food.FOODS.any(func(f): return f.id==id): return false
- if not valid_slots(v.get("slots"),56 if d.get("gear",{}).get("field_pack",false) else 40,"pack"): return false
+ var pack=""
+ for id in EQUIP:
+  if EQUIP[id]=="Pack" and d.get("gear",{}).get(id,false):
+   pack=id
+   break
+ var room=pack_slots(pack)
+ if not valid_slots(v.get("slots"),room,"pack") and not valid_slots(v.get("slots"),room+ROOMIER,"pack"): return false
  if not v.get("drops") is Array: return false
  for box in v.drops:
   if not box is Dictionary or not box.get("p") is Array or box.p.size()!=3 or not valid_slots(box.get("stock"),40,"drop"): return false

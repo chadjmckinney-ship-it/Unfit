@@ -16,14 +16,13 @@ const PARRIED=40.
 const BITE=15.
 const CROUCH=1.2
 const FLARE=.4
-const FEEDS=3
 const Clock=preload("res://planet_clock.gd")
 const DUSK=Clock.SUNSET
 const DAWN=Clock.DAY
 const CARCASS_LIFE=300.
-const CUT_TIME={"fleetling":3.,"grimmaw":5.,"shardback":3.,"lanternback":5.,"cinderling":1.6,"ambermaw":6.}
+const CUT_TIME={"fleetling":3.,"grimmaw":5.,"shardback":3.,"lanternback":5.,"cinderling":1.6,"ambermaw":6.,"hushcap":5.}
 # Middle of the body: to aim at, for a sling stone to hit, and for sparks
-const MIDDLE={"fleetling":[1.,1.1,1.1],"grimmaw":[.75,.8,.95],"shardback":[.32,.34,.36],"lanternback":[1.8,1.95,1.95],"cinderling":[.5,.45,.5],"ambermaw":[1.25,1.2,1.3]}
+const MIDDLE={"fleetling":[1.,1.1,1.1],"grimmaw":[.75,.8,.95],"shardback":[.32,.34,.36],"lanternback":[1.8,1.95,1.95],"cinderling":[.5,.45,.5],"ambermaw":[1.25,1.2,1.3],"hushcap":[2.1,2.3,2.4]}
 # Long backs, not balls: how far each reaches ahead of and behind its middle, and how thick it is
 const LONG={"lanternback":[1.15,.95,.55],"ambermaw":[1.75,1.3,.8]}
 const SCENT=12.
@@ -33,6 +32,9 @@ const Beast=preload("res://beast.gd")
 const GLOW="ffd27a"
 const Shards=preload("res://shardback.gd")
 const Life=preload("res://capwood_life.gd")
+const Pets=preload("res://pets.gd")
+# How far the part of it that hits a wall reaches from its middle, where that is more than usual
+const BODY={"grimmaw":.42,"ambermaw":.9,"hushcap":.7}
 # A grazed-out or killed herd is replaced after this many seconds of daylight
 const HERD_AGAIN=360.
 # A hunter that can't get at you gives up after this long
@@ -107,6 +109,20 @@ class Creature extends CharacterBody3D:
  var slot=0
  var rest=0.
  var plump=false
+ # Hushcap: rounds of swings since it last stomped
+ var rounds=0
+ # Who it runs with: a Cinderling's pack, a Lanternback's herd
+ var lot=null
+ var late=0.
+ # Yours: told to stay (anchor is where), on its way somewhere, and the spot it is ambling to in its pen. Then how
+ # long since it last went anywhere, what is left of a nap, of being up because you woke it, and of making room for you
+ var stays=false
+ var moving=false
+ var spot=null
+ var quiet=0.
+ var nap=0.
+ var woken=0.
+ var shoved=0.
  # Where it was a moment ago, to notice it is walking into something
  var before=Vector3.ZERO
  var trying=0.
@@ -114,12 +130,22 @@ class Creature extends CharacterBody3D:
 
 var g
 var all=[]
-var companion=null
 var shards=Shards.new()
 var life=Life.new()
-var feeds=0
-var last_fed=-1
-var pet_name=""
+var pets=Pets.new()
+# Your Grimmaw, which is the one that fights beside you
+var companion:
+ get: return pets.bonds.grimmaw.who
+ set(c): pets.bonds.grimmaw.who=c
+var feeds:
+ get: return pets.bonds.grimmaw.feeds
+ set(n): pets.bonds.grimmaw.feeds=n
+var last_fed:
+ get: return pets.bonds.grimmaw.last
+ set(n): pets.bonds.grimmaw.last=n
+var pet_name:
+ get: return pets.bonds.grimmaw.name
+ set(words): pets.bonds.grimmaw.name=words
 var naming=""
 var howled=false
 var met=false
@@ -162,6 +188,7 @@ func setup(game):
  sounds.yelp=tone(.3,func(u): return 620.-260.*u,.35,.04)
  shards.setup(self)
  life.setup(self)
+ pets.setup(self)
 
 func tone(secs,pitch,loud,rough):
  var rate=16000
@@ -206,7 +233,7 @@ func spawn(kind,p):
  var cs=CollisionShape3D.new()
  var cap=CapsuleShape3D.new()
  # The capsule floats above the feet, so a foundation lip never stops a creature
- cap.radius={"grimmaw":.42,"ambermaw":.9}.get(kind,.32)
+ cap.radius=BODY.get(kind,.32)
  cap.height=maxf(1.,cap.radius*2.)
  cs.shape=cap
  cs.position.y=1.25 if kind=="ambermaw" else 1.0
@@ -274,6 +301,7 @@ func mark(c):
  c.known=true
  if c.beast:
   c.beast.body.set_instance_shader_parameter("blaze",1.)
+  if c.beast.ball: c.beast.ball.set_instance_shader_parameter("blaze",1.)
   return
  g.world.box(c.head,Vector3(0,.275,0),Vector3(.09,.03,.42),"ffd489",.7)
 
@@ -369,17 +397,31 @@ func shift(c,step):
   c.move_and_collide(Vector3(b.x+gap.x-p.x,0,b.z+gap.y-p.z))
   p=c.position
 # How much room it needs beside a trunk
-func girth(c): return 1.3 if c.kind=="ambermaw" else .5
+func girth(c): return {"ambermaw":1.3,"hushcap":1.15}.get(c.kind,.5)
 func open_way(p,d,reach,wide=.5):
  var end=p+d*reach
  if g.world.margin(Vector2(end.x,end.z))<2.: return false
- if not clear_at(p+d*min(reach,1.6),wide) or not clear_at(end,wide): return false
+ if not clear_at(p+d*min(reach,1.6),wide) or not clear_at(end,wide) or barred(p,end): return false
  return ray(p+Vector3.UP*1.,end+Vector3.UP*1.,2).is_empty()
 func steer(c,want,reach=2.6):
  for a in [0.,.45,-.45,.9,-.9,1.4,-1.4,2.,-2.]:
   var d=want.rotated(Vector3.UP,a*c.side)
   if open_way(c.position,d,reach,girth(c)): return d
  return want
+# The way to a place, going round whatever is between
+func track(c,place,dt): return life.trails.way(c,place,girth(c),dt)
+func arrives(c,place): return life.trails.arrives(c,place)
+# A fence or a shut gate in between. A ray slips through the rails
+func barred(a,b): return life.trails.barred(a,b)
+# Ground a wild Grimmaw is driven off, as circles: under the Strider, the warmth of your heaters, and round your cores
+func shuns(c):
+ var out=[]
+ if c.pet or c.kind!="grimmaw": return out
+ if g.strider.scares(g.strider.p): out.append(Vector3(g.strider.p.x,g.strider.SHY+.5-girth(c),g.strider.p.z))
+ for p in g.builder.pieces:
+  if p.id in g.builder.HEAT: out.append(Vector3(p.pos.x,HEATER_RING+.8-girth(c),p.pos.z))
+ out.append_array(Settlement.fields(g,c.position,c.kind).map(func(f): return Vector3(f.x,f.y+.2-girth(c),f.z)))
+ return out
 func turn(c,d,dt,rate=8.):
  if d==Vector3.ZERO: return
  c.dir=flat(c.dir.lerp(d,min(1.,dt*rate)))
@@ -458,22 +500,30 @@ func tick(dt):
      arrived=due
      spawn_wait=45.
  for c in all:
+  var secs=dt
+  # Far off in the haze with nothing on its mind, twenty looks a second is plenty
+  if life.dozy(c):
+   c.late+=dt
+   if c.late<.05: continue
+   secs=c.late
+  c.late=0.
   c.pace=0.
   if c.hold>0.:
-   c.hold-=dt
+   c.hold-=secs
    continue
   if c.push!=Vector3.ZERO:
-   shift(c,c.push*dt)
-   c.push=c.push.move_toward(Vector3.ZERO,dt*22.)
-  if c.state=="dead": rot(c,dt)
-  elif c.pet: run_pet(c,dt)
-  elif c.kind=="fleetling": run_fleetling(c,dt,night)
-  elif c.kind=="shardback": shards.run(c,dt,night)
-  elif c.kind in Life.KINDS: life.run(c,dt,night)
-  else: run_grimmaw(c,dt,night)
-  if c.calls: c.calls.tick(c,dt,g.pos)
-  settle(c,dt)
-  animate(c,dt)
+   shift(c,c.push*secs)
+   c.push=c.push.move_toward(Vector3.ZERO,secs*22.)
+  if c.state=="dead": rot(c,secs)
+  elif c.pet:
+   if pets.run(c,secs,night): continue
+  elif c.kind=="fleetling": run_fleetling(c,secs,night)
+  elif c.kind=="shardback": shards.run(c,secs,night)
+  elif c.kind in Life.KINDS: life.run(c,secs,night)
+  else: run_grimmaw(c,secs,night)
+  if c.calls: c.calls.tick(c,secs,g.pos)
+  settle(c,secs)
+  animate(c,secs)
  for c in all:
   if c.state=="gone": c.queue_free()
  all=all.filter(func(c): return c.state!="gone")
@@ -481,7 +531,7 @@ func tick(dt):
  growl_wait-=dt
  alarm_wait-=dt
  pat_wait-=dt
- if companion and companion.state!="winded" and growl_wait<=0.:
+ if companion and companion.state!="winded" and growl_wait<=0. and companion.position.distance_to(g.pos)<20.:
   for c in all:
    if (hunting(c) or life.menacing(c)) and c.position.distance_to(g.pos)<26.:
     growl_wait=25.
@@ -499,6 +549,8 @@ func spot(kind,near,far):
   if g.world.margin(Vector2(p.x,p.z))<5. or not clear_at(p,1.2): continue
   if heater_near(g.world.ground(p.x,p.z),HEATER_RING+3.): continue
   if g.builder.pieces.any(func(b): return Vector2(b.pos.x-p.x,b.pos.z-p.z).length()<3.5): continue
+  # Your pens are yours
+  if life.trails.pen(p)!=null: continue
   return g.world.ground(p.x,p.z)
  return null
 func spawn_herd():
@@ -531,7 +583,7 @@ func spawn_roamer():
  c.roams=true
  c.state="roam"
  c.anchor=c.position
- if feeds>0 and not companion and last_fed!=int(g.elapsed/Clock.DAY) and not all.any(func(o): return o.known and o.state!="dead"): mark(c)
+ pets.again(c)
  return true
 func bearing(p):
  var d=p-g.pos
@@ -542,7 +594,7 @@ func spawn_hunter():
  var c=spawn("grimmaw",p)
  c.state="stalk"
  # The one you have been feeding keeps coming until it has eaten tonight
- if feeds>0 and not companion and last_fed!=int(g.elapsed/Clock.DAY) and not all.any(func(o): return o.known and o.state!="dead"): mark(c)
+ pets.again(c)
  if not met:
   met=true
   g.say("Large heat signature, circling. Survey guidance on Grimmaws is four words long. Do not approach. Do not feed.",8.)
@@ -629,7 +681,7 @@ func start_bolt(c):
    c.goal=d
 
 func prey(c):
- if companion and companion.state!="winded" and companion.position.distance_to(c.position)<5.: return companion
+ if companion and not companion.stays and companion.state!="winded" and companion.position.distance_to(c.position)<5. and not barred(c.position,companion.position): return companion
  return null
 func run_grimmaw(c,dt,night):
  c.t-=dt
@@ -659,6 +711,10 @@ func run_grimmaw(c,dt,night):
   go(c,run,6.5,dt)
   return
  if c.state in ["roam","warn"]: return roam(c,dt,c.position.distance_to(g.pos))
+ # You went under its feet. It stops short and waits to see if you come back out
+ if c.state=="stalk" and g.strider.scares(at) and g.strider.scares(c.position,g.strider.SHY+3.):
+  if not give_up(c,dt): turn(c,flat(to),dt)
+  return
  # A roamer defends its patch; it doesn't chase you home
  if c.roams and c.state in ["stalk","circle"] and (d>LOSE_INTEREST or safe_ground(at)):
   settle_down(c)
@@ -704,7 +760,7 @@ func run_grimmaw(c,dt,night):
     c.state="feast"
     c.t=8.
    else:
-    var way=steer(c,flat(food_way),min(2.6,food_way.length()*.6))
+    var way=track(c,c.lure.position,dt)
     turn(c,way,dt)
     go(c,way,5.5,dt)
   elif c.t<=0.:
@@ -718,9 +774,9 @@ func run_grimmaw(c,dt,night):
     c.state="prowl"
     return
    if d>20.: c.wind=min(100.,c.wind+dt*5.)
-   if d>7.:
-    var way=steer(c,flat(to))
-    if heater_near(c.position+way*2.,HEATER_RING+1.): way=steer(c,flat(to).rotated(Vector3.UP,1.5*c.side))
+   # Close, but with a wall between you, it still has to come round
+   var way=track(c,at,dt) if d>7. or not can_reach(c,at) or barred(c.position,at) else Vector3.ZERO
+   if way!=Vector3.ZERO or d>7.:
     turn(c,way,dt)
     go(c,way,6.5 if d>12. else 4.5,dt)
    else:
@@ -734,9 +790,12 @@ func run_grimmaw(c,dt,night):
    if heater_near(at,HEATER_RING):
     c.state="prowl"
     return
-   var round_way=flat(to).rotated(Vector3.UP,1.35*c.side)
-   if not open_way(c.position,round_way,2.): c.side*=-1.
-   else: go(c,round_way,3.4,dt)
+   # With your fence between you it stands off a little, or it would catch on every post
+   var lean=1.95 if barred(c.position,at) else 1.35
+   var round_way=flat(to).rotated(Vector3.UP,lean*c.side)
+   if circles(c,round_way,2.,at): go(c,round_way,3.4,dt)
+   # The other way round only if there is some way to go, or it would shuffle on the spot
+   elif circles(c,flat(to).rotated(Vector3.UP,-lean*c.side),3.6,at): c.side*=-1.
    turn(c,flat(to),dt)
    if d>10.: c.state="stalk"
    elif c.t<=0.:
@@ -748,7 +807,7 @@ func run_grimmaw(c,dt,night):
      if not c.foe and not g.combat.taught:
       g.combat.taught=true
       g.say("It’s winding up to lunge. Hold right mouse to block. With it held, Space dodges the way you’re moving.",7.)
-    else: c.t=1.
+    else: c.state="stalk"
   "crouch":
    turn(c,flat(to),dt)
    if c.t<=0.:
@@ -758,7 +817,9 @@ func run_grimmaw(c,dt,night):
     c.struck=false
     c.goal=flat(to)
   "lunge":
-   go(c,c.goal,14.,dt)
+   # Into your fence, not through it
+   if barred(c.position,c.position+c.goal*(BODY.grimmaw+14.*dt+.05)): c.t=0.
+   else: go(c,c.goal,14.,dt)
    if not c.struck and d<1.55 and abs(at.y-c.position.y)<1.3 and can_reach(c,at):
     c.struck=true
     c.t=min(c.t,.08)
@@ -782,7 +843,8 @@ func run_grimmaw(c,dt,night):
      c.t=1.4 if c.struck else 1.9
   "recover":
    turn(c,flat(to),dt,3.)
-   if d<3.2: go(c,steer(c,-flat(to)),3.,dt)
+   var off=steer(c,-flat(to))
+   if d<3.2 and open_way(c.position,off,.9): go(c,off,3.,dt)
    if c.t<=0.: c.state="stalk"
   "stagger":
    if c.t<=0.: c.state="stalk"
@@ -852,11 +914,16 @@ func prowl(c,hearth,at,dt):
  if c.stare<-8. and r<PROWL_RING+4. and ray(c.position+Vector3.UP*1.25,at+Vector3.UP*1.6,2).is_empty():
   c.stare=4.5
   return
- var want=-out if r>PROWL_RING+3. else flat(out.rotated(Vector3.UP,PI*.5*c.side)+out*clampf((PROWL_RING-r)*.5,-1.,1.))
- if not open_way(c.position,want,1.8) and r<PROWL_RING+3.: want=flat(want+out*.8)
- var way=steer(c,want,1.8)
+ # On to the next open spot round the ring, past whatever stands in it
+ var spot=hearth
+ for k in 5:
+  spot=hearth+out.rotated(Vector3.UP,(.5+.25*k)*c.side)*PROWL_RING
+  if clear_at(spot,girth(c)+.15): break
+ var way=track(c,spot,dt)
  turn(c,way,dt,5.)
  go(c,way,4.5 if r>PROWL_RING+3. else 2.4,dt)
+# Room to go round you that way, still in sight of you and not under the Strider
+func circles(c,d,reach,at): return open_way(c.position,d,reach) and not g.strider.scares(c.position+d*reach) and ray(c.position+d*1.2+Vector3.UP*.9,at+Vector3.UP*.9,2).is_empty()
 func give_up(c,dt):
  c.bored+=dt
  if c.bored<PATIENCE: return false
@@ -882,7 +949,7 @@ func carcass_near():
   to.y=0.
   var d=to.length()
   var facing=g.aim.dot(to.normalized())
-  if d>(3.4 if c.kind=="ambermaw" else 2.5) or (facing<.45 and d>1.) or abs(c.position.y-g.pos.y)>1.5: continue
+  if d>(3.4 if c.kind in ["ambermaw","hushcap"] else 2.5) or (facing<.45 and d>1.) or abs(c.position.y-g.pos.y)>1.5: continue
   if facing-d*.3>score:
    score=facing-d*.3
    best=c
@@ -923,6 +990,11 @@ func cut(dt,holding):
  return true
 func dress(c):
  var w=g.world
+ if c.kind=="hushcap":
+  # No bones in it. The cap comes off, then what is left is cut wood
+  if c.cuts==1: c.beast.skinned()
+  else: c.beast.gutted()
+  return
  if c.cuts==1:
   # Without its shell it lies lower
   if c.kind=="shardback": c.rig.position.y-=.05
@@ -968,88 +1040,6 @@ func draw_scavenger():
 
 # ---- the one that stays ----
 
-func run_pet(c,dt):
- c.t-=dt
- var d=c.position.distance_to(g.pos)
- if c.state=="winded":
-  if c.t<=0.:
-   c.wind=100.
-   c.state="follow"
-  return
- c.wind=min(100.,c.wind+dt*4.)
- if d>30.:
-  # Left behind by a rest, a fall or a wall: it catches up out of sight
-  var p=g.pos-g.aim*3.
-  c.position=g.world.ground(p.x,p.z)
-  return
- var enemy=null
- for o in all:
-  if (hunting(o) or life.menacing(o)) and o.position.distance_to(g.pos)<13. and (enemy==null or o.position.distance_to(c.position)<enemy.position.distance_to(c.position)): enemy=o
- if enemy:
-  c.state="guard"
-  var to=flat(enemy.position-c.position)
-  if c.position.distance_to(enemy.position)>(2.7 if enemy.kind=="ambermaw" else 1.9): 
-   var way=steer(c,to)
-   turn(c,way,dt)
-   go(c,way,8.,dt)
-  else:
-   turn(c,to,dt)
-   if c.t<=0.:
-    c.t=1.5
-    c.calls.call_out("lunge")
-    sound("thud",c.position)
-    hurt(enemy,10.)
-  return
- var scraps=null
- for o in all:
-  if o.state=="dead" and o.cuts>=2 and o.position.distance_to(g.pos)<14.: scraps=o
- if scraps:
-  var to=scraps.position-c.position
-  to.y=0.
-  if to.length()>1.6:
-   c.state="follow"
-   var way=steer(c,flat(to),min(1.4,to.length()*.6))
-   turn(c,way,dt)
-   go(c,way,5.,dt)
-  else:
-   c.state="eat"
-   turn(c,flat(to),dt)
-   c.meal+=dt
-   if c.meal>4.:
-    c.meal=0.
-    scraps.state="gone"
-    c.set_meta("happy",3.)
-    if not scraps_seen:
-     scraps_seen=true
-     g.say(pet_name+" has eaten what you left. The bones as well. There is no evidence anything was ever here.",7.)
-  return
- var bed=heater_near(g.pos,HEATER_RING)
- var place=g.pos
- var keep=2.8
- # With a wall in the way it heads for you, which brings it in through the door
- var settled=bed and can_reach(c,g.pos) and abs(c.position.y-g.pos.y)<.2
- if settled:
-  place=bed.pos
-  keep=1.25
- elif bed: keep=.8
- var to_place=place-c.position
- to_place.y=0.
- c.state="sleep" if settled and to_place.length()<=keep+.4 else "follow"
- if c.state!="sleep" and to_place.length()>keep:
-  var way=steer(c,flat(to_place),min(1.4,to_place.length()*.6))
-  turn(c,way,dt)
-  go(c,way,min(8.,2.+to_place.length()),dt)
-
-func bond(c):
- companion=c
- c.pet=true
- c.state="follow"
- c.wind=100.
- c.hp=c.max_hp
- for e in c.eyes: e.material_override=g.world.paint("70eaff",1.8)
- naming=""
- g.open_screen("name")
-
 func name_key(event):
  if not event is InputEventKey or not event.pressed: return
  if event.keycode in [KEY_ENTER,KEY_KP_ENTER,KEY_ESCAPE]:
@@ -1058,11 +1048,8 @@ func name_key(event):
  elif event.keycode==KEY_BACKSPACE: naming=naming.left(-1)
  elif event.unicode>=32 and event.unicode!=127 and naming.length()<14: naming+=char(event.unicode)
 func finish_name():
- pet_name=naming.strip_edges()
- if pet_name=="": pet_name="Grimmaw"
  g.resume_play()
- if companion: companion.calls.call_out("greeting")
- g.say("You have brought the apex predator indoors. You are asking it who’s a good girl. Its tail is destroying the furniture. Welcome aboard, "+pet_name+".",10.)
+ pets.named(naming.strip_edges())
  g.save_game()
 
 # ---- what the player can do to them ----
@@ -1074,10 +1061,15 @@ func aimed(reach,wide=.78):
  for c in all:
   if c.state in ["dead","gone"]: continue
   var to=nearest(c,g.pos)+Vector3.UP*MIDDLE[c.kind][0]-g.cam.global_position+g.position
+  # Tall enough to hit anywhere from the knees up
+  if c.kind=="hushcap": to=life.hush.closest(c,look)
   if to.length()>reach+.5: continue
   var s=look.dot(to.normalized())
   # Up close, facing it is enough; nobody should have to stare at its feet
-  if to.length()<2.6 and look.y>-.95: s=max(s,g.aim.dot(flat(to)) if flat(to)!=Vector3.ZERO else 1.)
+  if to.length()<2.6 and look.y>-.95:
+   var facing=g.aim.dot(flat(to)) if flat(to)!=Vector3.ZERO else 1.
+   # Your own are always underfoot, so one has to be right in front of you before it gets in the way of your hands
+   if not c.pet or facing>.93: s=max(s,facing)
   if s>score and can_reach(c,g.pos):
    score=s
    best=c
@@ -1093,10 +1085,17 @@ func on_path(a,b):
  for c in all:
   if c.pet or c.state in ["dead","gone"]: continue
   var mid=c.position+Vector3.UP*(MIDDLE[c.kind][1]+(c.rig.position.y if c.kind=="cinderling" else 0.))
+  if c.kind=="hushcap":
+   if life.hush.met(c,a,b): return c
+   continue
   if LONG.has(c.kind):
    var long=LONG[c.kind]
    var near=Geometry3D.get_closest_points_between_segments(a,b,mid+c.dir*long[0],mid-c.dir*long[1])
    if near[0].distance_to(near[1])<long[2]: return c
+   # Its neck and head reach out a long way past that
+   if c.kind=="lanternback" and c.beast.solid().slice(1,4).any(func(p):
+    var q=Geometry3D.get_closest_points_between_segments(a,b,p[0],p[1])
+    return q[0].distance_to(q[1])<p[2]+.04): return c
    continue
   if Geometry3D.get_closest_point_to_segment(mid,a,b).distance_to(mid)<{"shardback":.5,"cinderling":.48}.get(c.kind,.72): return c
  return null
@@ -1110,6 +1109,7 @@ func hurt(c,amount,by=""):
   amount*=.5
   c.calls.call_out("clink")
  elif c.kind=="ambermaw": amount=life.maw.soak(c,amount,by)
+ elif c.kind=="hushcap": amount=life.hush.soak(c,amount,by)
  c.hp-=amount
  if by=="sling": c.stoned+=amount
  c.knock=1.
@@ -1144,52 +1144,32 @@ func kill(c):
  else: sound("yelp",c.position)
  if c.kind in Life.KINDS:
   life.died(c)
+  if pets.lost(c): g.save_game()
   return
- if c.kind=="grimmaw" and not companion:
-  if c.known:
-   feeds=0
-   g.say("That was the one with the stripe. It had started to recognize you.",7.)
-   g.save_game()
-   return
+ if pets.lost(c):
+  g.save_game()
+  return
  g.say(c.kind.capitalize()+" down. Hold E to "+("take its shell." if c.kind=="shardback" else "skin it."),4.,"SUIT   /   MOTION")
  g.save_game()
 
-func can_feed(c):
- return c.kind=="grimmaw" and not c.pet and not companion and c.state=="winded" and last_fed!=int(g.elapsed/Clock.DAY)
 func prompt(c):
- if c.pet: return "E    Pat "+pet_name
- if can_feed(c): return "E    Offer a haunch    /    %d in pack"%g.food.pantry.haunch if g.food.pantry.haunch>0 else "No haunch to offer. Fleetlings carry it."
- return ""
+ if c.kind=="hushcap": return life.hush.prompt_live(c)
+ return pets.prompt(c)
 func interact(c):
- if c.pet:
-  if pat_wait<=0.:
-   pat_wait=2.
-   c.calls.call_out("greeting")
-   c.set_meta("happy",3.)
-   var lines=[pet_name+" leans on you with its full weight.",pet_name+" has decided your arm is a chew toy. Gently.",pet_name+" rolls over. The ground shakes.",pet_name+" sneezes. It is not a small sneeze."]
-   g.say(lines[rng.randi()%lines.size()],4.,"SUIT   /   MOTION")
-  return true
- if not can_feed(c) or g.food.pantry.haunch<1: return false
- g.food.pantry.haunch-=1
- last_fed=int(g.elapsed/Clock.DAY)
- feeds+=1
- if not c.known: mark(c)
- if feeds>=FEEDS: bond(c)
- else:
-  c.state="eat"
-  c.t=3.5
-  g.say(["It took the food and did not take your arm. This is not in the survey.","It waited for you tonight. I’m amending the file. I don’t have a field for this."][feeds-1],8.)
-  g.save_game()
- return true
+ if c.kind=="hushcap": return life.hush.reached(c)
+ return pets.interact(c)
 
 # Tip the body onto its side, keeping it centered where it stood
 func fall(c,amount):
  if c.kind=="ambermaw":
   life.maw.slump(c,amount)
   return
+ if c.kind=="hushcap":
+  life.hush.slump(c,amount)
+  return
  var a=move_toward(c.rig.rotation.z,1.45,amount)
  var h={"grimmaw":.9,"shardback":.36,"lanternback":1.95,"cinderling":.42}.get(c.kind,1.05)
- var half={"grimmaw":.43,"shardback":.27,"lanternback":.3,"cinderling":.15}.get(c.kind,.17)
+ var half={"grimmaw":.43,"shardback":.27,"lanternback":.37,"cinderling":.15}.get(c.kind,.17)
  c.rig.rotation=Vector3(0,0,a)
  c.rig.position=Vector3(h*sin(a),(half-h*cos(1.45))*a/1.45,0)
  c.head.rotation.x=lerpf(c.head.rotation.x,-.5,.15)
@@ -1199,7 +1179,7 @@ func animate(c,dt):
  c.knock=max(0.,c.knock-dt*4.)
  if c.state=="dead":
   fall(c,dt*5.)
-  if c.beast and c.cuts<2: c.beast.follow(c,dt,.35)
+  if c.beast and (c.cuts<2 or c.kind=="hushcap"): c.beast.follow(c,dt,.35)
   return
  if c.kind=="shardback":
   shards.animate(c,dt)
@@ -1255,7 +1235,7 @@ func serialize():
  for c in all:
   if c.state=="dead": bodies.append({"kind":c.kind,"x":snappedf(c.position.x,.01),"z":snappedf(c.position.z,.01),"turn":snappedf(c.rotation.y,.01),"cuts":c.cuts,"ragged":c.ragged,"drew":c.drew,"life":snappedf(c.life,.1)})
   if c.state=="dead" and c.plump: bodies[-1].plump=true
- return {"feeds":feeds,"last_fed":last_fed,"night":night_day,"arrived":maxi(0,arrived-all.filter(hunting).size()),"name":pet_name,"bonded":companion!=null,"howled":howled,"met":met,"skinned":skinned_one,"scraps":scraps_seen,"shards":shards.serialize(),"capwood":life.serialize(),"bodies":bodies}
+ return {"feeds":feeds,"last_fed":last_fed,"night":night_day,"arrived":maxi(0,arrived-all.filter(hunting).size()),"name":pet_name,"bonded":companion!=null,"howled":howled,"met":met,"skinned":skinned_one,"scraps":scraps_seen,"pets":pets.serialize(),"shards":shards.serialize(),"capwood":life.serialize(),"bodies":bodies}
 func deserialize(d):
  distant_call.stop()
  for c in all: c.queue_free()
@@ -1274,6 +1254,7 @@ func deserialize(d):
  feeds=0
  last_fed=-1
  pet_name=""
+ pets.deserialize(null,false)
  howled=false
  met=false
  shards.deserialize(d.get("shards") if d is Dictionary else null)
@@ -1303,12 +1284,4 @@ func deserialize(d):
   for i in clampi(int(b.cuts),0,2):
    c.cuts+=1
    dress(c)
- if d.get("bonded",false):
-  if pet_name=="": pet_name="Grimmaw"
-  var p=g.pos-g.aim*2.5
-  var c=spawn("grimmaw",g.world.ground(p.x,p.z))
-  mark(c)
-  c.pet=true
-  c.state="follow"
-  companion=c
-  for e in c.eyes: e.material_override=g.world.paint("70eaff",1.8)
+ pets.deserialize(d.get("pets"),pets.yes(d.get("bonded")))

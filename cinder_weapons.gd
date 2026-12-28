@@ -21,6 +21,7 @@ func setup(c):
  mount(c.models[c.ALLOY_SPEAR],"alloy_spear").basis=Basis(Vector3.RIGHT,-PI*.5)*Basis(Vector3.UP,1.29)
  mount(c.models[c.HATCHET],"cinder_hatchet")
  mount(c.models[c.MAUL],"breaker_maul")
+ c.Thorn.mount(c.models[c.THORN])
  var bow=c.models[c.BOW]
  mount(bow,"bow_grip")
  for side in [-1,1]:

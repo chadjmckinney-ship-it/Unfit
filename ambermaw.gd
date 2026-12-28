@@ -36,14 +36,17 @@ const LOST=30.
 const PATIENCE=25.
 # A dead one leaves the resin to you this long. One you walked away from, not so long.
 const AGAIN=600.
-const SOON=90.
+# How many graze the forest round you
+const BULLS=2
 # How it is built: half as wide as this at the shoulder, and its nose this far ahead of its middle
 const GIRTH=1.
 const NOSE=2.25
 const TOUCH=NOSE-.15
 const FIGHTING=["alert","stalk","room","scrape","charge","swipe","recover","back","stagger"]
 
-var life
+# Looked up, not kept: the forest owns this, and two that hold each other are never let go when the world closes
+var life:
+ get: return h.life
 var h
 var g
 var wait=0.
@@ -57,16 +60,19 @@ var stuff={}
 var loose=RandomNumberGenerator.new()
 
 func setup(forest):
- life=forest
- h=life.h
- g=life.g
- rng=life.rng
+ h=forest.h
+ g=forest.g
+ rng=forest.rng
 
+# The one that matters: whichever is on you, or else the nearest
 func bull():
- for c in h.all:
-  if c.kind=="ambermaw" and not c.state in ["dead","gone"]: return c
- return null
-
+ var best=null
+ for c in bulls():
+  if c.state in FIGHTING: return c
+  if best==null or c.position.distance_to(g.pos)<best.position.distance_to(g.pos): best=c
+ return best
+func bulls(): return h.all.filter(func(c): return c.kind=="ambermaw" and not c.pet and not c.state in ["dead","gone"])
+func up(but=null): return bulls().any(func(c): return not is_same(c,but) and c.state in FIGHTING)
 func reset():
  for f in flying: f.node.queue_free()
  flying.clear()
@@ -74,14 +80,17 @@ func reset():
 func tick(dt):
  wait-=dt
  fall(dt)
- # One fight at a time: it won't turn up while a pack is about, nor a pack while it is
- if life.inside and wait<=0. and life.pack==null and bull()==null:
-  wait=3.
-  arrive()
+ if life.ready() and wait<=0.:
+  wait=2.
+  if bulls().size()<BULLS and arrive(): life.breath=.25
  # You can't walk through it, standing or lying
  for c in h.all:
   if c.kind!="ambermaw" or c.state=="gone" or c.cuts>=2: continue
-  if c.position.distance_to(g.pos)<6.: skin.press(g,solid(c),c.position,c.dir,c.pace,dt)
+  if c.position.distance_to(g.pos)>=6.: continue
+  var was=g.pos
+  skin.press(g,solid(c),c.position,c.dir,c.pace,dt)
+  # Yours moves over when you lean on it
+  if c.pet and g.pos.distance_to(was)>.004: c.shoved=.5
 
 # Its body as capsules, measured off the model: [left or right, up, ahead] of each end, then how thick.
 # Standing: shoulders, hips, head, root of the tail. Lying: trunk, head, the four legs it has folded out, tail.
@@ -107,16 +116,17 @@ func arrive():
    var off=item.pos-g.pos
    off.y=0.
    var d=off.length()
-   if d>45. and d<115. and (d>70. or h.flat(off).dot(g.aim)<.25): found.append(item)
+   if d>45. and d<115. and life.handy(off): found.append(item)
  for i in mini(6,found.size()):
   var item=found[rng.randi()%found.size()]
   var f=life.field(item.pos)
-  if f.x<.6 or f.y>.5: continue
+  if f.x<.6 or f.y>.5 or not life.vacant(item.pos,"ambermaw"): continue
   var spot=beside(item)
   if spot==null or g.builder.pieces.any(func(b): return Vector2(b.pos.x-spot.at.x,b.pos.z-spot.at.z).length()<12.): continue
   var c=life.spawn("ambermaw",spot.at)
   c.home=spot
   face(c,h.flat(item.pos-c.position))
+  h.pets.again(c)
   c.state="eat"
   c.t=rng.randf_range(12.,28.)
   return true
@@ -137,16 +147,15 @@ func run(c,dt):
  to.y=0.
  var d=to.length()
  var way=h.flat(to)
- if d>life.FAR_OFF:
+ if d>life.FAR_OFF or (c.state in ["eat","roam"] and life.left_behind(c.position)):
   c.state="gone"
-  wait=maxf(wait,SOON)
   return
  if c.state in FIGHTING and not c.state in ["charge","stagger"] and life.haven():
   settle(c)
   return
  match c.state:
   "eat","roam":
-   if d<CLOSE and absf(g.pos.y-c.position.y)<3. and h.can_reach(c,g.pos) and not life.haven():
+   if d<CLOSE and not friendly(c) and not life.brawl(c) and absf(g.pos.y-c.position.y)<3. and h.can_reach(c,g.pos) and not life.haven():
     rouse(c,false)
     return
    if d<26. and g.aim.dot(way)<-.8 and h.ray(c.position+Vector3.UP*1.6,g.pos+Vector3.UP*1.5,3).is_empty():
@@ -162,7 +171,7 @@ func run(c,dt):
    var off=c.anchor-c.position
    off.y=0.
    if c.t<=0. or off.length()<1.: c.state="stalk"
-   else: amble(c,h.flat(off),4.8,dt)
+   else: amble(c,h.flat(off),4.8,dt,c.anchor)
   "scrape":
    if c.t>SET: swing(c,way,dt)
    if c.t<=0.:
@@ -213,10 +222,12 @@ func settle(c):
  c.home=null
  c.since=0.
  c.t=3.
+# You fed it today, or you have one of its own along
+func friendly(c): return c.fed or h.pets.kin("ambermaw")
 # You picked resin at this spot
 func robbed(at):
- var c=bull()
- if c and c.state in ["eat","roam"] and c.position.distance_to(at)<MINDS and not life.haven(): rouse(c,true)
+ for c in bulls():
+  if not friendly(c) and c.state in ["eat","roam"] and c.position.distance_to(at)<MINDS and not life.haven(): return rouse(c,true)
 
 func graze(c,dt):
  # Eating mends what you broke
@@ -227,7 +238,7 @@ func graze(c,dt):
   c.since=0.
  var off=c.home.at-c.position
  off.y=0.
- if off.length()>.7 and c.state=="roam": amble(c,h.flat(off),c.home.get("pace",1.5) if off.length()>2. else .9,dt)
+ if off.length()>.7 and c.state=="roam": amble(c,h.flat(off),c.home.get("pace",1.5) if off.length()>2. else .9,dt,c.home.at)
  else:
   if c.state=="roam":
    c.state="eat"
@@ -279,7 +290,8 @@ func stalk(c,way,d,dt):
    c.bored=0.
    c.sure=false
    life.say("scrape","It is scraping the ground. It weighs four tonnes and it does not steer. Stand in front of a tree. Then stop standing there.",8.)
- else: amble(c,way if d>5. else way.rotated(Vector3.UP,1.2*c.side),3.6,dt)
+ # Round to you if there is a way. If you are somewhere it does not fit, it circles instead of standing there to be hit
+ else: amble(c,way.rotated(Vector3.UP,1.2*c.side),3.6,dt,g.pos if d>5. or h.arrives(c,g.pos) else null)
 # Seven to ten metres off, on the side it is already on, with a clear run at you
 func run_up(c,way):
  var best=null
@@ -294,6 +306,7 @@ func run_up(c,way):
  return best if best!=null else c.position-way*6.
 # No trunk between two points, for something this wide
 func lane(from,to):
+ if h.barred(from,to): return false
  var step=to-from
  step.y=0.
  var far=step.length()
@@ -391,7 +404,7 @@ func near_trunks(p):
 func stopped(c,step):
  var p=c.position+step
  var front=p+c.goal*NOSE
- if g.world.margin(Vector2(front.x,front.z))<1. or h.floor_at(p+c.goal*1.6)-c.position.y>1.4: return true
+ if g.world.margin(Vector2(front.x,front.z))<1. or h.floor_at(p+c.goal*1.6)-c.position.y>1.4 or h.barred(c.position,front): return true
  var side=c.goal.cross(Vector3.UP)
  for off in [-.7,0.,.7]:
   if not h.ray(c.position+side*off+Vector3.UP*.95,front+side*off*.6+Vector3.UP*.95,2).is_empty(): return true
@@ -521,6 +534,7 @@ func make_chips():
   stuff[look[0]]=mat
 
 func struck(c):
+ c.fed=false
  if life.haven():
   # No free shots from the safety of home: it takes its resin somewhere else
   settle(c)
@@ -536,7 +550,7 @@ func struck(c):
  rouse(c,true)
  c.t=.6
 func died(c):
- wait=AGAIN
+ life.clear_out(c,AGAIN)
  c.beast.damage=1.
  g.say("Ambermaw down. Hold E to break off the resin.",4.,"SUIT   /   MOTION")
  g.save_game()
@@ -564,8 +578,8 @@ func swing(c,want,dt,share=1.):
  if want==Vector3.ZERO: return
  var most=TURNS*share*dt
  face(c,h.flat(c.dir.rotated(Vector3.UP,clampf(c.dir.signed_angle_to(want,Vector3.UP),-most,most))))
-func amble(c,want,speed,dt):
- var way=h.steer(c,want,3.4)
+func amble(c,want,speed,dt,place=null):
+ var way=h.track(c,place,dt) if place!=null else h.steer(c,want,3.4)
  swing(c,way,dt,1.35)
  # It walks where it points, slower while it is still coming round
  h.go(c,c.dir,speed*clampf(c.dir.dot(way),.12,1.),dt)
@@ -630,7 +644,8 @@ func pose(c,dt):
  var open=.02
  var stiff=8.
  var quick=9.
- c.beast.damage=lerpf(c.beast.damage,1.-c.wind*.01,minf(1.,dt*14.))
+ # On yours it comes back slowly enough to watch
+ c.beast.damage=lerpf(c.beast.damage,1.-c.wind*.01,minf(1.,dt*(1.5 if c.pet else 14.)))
  var paws=[Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO]
  match c.state:
   "eat":
@@ -645,6 +660,15 @@ func pose(c,dt):
   "roam":
    nose=-.12+.05*sin(clock*.9)
    yaw=.16*sin(clock*.53)
+   if c.pet and c.pace<.1 and c.position.distance_to(g.pos)<6.: yaw=life.watching(c,.7)
+  "sleep":
+   # Down on its belly with its chin on the ground, breathing like a tide
+   to=Vector3(0,-.62+.018*sin(clock*1.1),0)
+   lean=Vector3(.012*sin(clock*1.1),0,0)
+   nose=-.36
+   cock=.1*c.side
+   stiff=4.
+   quick=4.
   "alert":
    # It sits back and fills its lungs, then throws the whole front of itself at you
    var draw=smoothstep(0.,.32,c.since)*(1.-smoothstep(.42,.58,c.since))
@@ -762,6 +786,17 @@ func pose(c,dt):
    lean=Vector3(-.17*give,.05*sin(clock*1.9),.085*sin(clock*2.7+.5)+.12*give*c.side)*dizzy
    for i in 4: paws[i]+=Vector3((-.15 if i<2 else .15),0,(-.12 if i%2==0 else .13))*dizzy
    stiff=7.
+ # Yours, and you are scratching it: it shuts its eyes and pushes back
+ if c.pet:
+  var happy=maxf(0.,c.get_meta("happy",0.)-dt)
+  c.set_meta("happy",happy)
+  var bliss=smoothstep(0.,.7,happy) if c.state in ["roam","eat"] and c.pace<.1 else 0.
+  c.beast.doze=bliss>.3 or c.state=="sleep"
+  if bliss>0.:
+   nose=lerpf(nose,.1+.1*sin(clock*4.),bliss)
+   cock+=.2*sin(clock*2.)*bliss
+   to+=Vector3(.05*sin(clock*2.),0,-.13)*bliss
+   open=lerpf(open,.12,bliss)
  # A hit goes into it: hard through bare hide, hardly at all through whole resin
  if c.knock>b.knock+.2:
   var away=c.global_basis.inverse()*h.flat(c.position-g.pos)

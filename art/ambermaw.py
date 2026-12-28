@@ -286,18 +286,6 @@ def nail(p,n):
 def nail_cut(p,n): c=np.array([np.minimum(np.linalg.norm(p-a,axis=1),np.linalg.norm(p-a*V(-1,1,1),axis=1)) for a,_ in CLAWS]); k=c.argmin(0); d=np.array([q for _,q in CLAWS])[k]*np.stack([np.sign(p[:,0]),p[:,0]*0+1,p[:,0]*0+1],1); return (k*2+(p[:,0]>0))*2+(np.einsum('ij,ij->i',n,d)<-.05)
 
 # ---- build ----
-class Skin(Sheet):
-    # Keeps a fifth picture: bare skin under the resin, and on resin, when each bit breaks off
-    def __init__(s,size): Sheet.__init__(s,size); s.X=np.zeros((size,size),np.float32)
-    def paint(s,part,*a):
-        f=part.paint; got=[]
-        def g(p,n): *four,extra=f(p,n); got.append(extra); return four
-        part.paint=g; who,_=s.cover(a[2],a[3]); Sheet.paint(s,part,*a); part.paint=f; y,x=np.nonzero(who>=0); s.X[y,x]=got[0]
-    def save(s,name):
-        Sheet.save(s,name); path=os.path.join(OUT,name+"_c.png"); import subprocess
-        im=bpy.data.images.load(path); im.colorspace_settings.name='Non-Color'; px=np.empty(len(im.pixels),np.float32); im.pixels.foreach_get(px); px=px.reshape(s.n,s.n,4)[::-1].copy(); X=s.X*s.on; W=s.on.astype(np.float32)
-        for _ in range(6): k=W>0; A=sum(np.roll(X*W,d,(0,1)) for d in ((1,0),(-1,0),(0,1),(0,-1))); N_=sum(np.roll(W,d,(0,1)) for d in ((1,0),(-1,0),(0,1),(0,-1))); X=np.where(k,X,A/np.maximum(N_,1)); W=np.maximum(W,(N_>0).astype(np.float32))
-        px[...,3]=X; png(path,px); bpy.data.images.remove(im)
 N0=int(os.environ.get("SHEET","2048")); TALL=.945; quick=float(os.environ.get("QUICK","1"))
 hidep=Part(B,.0100*quick,30000,folds,coat,hide_cut,1.); hidep.denser={2:1.35,3:1.35,16:.6,6:.5,9:.5,12:.5,15:.5}
 lipp=Part(S,.0062*quick,6000,lipped,lip,lambda p,n:np.where(n[:,2]*np.cos(fan(p))-n[:,0]*np.sin(fan(p))>.25,2,0)+(p[:,0]>0),1.35)

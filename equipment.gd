@@ -8,12 +8,12 @@ const SLOT={
  "scout_hood":"Head","scout_vest":"Body","scout_legs":"Legs","scout_boots":"Boots","canopy_buckler":"Off hand",
  "amber_helm":"Head","amber_plate":"Body","amber_legs":"Legs","amber_boots":"Boots","amber_shield":"Off hand",
  "cutter_mk2":"Cutter mod","scanner_mk2":"Visor","hide_vest":"Body",
- "hide_cloak":"Cape","field_pack":"Pack","shell_guard":"Off hand",
- "canopy_bow":"Main hand","alloy_spear":"Main hand","cinder_hatchet":"Main hand","breaker_maul":"Main hand",
+ "hide_cloak":"Cape","field_pack":"Pack","hushcap_pack":"Pack","shell_guard":"Off hand",
+ "canopy_bow":"Main hand","alloy_spear":"Main hand","cinder_hatchet":"Main hand","breaker_maul":"Main hand","mothers_thorn":"Main hand",
  "spear":"Main hand","sling":"Main hand","grader":"Main hand"}
 # The bowstring and the maul swing need a completely bare off arm.
-const CLEAR_ARM=["canopy_bow","breaker_maul"]
-const TWO_HANDED=["sling","grader","canopy_bow","breaker_maul"]
+const CLEAR_ARM=["canopy_bow","breaker_maul","mothers_thorn"]
+const TWO_HANDED=["sling","grader","canopy_bow","breaker_maul","mothers_thorn"]
 # "arrow" is the alloy stack in existing saves.
 const ARROWS={"wooden_arrow":{"label":"Wooden","min":8,"max":22},"arrow":{"label":"Alloy","min":12,"max":32}}
 const STATS={
@@ -31,10 +31,12 @@ const STATS={
  "alloy_spear":{"Damage":28,"Stamina cost":8,"Attack delay":.62},
  "cinder_hatchet":{"Damage":22,"Stamina cost":5,"Attack delay":.4},
  "breaker_maul":{"Damage":55,"Stamina cost":16,"Attack delay":1.1},
+ "mothers_thorn":{"Damage":26,"Stamina cost":12,"Attack delay":.85},
  "hide_vest":{"Damage reduction":20,"Cold protection":25},
  "hide_cloak":{"Cold protection":40},
  "scanner_mk2":{"Scan range":55},
- "field_pack":{"Pack slots":56,"Carry limit":400},
+ "field_pack":{"Pack slots":40,"Carry limit":400},
+ "hushcap_pack":{"Pack slots":56,"Carry limit":500},
  "cutter_mk2":{"Gather speed":2,"Bonus yield":2},
  "shell_guard":{"Block strength":90,"Block cost":5,"Parry window":.25},
  "grader":{"Stamina cost":preload("res://grader.gd").STAMINA_COST},
@@ -42,7 +44,7 @@ const STATS={
  "sling":{"Damage":10,"Stamina cost":0,"Attack delay":.9},
 }
 # Values on an unmodified suit, used when comparing against an empty slot.
-const BASE={"Scan range":32,"Pack slots":40,"Carry limit":300,"Gather speed":1,
+const BASE={"Scan range":32,"Pack slots":24,"Carry limit":300,"Gather speed":1,
  "Block strength":75,"Block cost":10,"Parry window":.25}
 const UNITS={"Parry window":" s","Spore resistance":"%","Knockback resist":"%","Damage reduction":"%","Cold protection":"%","Block strength":"%",
  "Scan range":" m","Carry limit":" kg","Weight":" kg","Gather speed":"x","Attack delay":" s"}

@@ -143,7 +143,7 @@ func prompt():
 func hud_line():
  if fresh>0.: return "CLEAN AIR / Stamina regen +%d%%"%roundi(STAMINA*100.)
  if clean: return "CLEAN AIR / %d s to full lungs"%ceili(WAIT-inside)
- return ""
+ return g.yard.hud_line()
 
 func serialize(): return {"fresh":snappedf(fresh,.1),"told":told.keys()}
 func deserialize(d):

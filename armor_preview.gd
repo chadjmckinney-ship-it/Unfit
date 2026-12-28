@@ -1,15 +1,19 @@
 extends SubViewport
 # The pack owns this private turntable. Render only on changes to gear or angle.
 const SHIELDS=preload("res://models/cinder_shields.res")
+const PACK=preload("res://models/hushcap_pack.res")
 const PAINT=preload("res://cinder_armor.gdshader")
 const WARDROBE="res://models/cinder_armor.res"
 const SLOTS=["Head","Body","Legs","Boots","Cape","Pack","Off hand"]
+# In the order art/hushcap_pack.py cuts the pack's shoulder straps, after the bare shirt
+const VESTS=["hide_vest","scout_vest","amber_plate"]
 var actor=Node3D.new()
 var camera=Camera3D.new()
 var pieces={}
 var kit
 var tint=ShaderMaterial.new()
 var outfit=[]
+var pack
 var zoom=1.
 
 func setup():
@@ -81,6 +85,14 @@ func model(id):
   var z=Vector3(-.225,.90,-.34).normalized()
   var x=Vector3(.46,.13,1.).cross(z).normalized()
   m.transform=Transform3D(Basis(x,z.cross(x),z),Vector3(.422,.992,.118))
+ elif id=="hushcap_pack":
+  m.mesh=PACK
+  pack=ShaderMaterial.new()
+  pack.shader=preload("res://hushcap_pack.gdshader")
+  var skin=PACK.get_meta("skin")
+  pack.set_shader_parameter("paint",ImageTexture.create_from_image(skin[0]))
+  pack.set_shader_parameter("relief",ImageTexture.create_from_image(skin[1]))
+  m.material_override=pack
  else:
   m.mesh=kit.get_meta(id)
  actor.add_child(m)
@@ -94,4 +106,6 @@ func dress(ids):
  outfit=ids.duplicate()
  for id in outfit:
   if id!="": model(id).visible=true
+ # Its shoulder straps are cut to lie over whatever is under them
+ if pack: pack.set_shader_parameter("fit",2.+VESTS.find_custom(func(v): return v in outfit))
  render_target_update_mode=UPDATE_ONCE

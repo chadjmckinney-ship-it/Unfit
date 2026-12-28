@@ -317,6 +317,8 @@ func run(game,home):
  assert(about()==2)
  await settlements(home)
  await roamers(home)
+ await preload("res://test_trails.gd").new().run(self)
+ await preload("res://test_pets.gd").new().run(self)
  beasts.clear_wild()
  beasts.herd_day=-1
  g.elapsed=2.*g.Clock.DAY

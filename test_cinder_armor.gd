@@ -15,7 +15,7 @@ static func verify(g):
  f.blocking=false
  f.dodging=0.
  g.bag=[0,0,0,0,0,0]
- inv.slots=inv.empty(40)
+ inv.slots=inv.empty(inv.capacity())
  inv.publish()
  g.builder.clear_all()
  for id in SCOUT+AMBER+["canopy_buckler","amber_shield"]:
@@ -82,6 +82,9 @@ static func verify(g):
  inv.give("hide",8)
  inv.give("hull_alloy",8)
  assert(g.craft_recipe(ids.find("alloy_spear")))
+ # One of them is only made once Old Mother Cap is beaten, out of her heart
+ g.mother.won=true
+ for id in ["heart_amber","cinderwood","mycelium_fiber"]: inv.give(id,6)
  for weapon in Gear.CLEAR_ARM:
   assert(g.craft_recipe(ids.find(weapon)) and inv.worn("Off hand")=="")
   assert(not inv.use("amber_shield") and g.combat.damage_reduction()==40)

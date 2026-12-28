@@ -141,14 +141,14 @@ func draw_card(slot):
   canvas.draw_circle(Vector2(x+146,y+124),79,Color("081d2b"),true,-1,true)
   illustration(r.id,Vector2(x+146,y+124),1.52)
   text_at(x+5,y+246,r.name,22,WHITE,hud.bold,282,HORIZONTAL_ALIGNMENT_CENTER)
-  var state="Crafted" if owned else ("Ready to craft" if ready else "Missing materials")
+  var state="Crafted" if owned else ("Ready to craft" if ready else ("Missing materials" if game.shut(r)=="" else game.shut(r)))
   text_at(x+5,y+282,state,17,GOLD if owned else (ICE if ready else RED),hud.bold,282,HORIZONTAL_ALIGNMENT_CENTER)
   return
  canvas.draw_circle(Vector2(x+50,y+50),37,Color("081d2b"),true,-1,true)
  illustration(r.id,Vector2(x+50,y+50),.74)
  tag(x+99,y+25,"%d   /   %s"%[index+1,r.get("group","Other").to_upper()],DIM)
  text_at(x+98,y+54,r.name,18,WHITE,hud.bold,190)
- var status="Crafted" if owned else ("Ready to craft" if ready else "Missing materials")
+ var status="Crafted" if owned else ("Ready to craft" if ready else ("Missing materials" if game.shut(r)=="" else game.shut(r)))
  text_at(x+99,y+80,status,15,GOLD if owned else (ICE if ready else RED),hud.bold)
 
 func details(r):
@@ -189,6 +189,7 @@ func details(r):
     text_at(921+i*79,y,value,18,RED if shortfall else (ICE if i==0 else WHITE),hud.mono,68,HORIZONTAL_ALIGNMENT_RIGHT)
   row+=1
  if owned: tag(751,495,"ALREADY CRAFTED",GOLD)
+ elif game.shut(r)!="": tag(751,495,game.shut(r).to_upper()+" FIRST",RED)
  elif action.disabled: tag(751,495,"MISSING MATERIALS",RED)
  else: tag(751,495,"ALL MATERIALS AVAILABLE")
  button(action,"Crafted" if owned else "Craft",true)

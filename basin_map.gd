@@ -32,6 +32,44 @@ func pin(h,p,col):
  h.draw_circle(p,8.,INK)
  h.draw_circle(p,5.,col)
 
+# Where you left the ones you told to stay
+const PINS={"grimmaw":Color("7fd4ff"),"shardback":Color("a9c7d8"),"ambermaw":Color("ffb04a")}
+func draw_pets(h,g,is_atlas):
+ var pets=g.creatures.pets
+ # The ones in the same pen share a paw, with their names under each other
+ var spots=[]
+ for c in pets.all():
+  if not c.stays: continue
+  var loc=Vector2(c.position.x,c.position.z)
+  var p=screen(loc) if is_atlas else ORIGIN+loc
+  if is_atlas and not BOUNDS.has_point(p): continue
+  var with=null
+  for o in spots:
+   if o.at.distance_to(p)<30.: with=o
+  if with: with.who.append(c)
+  else: spots.append({"at":p,"who":[c]})
+ var labels=spots.map(func(o): return Rect2(o.at-Vector2(10,10),Vector2(20,20)))
+ for o in spots:
+  var p=o.at
+  var col=PINS.get(o.who[0].kind,GOLD)
+  h.draw_circle(p,9.5,INK)
+  h.draw_circle(p+Vector2(0,2.4),3.4,col)
+  for a in 3: h.draw_circle(p+Vector2((a-1)*4.2,-2.6 if a!=1 else -4.2),1.7,col)
+  if is_atlas and zoom!=0: continue
+  var wide=0.
+  for c in o.who: wide=maxf(wide,h.mono.get_string_size(pets.title(c).to_upper(),HORIZONTAL_ALIGNMENT_LEFT,-1,13).x+14.)
+  # Under it, or wherever it doesn't cover another
+  var tall=4.+16.*o.who.size()
+  var box=Rect2(p+Vector2(-wide*.5,13),Vector2(wide,tall))
+  for at in [box.position,p+Vector2(13,-tall*.5),p+Vector2(-13.-wide,-tall*.5),p+Vector2(-wide*.5,-13.-tall)]:
+   var try=Rect2(at,box.size)
+   if labels.any(func(l): return l.intersects(try)): continue
+   box=try
+   break
+  labels.append(box)
+  h.rect(box.position.x,box.position.y,wide,tall,INK)
+  for k in o.who.size(): h.txt(box.position+Vector2(0,14+16*k),pets.title(o.who[k]).to_upper(),13,PINS.get(o.who[k].kind,GOLD),h.mono,HORIZONTAL_ALIGNMENT_CENTER,wide)
+
 func draw_transit_pads(h,g,is_atlas):
  var t=g.trip
  var sel_key=list.key()
@@ -99,6 +137,7 @@ func draw_map(h,r):
   h.draw_rect(Rect2(heat-Vector2(6,6),Vector2(12,12)),INK)
   h.draw_rect(Rect2(heat-Vector2(4,4),Vector2(8,8)),Color("ff835c"))
  draw_transit_pads(h,r.game,false)
+ draw_pets(h,r.game,false)
  if r.stage==r.STRANDED:
   var pod=ORIGIN+w.ISSA_SITE
   var label_x=pod.x+21
@@ -417,6 +456,7 @@ func atlas_map(h,r):
    h.rect(p.x-58,p.y-36,116,21,INK)
    h.txt(p-Vector2(58,21),Wilds.SITES[s.kind].to_upper(),14,MARKERS[s.kind],h.mono,HORIZONTAL_ALIGNMENT_CENTER,116)
  draw_transit_pads(h,r.game,true)
+ draw_pets(h,r.game,true)
  var pos=screen(t.here())
  var aim=Vector2(r.game.aim.x,r.game.aim.z)
  var side=aim.orthogonal()

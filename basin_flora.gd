@@ -178,6 +178,9 @@ func scatter_tile(w,tile):
  var camp=Vector2.INF
  if rim and w.wilds.distress.pods.has(1):
   camp=w.wilds.distress.pods[1].p
+ # Issa's pod ploughed its own ground bare, hatch side most of all.
+ var crash=preload("res://escape_pod.gd").resting(w)
+ var hatch=crash.lerp(w.ISSA_SITE,.8)
  var mix_at=w.land.weights(center) if not rim else Vector2.ZERO
  var counts=[870,26,170,36]
  if outer:
@@ -233,6 +236,7 @@ func scatter_tile(w,tile):
     var rel=p-camp
     if rel.distance_squared_to(preload("res://bodd.gd").OFFSET)<(1. if k==2 else 5.): continue
     if rel.x> -1.83 and rel.x<4.88 and absf(rel.y)<1.67: continue
+   if p.distance_squared_to(crash)<(1.6 if k==2 else 5.) or (k!=2 and p.distance_squared_to(hatch)<1.7): continue
    if not frontier: pos=w.ground(p.x,p.y)
    elif w.wilds.cap.discoveries.bare(w.wilds,pos): continue
    if k==2 and outer: pos.y-=scale*.085

@@ -16,6 +16,7 @@ func fight(test):
  b=t.b
  s=t.s
  m=s.maw
+ lets_go()
  arrives()
  await temper()
  resin()
@@ -37,6 +38,14 @@ func put(at,face,state="stalk"):
  return c
 func gap(c): return Vector2(c.position.x-g.pos.x,c.position.z-g.pos.z).length()
 
+# The forest and the animals it runs must not hold on to each other, or every world you leave stays in memory
+func lets_go():
+ var spare=preload("res://capwood_life.gd").new()
+ spare.setup(b)
+ var seen=weakref(spare)
+ spare=null
+ assert(seen.get_ref()==null,"The forest outlives its world")
+
 func arrives():
  for dark in [false,true]:
   t.ready()
@@ -50,16 +59,21 @@ func arrives():
    for item in tile.crops:
     if item.id=="resin" and not item.taken: near=minf(near,item.pos.distance_to(c.position))
   assert(near<3.,"Feeding on nothing")
-  # It is the only trouble about
-  m.wait=0.
-  s.pack_wait=0.
-  t.act(6.,null,1500. if dark else 300.)
-  assert(s.pack==null and b.all.filter(func(o): return o.kind=="ambermaw").size()==1)
+  # Two of them graze a stretch of forest, and not from the same pool
+  assert(t.until(func(): return m.bulls().size()==m.BULLS,40.,null,1500. if dark else 300.)>=0.)
+  t.act(5.,null,1500. if dark else 300.)
+  assert(m.bulls().size()==m.BULLS and m.bulls()[0].position.distance_to(m.bulls()[1].position)>s.APART-9.)
+ # It leaves you alone while something else is having a go at you
  t.ready()
- s.gather(t.along(60.))
- m.wait=0.
- t.act(6.)
- assert(m.bull()==null,"Turned up beside a pack")
+ s.gather(t.along(-9.))
+ s.hunt(s.pack,s.mob())
+ var idle=put(t.along(6.),t.way,"eat")
+ idle.t=99.
+ t.step(300.)
+ assert(idle.state=="eat" and m.bull()==idle)
+ s.disband(s.pack)
+ t.step(300.)
+ assert(idle.state=="alert" and m.bull()==idle and m.up() and not m.up(idle))
  # Left alone it goes from meal to meal and never through a trunk
  t.ready()
  var c=put(t.along(12.),t.way,"eat")
@@ -67,11 +81,13 @@ func arrives():
  var from=c.position
  var went=0.
  for i in 2400:
+  # Nobody near: it wanders, so you keep your distance
+  if c.position.distance_to(t.g.pos)<30.: t.place(c.position-t.b.flat(c.position-t.g.pos)*45.)
   t.step(300.)
   if c.state=="gone": break
   went=maxf(went,from.distance_to(c.position))
   for k in m.near_trunks(c.position): assert(Vector2(c.position.x-k.x,c.position.z-k.z).length()>k.y+.8,"Walked into a trunk")
-  assert(c.state in ["eat","roam"])
+  assert(c.state in ["eat","roam"],"Left alone, it went %s at %.1f m"%[c.state,c.position.distance_to(t.g.pos)])
  assert(went>4.,"Never moved")
 
 # It has to be pushed
@@ -340,7 +356,7 @@ func loot():
  t.ready()
  var c=put(t.along(2.),t.way)
  b.hurt(c,99999.)
- assert(c.state=="dead" and m.wait==m.AGAIN)
+ assert(c.state=="dead" and s.cleared[-1][0]=="ambermaw" and not s.vacant(c.position,"ambermaw"))
  t.act(1.)
  t.look(c.position)
  var had=[g.inventory.total(g.inventory.slots,"resin"),g.bag[5],g.food.pantry.haunch]
@@ -362,17 +378,14 @@ func saves():
  t.ready()
  var c=put(t.along(4.),t.way)
  b.hurt(c,99999.)
- m.wait=77.
- s.pack_wait=33.
- s.herd_wait=44.
  var kept=JSON.stringify(b.serialize())
  b.deserialize(JSON.parse_string(kept))
  assert(JSON.stringify(b.serialize())==kept,kept)
- assert(b.all.size()==1 and b.all[0].kind=="ambermaw" and b.all[0].beast.damage==1. and m.wait==77.)
+ assert(b.all.size()==1 and b.all[0].kind=="ambermaw" and b.all[0].beast.damage==1. and s.cleared.size()==1)
  # Saves from before it existed, and nonsense
  for bad in [{"herd":1.,"pack":2.},{"maw":"x"},{"maw":-4.},{"maw":1e9}]:
   s.deserialize(bad)
-  assert(m.wait>=0. and m.wait<=m.AGAIN)
+  assert(m.wait==0. and s.cleared.is_empty())
  await t.beat(1)
 
 func downed():

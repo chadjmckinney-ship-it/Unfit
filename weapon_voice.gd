@@ -23,8 +23,8 @@ const MIX={"bow":.8,"sling":.8,"stab":1.,
  "hatchet_swing":.61,"hatchet_hit":.88,"maul_swing":.68,"maul_hit":.88,
  "thrust":.59,"miss":.59,"arrow_hit":.92,"stone_hit":.92,
  "block":.76,"parry":.68,"damage":.72,"dodge":.64}
-const SWINGS={"spear":"thrust","hatchet":"hatchet_swing","maul":"maul_swing"}
-const IMPACTS={"spear":"stab","hatchet":"hatchet_hit","maul":"maul_hit","arrow":"arrow_hit","sling":"stone_hit"}
+const SWINGS={"spear":"thrust","hatchet":"hatchet_swing","maul":"maul_swing","thorn":"maul_swing"}
+const IMPACTS={"spear":"stab","hatchet":"hatchet_hit","maul":"maul_hit","thorn":"hatchet_hit","arrow":"arrow_hit","sling":"stone_hit"}
 const REACH=38.
 var release=AudioStreamPlayer.new()
 var hit=AudioStreamPlayer3D.new()

@@ -33,6 +33,7 @@ const RECIPES=[
  {"id":"alloy_spear","group":"Weapons","name":"Alloy Spear","desc":"28 damage, 8 stamina. A long thrust that keeps your shield available.","cost":[3,0,0,4,0,2],"parts":{"cinderwood":4,"mycelium_fiber":3},"line":"You kept the stick. You upgraded the point. I should have predicted that."},
  {"id":"cinder_hatchet","group":"Weapons","name":"Cinder Hatchet","desc":"22 damage, 5 stamina. Quick one-handed chops at close range.","cost":[0,0,0,3,0,3],"parts":{"cinderwood":4,"resin":2},"line":"I see we’ve reached the part of survival where you want something with a better grip."},
  {"id":"breaker_maul","group":"Weapons","name":"Breaker Maul","desc":"55 damage, 16 stamina. A slow two-handed strike with heavy knockback.","cost":[0,0,0,6,0,4],"parts":{"cinderwood":6,"blackstone":9,"hardcap":3},"line":"I calculated the force of that swing. Please keep it away from the reactor."},
+ {"id":"mothers_thorn","group":"Weapons","name":"Mother’s Thorn","desc":"26 damage to everything in front of you, 12 stamina. Two-handed, and it never hits your own animals.","cost":[0,0,0,3,0,0],"parts":{"heart_amber":2,"cinderwood":6,"mycelium_fiber":4},"after":"mother","line":"You took part of her home and put a handle on it. I have no category for this."},
  {"id":"wooden_arrow","group":"Weapons","name":"Wooden Arrows ×12","quantity":12,"desc":"Sharpened timber shafts for the Canopy Bow. 22 damage at full draw.","cost":[2,0,0,0,0,0]},
  {"id":"arrow","group":"Weapons","name":"Alloy Arrows ×12","quantity":12,"desc":"Fiber-bound Cinderwood and timber shafts with alloy tips. 32 damage at full draw.","cost":[2,0,0,1,0,0],"parts":{"cinderwood":1,"mycelium_fiber":1}},
  {"id":"scout_hood","group":"Armor","name":"Scout Hood","desc":"3% less damage. 20% slower spore buildup.","cost":[0,0,0,0,0,3],"parts":{"spore_leather":2,"mycelium_fiber":3,"hardcap":2,"spore_powder":2}},
@@ -44,7 +45,8 @@ const RECIPES=[
  {"id":"amber_plate","group":"Armor","name":"Amberguard Plate","desc":"25% less damage. 8% less knockback.","cost":[0,0,0,5,0,7],"parts":{"hardcap":6,"spore_leather":3,"resin":5}},
  {"id":"amber_legs","group":"Armor","name":"Amberguard Greaves","desc":"8% less damage. 6% less knockback.","cost":[0,0,0,3,0,5],"parts":{"hardcap":4,"spore_leather":2,"resin":4}},
  {"id":"amber_boots","group":"Armor","name":"Amberguard Boots","desc":"4% less damage. 8% less knockback.","cost":[0,0,0,2,0,4],"parts":{"hardcap":3,"spore_leather":1,"resin":2}},
- {"id":"amber_shield","group":"Armor","name":"Amberguard Shield","desc":"4% armor. 95% block for 6 stamina. 0.25 s parry window.","cost":[0,0,0,5,0,4],"parts":{"cinderwood":5,"hardcap":6,"resin":4}}]
+ {"id":"amber_shield","group":"Armor","name":"Amberguard Shield","desc":"4% armor. 95% block for 6 stamina. 0.25 s parry window.","cost":[0,0,0,5,0,4],"parts":{"cinderwood":5,"hardcap":6,"resin":4}},
+ {"id":"hushcap_pack","group":"Armor","name":"Hushcap Pack","desc":"32 extra pack slots and 200 kg more carrying capacity","cost":[0,0,0,2,0,4],"parts":{"hushcap_crown":2,"spore_leather":4},"line":"You killed two of them and moved in. I have stopped asking what your species considers luggage."}]
 const INTRO=[
  ["MARA   /   EMERGENCY LINK","Autumn Star broke apart on entry. One human life sign. I’m on your wrist now. Try to keep that arm."],
  ["SURVEY   /   KHEPRI  IX","Atmosphere breathable. Gravity 1.14 g. Category 9 deathworld. Permanent habitation deemed impossible."],
@@ -60,6 +62,7 @@ var strider=preload("res://strider.gd").new()
 var mother=preload("res://mothercap.gd").new()
 var stormback=preload("res://stormback.gd").new()
 var air=preload("res://clean_air.gd").new()
+var yard=preload("res://yard.gd").new()
 var grader=preload("res://grader.gd").new()
 var creatures=preload("res://creatures.gd").new()
 var beast=null
@@ -222,7 +225,10 @@ func cold_mult():
  if has_gear("hide_cloak"): m-=inventory.Gear.STATS.hide_cloak["Cold protection"]*.01
  return max(0.25,m)
 
+# What has to happen before the bench will make it at all
+func shut(r): return "Beat Old Mother Cap" if r.get("after","")=="mother" and not mother.won else ""
 func can_craft(r):
+ if shut(r)!="": return false
  if not r.has("quantity") and inventory.has_item(r.id): return false
  var available=inventory.stock()
  for i in 6:
@@ -236,6 +242,9 @@ func craft_recipe(idx):
  var r=RECIPES[idx]
  if not r.has("quantity") and inventory.has_item(r.id):
   say(r.name+" is already crafted.",2.5,"WORKBENCH")
+  return false
+ if shut(r)!="":
+  say(shut(r)+" first.",3.,"WORKBENCH")
   return false
  if not can_craft(r):
   var need=builder.cost_text(r.cost) if r.cost.max()>0 else ""
@@ -290,6 +299,7 @@ func setup_world(key,revision=BASIN.Layout.VERSION):
  add_child(stormback)
  stormback.setup(self)
  air.setup(self)
+ yard.setup(self)
  weather=preload("res://basin_weather.gd").new()
  world.add_child(weather)
  weather.setup(self)
@@ -546,6 +556,13 @@ func _input(event):
    else: rest()
   KEY_V:
    if not building: trip.toggle_drive()
+  KEY_G:
+   if not building and is_instance_valid(beast) and beast.pet:
+    creatures.pets.order(beast)
+    find_target()
+   elif not building and yard.target:
+    yard.turn()
+    find_target()
   KEY_TAB: open_screen("pack")
   KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9,KEY_0:
    if building: return
@@ -670,6 +687,7 @@ func find_target():
  harvest_target=null
  cutter_only=false
  container_target=null
+ yard.target=null
  prompt=""
  if building:
   var free_place=Input.is_key_pressed(KEY_ALT)
@@ -711,6 +729,8 @@ func find_target():
  if carcass:
   prompt=creatures.carcass_prompt(carcass)
   return
+ prompt=yard.prompt()
+ if prompt!="": return
  var best=4.
  for n in world.nodes+food.plants:
   if n.taken: continue
@@ -1003,6 +1023,7 @@ func dismantle_aimed():
   say("Empty "+rec.title+" before dismantling it.",3.)
   return
  var parts=builder.refund_parts(rec)
+ yard.give_back(rec)
  var refund=builder.remove_piece(rec)
  if refund:
   if weather.audio:
@@ -1065,6 +1086,9 @@ func interact():
    if weather.audio: weather.audio.construction.gate(gate_target)
    save_game()
   find_target()
+  return
+ if yard.target:
+  if yard.use(): find_target()
   return
  if container_target:
   open_screen("pack",container_target)
@@ -1175,6 +1199,7 @@ func climate(dt):
  world.set_day(day)
  shelter=builder.shelter_state(pos)
  air.tick(dt)
+ yard.tick(dt)
  weather.tick(dt)
  if cycle<Clock.SUNSET:
   night_seen=false
@@ -1363,12 +1388,13 @@ func load_game():
  mother.deserialize(data.get("mother"))
  stormback.deserialize(data.get("stormback"))
  air.deserialize(data.get("air"))
+ yard.reset()
  trip.restore(data.get("journey"))
  world.wilds.cap.restore(world.wilds,data.get("capwood"),last_day_num)
  forge.first_ingot=data.get("first_ingot",false)==true
  recoveries=int(data.recoveries)
  update_camera()
- inventory.restore(data.get("inventory"))
+ var spilled=inventory.restore(data.get("inventory"))
  combat.deserialize(data.get("combat"))
  var gear_overflow=inventory.restore_equipment()
  creatures.deserialize(data.get("creatures"))
@@ -1377,7 +1403,8 @@ func load_game():
  shelter=builder.shelter_state(pos)
  weather.tick(0.)
  resume_play()
- if gear_overflow: say("Pack full. Spare equipment is in a cargo bag at your feet.",8.,"SUIT   /   PACK")
+ if spilled: say("Your pack holds less now. What did not fit is in a cargo bag at your feet.",8.,"SUIT   /   PACK")
+ elif gear_overflow: say("Pack full. Spare equipment is in a cargo bag at your feet.",8.,"SUIT   /   PACK")
  else: say("Link restored. M opens your map. Q scans nearby terrain." if world.rescued else "Link restored. Check your field log and press M for the rescue route.",4.)
  return true
 
@@ -1431,6 +1458,7 @@ func verify():
   assert(save_game())
   await preload("res://test_mothercap.gd").new().run(self)
   await preload("res://test_living_filter.gd").new().run(self)
+  await preload("res://test_yard.gd").new().run(self)
   DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
   get_tree().quit()
   return
@@ -1697,6 +1725,7 @@ func verify():
  await preload("res://test_mothercap.gd").new().run(self)
  await preload("res://test_stormback.gd").new().run(self)
  await preload("res://test_living_filter.gd").new().run(self)
+ await preload("res://test_yard.gd").new().run(self)
  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
  print("PASS harvest trees/rocks, pickups, timber/stone build, workbench, gear, build tabs, snapping, dismantle, physics, shelter, heater, beacon, food, creatures, combat, save and reload")
  get_tree().quit()

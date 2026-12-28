@@ -16,7 +16,9 @@ const SHADER=preload("res://beast.gdshader")
 const PAINTED=preload("res://beast_painted.gdshader")
 const EYE=preload("res://beast_eye.gdshader")
 # An iris, its paler middle, half the width and height of the pupil, and how far round the ball the iris reaches
-const GAZES={"fleetling":["145a74","56b3c2",Vector2(.64,.19),1.2],"shardback":["a8540f","f2bd4e",Vector2(.22,.44),1.12],"ambermaw":["6e2e08","d8902e",Vector2(.42,.27),1.2],"stormback":["a84a04","f59a1c",Vector2(.16,.40),1.45,.5]}
+const GAZES={"fleetling":["145a74","56b3c2",Vector2(.64,.19),1.2],"shardback":["a8540f","f2bd4e",Vector2(.22,.44),1.12],"ambermaw":["6e2e08","d8902e",Vector2(.42,.27),1.2],"lanternback":["2e1508","9a5a26",Vector2(.40,.40),1.25],"cinderling":["b84408","ffb840",Vector2(.25,.30),1.25,.55],"stormback":["a84a04","f59a1c",Vector2(.16,.40),1.45,.5]}
+# Where the dye goes on one you have been feeding: half its width, front, back, and how low
+const DYE={"shardback":Vector4(.15,-2.72,-1.3,1.2),"shardback_ball":Vector4(.15,-1.1,1.15,.2),"ambermaw":Vector4(.13,-2.75,-1.3,1.4)}
 static var gazes={}
 static func gaze(kind):
  if not gazes.has(kind):
@@ -26,6 +28,7 @@ static func gaze(kind):
   m.set_shader_parameter("inner",Color(GAZES[kind][1]))
   m.set_shader_parameter("pupil",GAZES[kind][2])
   m.set_shader_parameter("wide",GAZES[kind][3])
+  if GAZES[kind].size()>4: m.set_shader_parameter("glow",GAZES[kind][4])
   gazes[kind]=m
  return gazes[kind]
 # Animals with a skin of their own keep it inside the model: [with hide, without], made once each
@@ -39,6 +42,7 @@ static func coat(kind,bare):
   m.set_shader_parameter("paint",ImageTexture.create_from_image(skin[0]))
   m.set_shader_parameter("relief",ImageTexture.create_from_image(skin[1]))
   m.set_shader_parameter("skins",material(false).get_shader_parameter("skins"))
+  m.set_shader_parameter("stripe",DYE.get(kind,Vector4.ZERO))
   var without=m.duplicate()
   without.set_shader_parameter("skinned",1.)
   coats[kind]=[m,without]

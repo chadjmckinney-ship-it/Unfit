@@ -14,7 +14,7 @@ static func verify(g):
  g.food.pantry.capfruit=7
  var inv=g.inventory
  inv.restore(null)
- assert(inv.slots.size()==40 and inv.total(inv.slots,"timber")==110)
+ assert(inv.slots.size()==24 and inv.total(inv.slots,"timber")==110)
  assert(inv.slots[0]==["timber",50] and inv.slots[2]==["timber",10])
  var free=inv.slots.find(null)
  assert(inv.move(inv.slots,0,inv.slots,free,25))
@@ -70,13 +70,13 @@ static func verify(g):
  assert(g.food.cook(g.food.def("roast"),"heater",2))
  assert(g.food.pantry.roast==2 and g.food.pantry.capfruit==0 and inv.total(food.stock,"capfruit")==3)
  assert(g.craft_recipe(g.RECIPES.find_custom(func(r): return r.id=="field_pack")))
- assert(inv.used(chest.stock)==0 and g.bag[3]==0 and inv.slots.size()==56)
- assert(inv.unwear("field_pack") and inv.slots.size()==40 and inv.wear("field_pack"))
+ assert(inv.used(chest.stock)==0 and g.bag[3]==0 and inv.slots.size()==40)
+ assert(inv.unwear("field_pack") and inv.slots.size()==24 and inv.wear("field_pack"))
  assert(inv.assign_key(2,"roast") and not inv.assign_key(3,"timber"))
  g.set_player_pos(p+Vector3.LEFT*140.)
  assert(inv.network().is_empty() and not inv.spend([1,0,0,0,0,0]))
  g.set_player_pos(p)
- g.bag[0]=55*50+17
+ g.bag[0]=39*50+17
  inv.sync()
  assert(inv.weight>inv.max_kg() and inv.drops.size()==1 and inv.total(inv.drops[0].stock,"timber")==17)
  assert(not inv.unwear("field_pack") and not inv.bulk(rack,true))
@@ -88,14 +88,14 @@ static func verify(g):
  assert(g.load_game())
  inv=g.inventory
  b=g.builder
- assert(inv.hotbar[2]=="roast" and inv.slots.size()==56 and g.bag[0]==2750)
+ assert(inv.hotbar[2]=="roast" and inv.slots.size()==40 and g.bag[0]==1950)
  assert(b.containers[2].title=="Outpost" and inv.total(b.containers[0].stock,"timber")==98)
  assert(inv.total(b.containers[1].stock,"stone")==100 and inv.total(b.containers[4].stock,"capfruit")==3)
  assert(inv.drops.size()==1 and inv.total(inv.drops[0].stock,"timber")==17)
  assert(inv.transfer(b.containers[0],false,inv.slots.find(["timber",50])))
  assert(inv.bulk(inv.drops[0],true))
  inv.tidy()
- assert(inv.drops.is_empty() and g.bag[0]==2717)
+ assert(inv.drops.is_empty() and g.bag[0]==1917)
  verify_outpost(g)
  b=g.builder
  inv=g.inventory
@@ -103,6 +103,7 @@ static func verify(g):
  assert(inv.network().is_empty())
  verify_toolbar(g)
  verify_equipment(g)
+ verify_older_packs(g)
  assert(g.records.write_slot(g.save_path,original) and g.load_game())
  print("PASS pack, overflow, 8 storage types, Core links, atomic building/cooking/crafting, saves")
 
@@ -194,8 +195,8 @@ static func verify_equipment(g):
  var fight=g.combat
  g.gear={"spear":true,"sling":true,"grader":true,"shell_guard":true}
  fight.held=1
- inv.slots=inv.empty(40)
- for i in 40: inv.slots[i]=["hide",20]
+ inv.slots=inv.empty(24)
+ for i in 24: inv.slots[i]=["hide",20]
  inv.publish()
  assert(g.save_game() and g.load_game())
  inv=g.inventory
@@ -203,10 +204,10 @@ static func verify_equipment(g):
  assert(inv.worn("Main hand")=="spear" and fight.guard_active())
  assert(not g.has_gear("sling") and not g.has_gear("grader"))
  var bag=inv.drops.filter(func(d): return inv.total(d.stock,"sling")==1)[0]
- assert(inv.total(bag.stock,"grader")==1 and inv.total(inv.slots,"hide")==800)
+ assert(inv.total(bag.stock,"grader")==1 and inv.total(inv.slots,"hide")==480)
  assert(not inv.unwear("spear") and g.has_gear("spear"))
  assert(inv.transfer(bag,false,0) and inv.transfer(bag,true,bag.stock.find(["sling",1])))
- assert(inv.used(inv.slots)==40)
+ assert(inv.used(inv.slots)==24)
  var weight=inv.weight
  var rows=inv.Gear.compare(inv,"spear","sling")
  assert(rows.has(["Damage",15,10]) and rows.has(["Stamina cost",6,0]))
@@ -229,6 +230,48 @@ static func verify_equipment(g):
  assert(inv.use("cutter") and inv.total(inv.slots,"spear")==1)
  assert(inv.worn("Main hand")=="cutter" and not inv.unwear("cutter"))
  print("PASS equipment comparisons, full pack exchanges, legacy gear, guard, ammo and reload")
+
+# Packs held 40 and 56 before 2026-12-27. Nothing carried in one may go missing.
+static func verify_older_packs(g):
+ var keep=g.records.read_slot(g.save_path)
+ var load=func(gear,list):
+  var d=keep.duplicate(true)
+  d.gear=gear
+  d.combat.held=0
+  d.inventory.slots=list
+  d.inventory.drops=[]
+  for n in 6: d.bag[n]=g.inventory.total(list,g.inventory.MATERIALS[n])
+  for id in d.food.pantry: d.food.pantry[id]=g.inventory.total(list,id)
+  assert(g.records.write_slot(g.save_path,d) and g.load_game())
+ var inv=g.inventory
+ # Spread out, with something in the very last slot: it all closes up, and nothing is set down
+ var loose=inv.empty(40)
+ for i in 20: loose[i*2+1]=["resin",30] if i%2 else ["hide",20]
+ loose[39]=["sling",1]
+ load.call({},loose)
+ inv=g.inventory
+ assert(inv.slots.size()==24 and inv.used(inv.slots)==20 and inv.drops.is_empty() and inv.has_item("sling"))
+ assert(inv.total(inv.slots,"resin")==270 and inv.total(inv.slots,"hide")==200 and g.bag[5]==200 and not g.message.contains("holds less"))
+ # Stuffed: what cannot fit is in one cargo bag within reach, and the suit says so
+ for pack in [[{},40,24],[{"field_pack":true},56,40]]:
+  var full=inv.empty(pack[1])
+  for i in pack[1]: full[i]=["hide",20] if i%2 else ["resin",30]
+  load.call(pack[0],full)
+  inv=g.inventory
+  assert(inv.slots.size()==pack[2] and inv.used(inv.slots)==pack[2] and inv.drops.size()==1 and g.message.contains("holds less"))
+  assert(inv.drops[0].pos.distance_to(g.pos)<2. and inv.used(inv.drops[0].stock)==16)
+  for x in [["hide",20],["resin",30]]: assert(inv.total(inv.slots,x[0])+inv.total(inv.drops[0].stock,x[0])==x[1]*pack[1]/2)
+  # Saved again at the new size, and the bag is still there next time
+  assert(g.save_game() and g.records.read_slot(g.save_path).inventory.slots.size()==pack[2] and g.load_game())
+  inv=g.inventory
+  assert(inv.used(inv.slots)==pack[2] and inv.drops.size()==1 and inv.used(inv.drops[0].stock)==16 and not g.message.contains("holds less"))
+ # Any other size is a damaged save
+ for n in [23,25,39,41,56]:
+  var d=keep.duplicate(true)
+  d.gear={}
+  d.inventory.slots=inv.empty(n)
+  assert(not g.records.readable(d),str(n))
+ assert(g.records.write_slot(g.save_path,keep) and g.load_game())
 
 static func verify_toolbar(g):
  assert(g.save_game())

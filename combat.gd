@@ -4,9 +4,11 @@ extends Node3D
 const BASE_HEALTH=60.
 const WEAPONS=[{"id":"cutter","name":"Cutter"},{"id":"spear","name":"Spear"},{"id":"sling","name":"Sling"},{"id":"grader","name":"Grader"},
  {"id":"canopy_bow","name":"Canopy Bow"},{"id":"alloy_spear","name":"Alloy Spear"},
- {"id":"cinder_hatchet","name":"Cinder Hatchet"},{"id":"breaker_maul","name":"Breaker Maul"}]
-enum { BOW=4, ALLOY_SPEAR, HATCHET, MAUL }
+ {"id":"cinder_hatchet","name":"Cinder Hatchet"},{"id":"breaker_maul","name":"Breaker Maul"},
+ {"id":"mothers_thorn","name":"Mother’s Thorn"}]
+enum { BOW=4, ALLOY_SPEAR, HATCHET, MAUL, THORN }
 const Forge=preload("res://cinder_weapons.gd")
+const Thorn=preload("res://thorn.gd")
 const DRAW_TIME=.8
 var drawing=false
 var tension=0.
@@ -21,7 +23,8 @@ const MELEE={
  1:{"reach":REACH,"swing":SWING,"hit":STRIKE,"by":"spear"},
  ALLOY_SPEAR:{"reach":3.5,"swing":SWING,"hit":STRIKE,"by":"spear"},
  HATCHET:{"reach":2.1,"swing":.36,"hit":.16,"by":"hatchet"},
- MAUL:{"reach":2.65,"swing":.96,"hit":.48,"by":"maul"}}
+ MAUL:{"reach":2.65,"swing":.96,"hit":.48,"by":"maul"},
+ THORN:{"reach":3.,"swing":.85,"hit":.34,"by":"thorn"}}
 const BLOCK_COST=Gear.BASE["Block cost"]
 # Charges that allow shield protection read the equipped guard's leakage.
 var GUARD_LEAK:
@@ -176,6 +179,10 @@ func felt(c,by):
  elif by=="hatchet":
   freeze=.032
   kick=Vector3(.012,0,-.016)
+ elif by=="thorn":
+  # Each one it goes through slows it a little
+  freeze=minf(.12,maxf(0.,freeze)+.045)
+  kick=Vector3(0,.022,.018)
  elif by=="spear":
   freeze=.07
   kick=Vector3(.016,0,0)
@@ -227,6 +234,7 @@ func pose(dt):
   view.rotation+=draw_back*wind+Vector3(-1.15,-.63,.86)*chop
   view.position=view.position.lerp(Vector3(.19,-.135,-.58),up)
   view.rotation=view.rotation.lerp(Vector3(-.14,-.32,1.18),up)
+ elif held==THORN: Thorn.pose(view,swing,up)
  elif held==2:
   view.position+=Vector3(-.08,.1,push*.18)
  elif held==3:
@@ -314,6 +322,7 @@ func land():
  if held not in MELEE: return null
  var hit=MELEE[held]
  var damage=Gear.STATS[WEAPONS[held].id].Damage
+ if held==THORN: return Thorn.land(self,hit,damage)
  var c=g.creatures.in_reach(hit.reach,.62)
  if c: g.creatures.hurt(c,damage,hit.by)
  else:

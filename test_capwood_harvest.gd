@@ -126,6 +126,9 @@ static func verify(g):
  assert(g.save_game() and w.timber.logs.is_empty() and w.timber.stumps.has(older.id))
  var bench=g.builder
  inv=g.inventory
+ # Filling a rack in one go takes more than the 24 slots you start with
+ g.gear.field_pack=true
+ inv.slots.resize(inv.capacity())
  for id in inv.BULK:
   var base=inv.BULK[id]
   var special=inv.SPECIAL[base]

@@ -158,11 +158,11 @@ func brace(dt):
  return smoothstep(0.,1.,guard)
 
 # Keep the shaft on the palm as the spear turns into a block.
-func spear_grip(up,across):
+func spear_grip(up,across,at=REAR_GRIP):
  # Keep the palm on the right face of the shaft until the guard rises.
  var turn=lerpf(1.68,.90,lift)
  turn=lerp_angle(turn,atan2(across.y,across.x),up)
- var fist=grip(REAR_GRIP,Vector3.FORWARD,Vector3.RIGHT.rotated(Vector3.BACK,turn))
+ var fist=grip(at,Vector3.FORWARD,Vector3.RIGHT.rotated(Vector3.BACK,turn))
  # Let the shaft run diagonally across the palm so the elbow trails the grip.
  fist.basis=fist.basis.rotated(fist.basis.x,.68*(1.-lift))
  return fist
@@ -241,8 +241,14 @@ func follow(dt):
   3:
    # The right elbow lifts as the blade comes down
    m.transform=Transform3D(Basis(Vector3.RIGHT,.10),Vector3(0,.0,-.04))
-   hold("r",shown,m.transform*grip(Vector3(0,0,.10),Vector3.FORWARD,Vector3(.56,-.79,0.)),"shaft",false,Vector3(.10,.10+.42*sin(c.swing*PI),0.))
-   hold("l",shown,m.transform*grip(Vector3(0,0,-.36),Vector3.BACK,Vector3(-.88,-.65,0.)))
+   # The rear hand holds the pole as it holds a spear
+   hold("r",shown,m.transform*spear_grip(0.,Vector3.ZERO,Vector3(0,0,.10)),"spear",false,Vector3(.10,.10+.42*sin(c.swing*PI),0.))
+   # The front hand carries the pole from underneath, thumb toward the blade.
+   # The pole lies a little diagonally across the palm and the elbow tucks in
+   # to the ribs, which keeps the elbow below the view.
+   var fist=grip(Vector3(0,0,-.36),Vector3.FORWARD,Vector3(-.90,-.43,0.))
+   fist.basis=fist.basis.rotated(fist.basis.x,Titan.SLANT)
+   hold("l",shown,m.transform*fist,"carry",false,Vector3(.25,-.40,0.))
   c.HATCHET,c.MAUL:
    hold("r",shown,grip(Vector3.ZERO,Vector3.UP,to.basis*Vector3(.35,-.65,.86)),"wide")
    if i==c.MAUL:
@@ -253,6 +259,10 @@ func follow(dt):
     var up=guard if c.guard_active() else 0.
     var fist=grip(to*REST.lerp(Vector3(-.10,-.16,-.47),up),to.basis*Vector3(.12,1.,.1),to.basis*Vector3(-1.,-.25,.12))
     hold("l",shown and up>0.,fist,"guard")
+  c.THORN:
+   # Both hands on the cord, thumbs toward the blade
+   hold("r",shown,grip(Vector3.ZERO,Vector3.UP,to.basis*Vector3(.35,-.65,.86)),"wide")
+   hold("l",shown,grip(Vector3(0,.44-.13*sin(PI*clampf((1.-c.swing)/.54,0.,1.)),0),Vector3.UP,to.basis*Vector3(-.42,-.95,.75)),"wide")
   c.BOW:
    var ready=c.arrows()>0 and c.cooldown<.19 and not c.blocking
    var nock=forged.bend(c.tension,ready,g.inventory.arrow_type())

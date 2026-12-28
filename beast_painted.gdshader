@@ -13,6 +13,9 @@ uniform float machine=0.;
 // Muscle for the butchered animal, from art/skins.py, laid on by where each point sits at rest
 uniform sampler2DArray skins : repeat_enable, filter_linear_mipmap_anisotropic;
 instance uniform float blaze=0.;
+// The dye on one you have been feeding: half as wide as this, from this far forward to that far back, and only above
+// this. In the units it was sculpted in, down the middle of its face
+uniform vec4 stripe=vec4(0.);
 instance uniform float lit=0.;
 instance uniform float flare=0.;
 varying vec3 rest;
@@ -20,6 +23,11 @@ varying vec3 faced;
 void vertex(){
  rest=CUSTOM0.xyz;
  faced=CUSTOM1.xyz*2.-1.;
+}
+float dyed(){
+ if(stripe.x<=0. || blaze<=0.) return 0.;
+ float wide=stripe.x*(1.+.22*sin(rest.z*17.)+.14*sin(rest.z*41.));
+ return blaze*(1.-smoothstep(wide*.72,wide,abs(rest.x)))*smoothstep(stripe.y,stripe.y+.14,rest.z)*(1.-smoothstep(stripe.z-.14,stripe.z,rest.z))*smoothstep(stripe.w-.1,stripe.w,rest.y)*smoothstep(-.05,.25,faced.y);
 }
 vec4 wrap(float kind,vec3 q,vec3 w){
  vec2 across=kind<.5 ? vec2(1.,0.) : vec2(.77,.64);
@@ -32,7 +40,7 @@ void fragment(){
  vec4 r=texture(relief,UV);
  vec3 tone=texture(paint,UV).rgb*COLOR.rgb*2.;
  float open=COLOR.a;
- tone=mix(tone,vec3(.05,.42,.5)*(.4+1.4*dot(tone,vec3(.33))),blaze*UV2.y*.85);
+ tone=mix(tone,vec3(.05,.42,.5)*(.4+1.4*dot(tone,vec3(.33))),max(blaze*UV2.y,dyed())*.85);
  vec2 tilt=vec2(r.a,r.g);
  float rough=r.r;
  if (bare>0.){

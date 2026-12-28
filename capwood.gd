@@ -80,7 +80,9 @@ func tick(g,dt,weather=null):
   plume=0.
   concentration=0.
   storm=0.
- if g.air.clean:
+ var posted=g.yard.clear(g.pos)
+ g.yard.held=posted and (concentration>.05 or plume>0. or exposure>.015)
+ if g.air.clean or posted:
   plume=0.
   concentration=0.
   storm=0.

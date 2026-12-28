@@ -48,7 +48,10 @@ func ready():
  s.herd_wait=INF
  s.pack_wait=INF
  s.maw.wait=INF
+ s.hush.wait=INF
  s.drifting=Vector3.ZERO
+ s.cleared.clear()
+ s.rested=99.
  var f=g.combat
  f.health=60.
  f.blocking=false
@@ -83,7 +86,7 @@ func until(test,secs=12.,each=null,clock=300.):
 func surround(state="circle"):
  ready()
  s.gather(along(5.))
- s.hunt(s.mob())
+ s.hunt(s.pack,s.mob())
  s.pack.next=INF
  var mates=s.mob()
  for i in mates.size():
@@ -120,6 +123,7 @@ func run(game,_home=null):
  ready()
  await ground()
  await arrivals()
+ await manners()
  await temper()
  await jumps()
  await broken()
@@ -127,10 +131,12 @@ func run(game,_home=null):
  loot()
  await saves()
  await preload("res://test_ambermaw.gd").new().fight(self)
+ await preload("res://test_hushcap.gd").new().fight(self)
  await enter(pools)
  assert(clearing(pools,9.),"No open ground in the garden")
  await herd()
  await flight()
+ await bulk()
  await kick()
  assert(g.recoveries==recoveries,"The Capwood knocked the player out")
  await downed()
@@ -191,19 +197,76 @@ func arrivals():
   ready()
   s.pack_wait=0.
   var first=until(func(): return s.pack!=null,40.,null,1500. if dark else 300.)
-  assert(first>=0. and s.mob().size()==s.PACK,"No pack came")
+  # They walk in one at a time, so the game never stutters over it
+  assert(first>=0. and s.mob().size()==1,"No pack came")
+  act(.3,null,1500. if dark else 300.)
+  assert(s.mob().size()==s.PACK and s.coming.is_empty())
   for c in s.mob(): assert(c.position.distance_to(g.pos)>40. and c.hp==15. and s.field(c.position).y<.6)
   assert(s.mob().filter(func(c): return c.plump).size()==2)
-  # One pack at a time
+  # Two packs about, three after dark, well apart, and only ever one of them on you
+  var most=s.PACKS_DARK if dark else s.PACKS
+  assert(until(func(): return s.packs.size()==most and s.coming.is_empty(),40.,null,1500. if dark else 300.)>=0. and s.mob().size()==s.PACK*most,"%d packs"%s.packs.size())
   s.pack_wait=0.
-  act(5.,null,1500. if dark else 300.)
-  assert(s.mob().size()==s.PACK)
+  act(4.,null,1500. if dark else 300.)
+  assert(s.packs.size()==most)
+  ready()
+  for i in 2:
+   s.gather(along(10.+i*3.))
+   s.packs[i].t=INF
+  act(10.,func(): assert(s.packs.filter(func(p): return p.state in ["alert","hunt"]).size()<2,"Two packs at once"),1500. if dark else 300.)
+  assert(s.brawl() and s.packs.size()==2)
+ # Running, they turn up in front of you and drop away behind
+ for i in 40:
+  ready()
+  s.drifting=way*6.
+  var p=s.spot("cinderling",50.,95.)
+  if p!=null: assert(p.distance_to(g.pos)>49. and (p.distance_to(g.pos)>70. or b.flat(p-g.pos).dot(g.aim)<.25))
+ s.drifting=way*6.
+ assert(s.left_behind(g.pos-way*110.) and not s.left_behind(g.pos-way*80.) and not s.left_behind(g.pos+way*110.) and s.left_behind(g.pos+way*150.))
+ s.drifting=Vector3.ZERO
+ assert(not s.left_behind(g.pos-way*110.))
  # A heater or a Core's ground keeps them off
  var stove={"id":"heater","pos":along(0.)}
  g.builder.pieces.append(stove)
  assert(not s.allowed(along(4.),"cinderling") and not s.allowed(along(4.),"lanternback") and s.haven())
  g.builder.pieces.erase(stove)
  assert(s.allowed(along(4.),"cinderling") and not s.haven())
+
+# Running, you bring them down on you. Between fights they leave you be, and they don't chase you off their ground
+func manners():
+ ready()
+ s.rested=99.
+ s.drifting=Vector3.ZERO
+ assert(s.earshot(false)==s.NOTICE and s.earshot(true)==s.NOTICE_DARK)
+ s.drifting=way*6.4
+ assert(is_equal_approx(s.earshot(false),s.NOTICE+s.LOUD))
+ s.rested=3.
+ assert(s.earshot(false)==s.UNDERFOOT and s.earshot(true)==s.UNDERFOOT)
+ # A pack that hears you coming goes to where you will be
+ s.rested=99.
+ var p=s.gather(along(0.)+way*4.)
+ p.keen=true
+ p.at=g.pos+way.cross(Vector3.UP)*40.
+ var off=p.at.distance_to(g.pos+way*20.)
+ s.drifting=way*6.4
+ for i in 6: s.wander(p,false)
+ assert(p.at.distance_to(g.pos)<off,"It didn't come your way")
+ await surround()
+ act(.3)
+ assert(s.pack.state=="hunt" and s.rested==0.)
+ s.pack.from=g.pos-way*(s.GROUND-3.)
+ act(.1)
+ assert(s.pack.state=="hunt")
+ s.pack.from=g.pos-way*(s.GROUND+3.)
+ act(.1)
+ assert(s.pack==null or s.pack.state=="flee","It chased you off its ground")
+ # Not while you are still hitting them
+ await surround()
+ s.pack.from=g.pos-way*(s.GROUND+3.)
+ b.hurt(s.mob()[0],1.,"sling")
+ act(.1)
+ assert(s.pack.state=="hunt")
+ ready()
 
 # They warn you, and mean it
 func temper():
@@ -317,7 +380,7 @@ func jumps():
  # Left alone for half a minute: two in the air at most, and they keep out of a spear's reach between jumps
  ready()
  s.gather(along(8.))
- s.hunt(s.mob())
+ s.hunt(s.pack,s.mob())
  await beat(2)
  var most=[0,0,0]
  act(30.,func():
@@ -346,14 +409,19 @@ func broken():
  for i in 3:
   assert(s.pack.state=="hunt")
   b.hurt(mates[i],15.,"spear")
- assert(s.pack.state=="flee" and s.pack_wait==s.PACK_AGAIN and s.mob().size()==2)
+ assert(s.pack.state=="flee" and s.cleared.size()==1 and s.cleared[0][0]=="cinderling" and s.mob().size()==2)
  var gone=until(func(): return s.mob().is_empty(),25.)
  assert(gone>0. and gone<20. and g.combat.health==60.,"Still here after %s"%gone)
  step(300.)
  assert(s.pack==null)
- # Nothing takes their place for a while
- act(6.)
- assert(s.pack==null and s.pack_wait>200.)
+ # Nothing takes their place for a while. A hundred metres on, the forest hasn't heard
+ var here=Vector3(s.cleared[0][1],0,s.cleared[0][2])
+ assert(not s.vacant(here+way*60.,"cinderling") and s.vacant(here+way*60.,"lanternback") and s.vacant(here+way*(s.CLEARED+5.),"cinderling"))
+ s.cleared[0][3]=g.elapsed-1.
+ assert(s.vacant(here+way*60.,"cinderling"))
+ s.look=0.
+ step(300.)
+ assert(s.cleared.is_empty())
 
 # The gold: stamina, never health
 func clouds():
@@ -425,18 +493,16 @@ func saves():
  var d=s.spawn("lanternback",along(6.))
  b.hurt(d,99.)
  s.gather(along(12.))
- s.herd_wait=120.
- s.pack_wait=33.
- s.maw.wait=55.
+ s.clear_out(d,120.)
  s.told={"puff":true,"lanternback":true}
  var kept=JSON.stringify(b.serialize())
  b.deserialize(JSON.parse_string(kept))
  assert(JSON.stringify(b.serialize())==kept,kept)
- assert(b.all.size()==2 and b.all[0].plump and s.pack==null and s.herd_wait==120. and s.told.has("puff"))
+ assert(b.all.size()==2 and b.all[0].plump and s.pack==null and s.cleared.size()==2 and s.told.has("puff"))
  # Nonsense in a save is ignored
- for bad in [null,[],{"herd":"x","pack":INF,"told":4},{"herd":-9.,"pack":1e9,"told":[3,"broken"]}]:
+ for bad in [null,[],{"cleared":"x","told":4},{"herd":-9.,"pack":600.},{"cleared":[4,["strider",1,2,3],["cinderling","x",0,0],["cinderling",0,0,1e12],["ambermaw",1]],"told":[3,"broken"]}]:
   s.deserialize(bad)
-  assert(s.herd_wait>=0. and s.herd_wait<=s.HERD_AGAIN and s.pack_wait>=0. and s.pack_wait<=s.PACK_AGAIN)
+  assert(s.cleared.is_empty() and s.herd_wait==0. and s.pack_wait==0. and s.maw.wait==0. and s.hush.wait==0.)
  # A new dawn doesn't snatch a pack out of a fight, going down does
  await surround()
  b.clear_wild(false)
@@ -449,7 +515,7 @@ func saves():
  pet.pet=true
  b.companion=pet
  c.position=along(4.)
- for i in 90: b.run_pet(pet,DT)
+ for i in 90: b.pets.run(pet,DT,false)
  assert(pet.state=="guard" and s.mob().any(func(o): return o.hp<15.) or s.mob().size()<s.PACK,"It watched")
  b.all.erase(pet)
  pet.queue_free()
@@ -459,7 +525,7 @@ func herd():
  ready()
  s.herd_wait=0.
  s.look=0.
- assert(until(func(): return not s.herd().is_empty(),40.)>=0.,"No herd came")
+ assert(until(func(): return not s.herd().is_empty() and s.coming.is_empty(),40.)>=0.,"No herd came")
  var all=s.herd()
  assert(all.size() in [2,3])
  for c in all: assert(c.position.distance_to(g.pos)>30. and s.field(c.position).y>.4 and c.hp==60.)
@@ -469,13 +535,18 @@ func herd():
  act(40.,func():
   if s.herd().any(func(c): return c.state=="eat"): ate[0]=true)
  assert(ate[0] and s.herd().all(func(c): return s.field(c.position).y>.35))
- # At night they stand with their fans shut, and none arrive
+ # Two herds to a stretch of garden, no more
+ s.herd_wait=0.
+ act(20.)
+ assert(s.herds() in [1,s.HERDS])
+ # At night they stand with their fans shut, wherever you find them
  act(2.,null,1500.)
  assert(s.herd().all(func(c): return c.state=="roost" and c.beast.shown<.1))
  ready()
  s.herd_wait=0.
- act(15.,null,1500.)
- assert(s.herd().is_empty())
+ assert(until(func(): return not s.herd().is_empty(),40.,null,1500.)>=0.)
+ act(2.,null,1500.)
+ assert(s.herd().all(func(c): return c.state=="roost" and c.beast.shown<.1))
 
 # Twice: five bolts, each slower, and it is spent in the gold
 func flight():
@@ -508,6 +579,39 @@ func flight():
    assert(absf(back-s.SPENT)<.2 and c.wind==s.BOLT*2.,"Rested "+str(back))
  assert(thick>.45,"They run past the haze: %.2f"%thick)
 
+# What you see of it is what you bump into, and what a stone hits
+func bulk():
+ for dead in [false,true]:
+  ready()
+  var c=s.spawn("lanternback",along(6.))
+  b.turn(c,way,1.,50.)
+  c.dir=way
+  c.state="winded"
+  c.wind=0.
+  c.t=99.
+  if dead: b.hurt(c,99.)
+  for i in 45: b.animate(c,DT)
+  var side=way.cross(Vector3.UP)
+  for off in ([-.3,0.,.3] if not dead else [0.]):
+   var near=INF
+   place(along(6.+off,-3.5))
+   for i in 80:
+    var q=g.pos+side*4.*DT
+    if (q-along(6.+off)).dot(side)<0.: place(g.world.ground(q.x,q.z))
+    s.lean(DT)
+    near=minf(near,(along(6.+off)-g.pos).dot(side))
+   assert(near>.45 and near<(1.4 if not dead else 3.2),"Stopped %.2f from it"%near)
+  if dead: continue
+  var parts=c.beast.solid()
+  var up=Vector3.UP
+  # Down through its neck and its muzzle a stone lands. Past the end of its nose, over its neck and between its legs it flies on
+  for p in [parts[1],parts[2],parts[3]]:
+   var mid=(p[0]+p[1])*.5
+   assert(b.on_path(mid-side*4.,mid+side*4.)==c,"Through its neck")
+  assert(b.on_path(parts[3][1]+way*.6-side*4.,parts[3][1]+way*.6+side*4.)==null)
+  assert(b.on_path(parts[2][0]+up*.8-side*4.,parts[2][0]+up*.8+side*4.)==null)
+  assert(b.on_path(c.position+up*.6-side*4.,c.position+up*.6+side*4.)==null)
+
 func spent(side):
  ready()
  var c=s.spawn("lanternback",along(3.))
@@ -530,7 +634,7 @@ func kick():
  b.hurt(c,15.,"spear")
  assert(c.hp==30.)
  b.hurt(c,15.,"spear")
- assert(c.state=="dead" and s.herd_wait==s.HERD_AGAIN)
+ assert(c.state=="dead" and s.cleared[-1][0]=="lanternback" and s.cleared[-1][3]>g.elapsed+s.HERD_AGAIN-2.)
  # Behind it: one hind foot comes up, then 12
  c=await spent(-1.)
  step(300.)

@@ -117,6 +117,14 @@ static func avoid(g,p,kind,extra=0.):
    way=Vector3(diff.x,0.,diff.y).normalized() if diff.length_squared()>.001 else Vector3.RIGHT
  return way
 
+# The same ground as circles, [x, how far round, z], for finding a way past it
+static func fields(g,p,kind):
+ var b=g.builder
+ if b.cores.is_empty() or g.difficulty in ["Hard","Hardcore"] or not BUFFER.has(kind): return []
+ refresh(b)
+ if g.difficulty=="Normal" and g.world.Landscape.distance_left(flat(p))<0.: return []
+ return b.cores.filter(func(c): return c.active and eligible(g.difficulty,c.region)).map(func(c): return Vector3(c.pos.x,RADII[c.tier]+BUFFER[kind],c.pos.z))
+
 static func model(w,parent):
  w.taper(parent,Vector3.UP*.11,.5,.62,.22,"22364a",0.,8)
  w.taper(parent,Vector3.UP*.43,.34,.44,.46,"537184",0.,8)

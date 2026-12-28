@@ -47,7 +47,7 @@ func setup(creatures):
  g=h.g
  rng.seed=g.world.layout.stream(77124)
 
-func herd(): return h.all.filter(func(c): return c.kind=="shardback" and c.state!="dead" and c.state!="gone")
+func herd(): return h.all.filter(func(c): return c.kind=="shardback" and not c.pet and c.state!="dead" and c.state!="gone")
 func fighting(): return herd().filter(func(c): return c.state in FIGHTING)
 # Until you have made something to fight with, it only complains
 func armed():
@@ -79,6 +79,7 @@ func tick(dt,day_num):
   c.state="dig"
   c.t=rng.randf_range(2.,6.)
   h.turn(c,h.flat(home.rock-home.at),1.,9.)
+  h.pets.again(c)
  fresh=false
 
 # A boulder to dig round, or an emberroot once the boulders are gone. Coming back, never one you can see appear.
@@ -97,7 +98,7 @@ func patch(anywhere=false):
    if not anywhere and d<45. and g.aim.dot(h.flat(q.rock-g.pos))>.2: continue
    if herd().any(func(c): return c.position.distance_to(q.rock)<PATCH): continue
    q.at=beside(q.rock)
-   if q.at!=null: return q
+   if q.at!=null and h.life.trails.pen(q.at)==null: return q
  # With a Core on the wreck field they have nothing left but open ground further out
  if h.warded(g.WRECK_POS,LIKE) and g.world.Landscape.distance_left(Vector2(g.pos.x,g.pos.z))>=0.:
   var p=h.spot(LIKE,28.,60.)
@@ -130,9 +131,13 @@ func warn(c,sure):
   warned=true
   g.say("That boulder has a pulse. It would like you to stop hitting its relatives." if c.heard<1. else "That boulder has a pulse. It would also like some room.",7.)
 func struck(c):
+ c.fed=false
  if c.state in FIGHTING: return
  warn(c,true)
+# You fed it today, or you have one of its own along
+func friendly(c): return c.fed or h.pets.kin("shardback")
 func provoked(c,d,reach):
+ if friendly(c): return false
  if c.heard<.25: warn(c,false)
  elif d<reach and absf(g.pos.y-c.position.y)<2.: warn(c,true)
  else: return false
@@ -155,6 +160,13 @@ func run(c,dt,night):
    if night: c.state="sleep"
    elif gone(c.home) or not allowed(c.position): leave(c)
    else: potter(c,dt)
+  "munch":
+   # What you gave it takes some chewing
+   if c.t<=0.:
+    c.state="dig"
+    c.t=3.
+    c.sure=false
+    if gone(c.home): c.home={"rock":c.position+c.dir*.8,"of":null,"at":c.position}
   "sleep":
    # Curled up it passes for a rock, until you mine beside it or walk into it
    if not provoked(c,d,1.5) and not night:
@@ -177,7 +189,7 @@ func run(c,dt,night):
     c.state="dig"
     c.goal=Vector3.ZERO
     c.t=3.
-   else: go(c,h.steer(c,h.flat(way),minf(2.,way.length())),2.6 if way.length()>6. else 1.3,dt)
+   else: go(c,h.track(c,c.home.at,dt),2.6 if way.length()>6. else 1.3,dt)
   "warn":
    h.turn(c,h.flat(to),dt,5.)
    if c.t>0.: return
@@ -264,15 +276,18 @@ func stalk(c,way,d,dt):
   if not g.combat.taught:
    g.combat.taught=true
    g.say("It is going to roll at you. Hold right mouse to block. With it held, Space dodges the way you’re moving.",7.)
- elif not clear and d<FAR: h.go(c,h.steer(c,way.rotated(Vector3.UP,1.2*c.side)),2.6,dt)
- elif d>FAR-3.: h.go(c,h.steer(c,way),3.6,dt)
+ elif not clear and d<FAR:
+  # Round whatever is in the way of its roll, or round you if you are somewhere it can't get to
+  var to=h.track(c,g.pos,dt)
+  h.go(c,to if h.arrives(c,g.pos) else h.steer(c,way.rotated(Vector3.UP,1.2*c.side)),2.6,dt)
+ elif d>FAR-3.: h.go(c,h.track(c,g.pos,dt),3.6,dt)
  elif d<3.2: h.go(c,h.steer(c,-way),1.7,dt)
 # Nothing solid between it and you
 func lane(c,d):
  var step=h.flat(g.pos-c.position)
  for i in range(1,int((d-1.)/.6)+1):
   if not h.clear_at(c.position+step*i*.6,BODY): return false
- return h.can_reach(c,g.pos)
+ return h.can_reach(c,g.pos) and not h.barred(c.position,g.pos)
 
 func roll(c,to,d,dt):
  # It can lean a little toward you, but only while you are still in front of it
@@ -309,7 +324,7 @@ func roll(c,to,d,dt):
 func solid(c,step):
  var p=c.position+step
  if not h.clear_at(p,BODY) or g.world.margin(Vector2(p.x,p.z))<1.2: return true
- if h.floor_at(p)-c.position.y>.5: return true
+ if h.floor_at(p)-c.position.y>.5 or h.barred(c.position,p+c.goal*BODY): return true
  return not h.ray(c.position+Vector3.UP*.35,p+c.goal*BODY+Vector3.UP*.35,2).is_empty()
 func flip(c,secs):
  c.state="stagger"
@@ -392,6 +407,18 @@ func animate(c,dt):
    nose=-.35+.08*sin(clock*8.)
    open=.3+.1*sin(clock*8.)
   "stagger": open=.4+.2*sin(clock*13.)
+  "munch":
+   nose=-.34+.07*sin(clock*9.)
+   open=.2+.18*sin(clock*18.)
+ # Yours, and pleased about it: it bounces on its front feet and wags all of itself
+ var happy=maxf(0.,c.get_meta("happy",0.)-dt) if c.pet else 0.
+ if c.pet: c.set_meta("happy",happy)
+ var glee=smoothstep(0.,.6,happy) if c.state in ["follow","dig"] and c.pace<.1 else 0.
+ if glee>0.:
+  nose=lerpf(nose,.3,glee)
+  yaw+=.2*sin(clock*9.)*glee
+  tip+=.09*absf(sin(clock*9.))*glee
+  for i in [0,2]: paws[i]+=Vector3(0,.07*maxf(0.,sin(clock*9.+(PI if i else 0.))),0)*glee
  # Over onto its back, rocking and kicking, and round again when it finds its feet
  var over=c.state=="stagger" and c.t>.35
  c.turned=move_toward(c.turned,PI if over else 0.,dt*(13. if over else 8.))
