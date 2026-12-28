@@ -118,7 +118,7 @@ func tick(dt):
  flash=max(0.,flash-dt*1.8)
  since_hit+=dt
  health=min(health,max_health())
- if since_hit>8.: health=min(max_health(),health+dt*1.5*g.food.recovery())
+ if since_hit>8.: health=min(max_health(),health+dt*1.5*g.food.health_recovery())
  if not g.diagnostic:
   # Both hands are busy while you work a carcass; Grader uses RMB to cycle modes
   blocking=held!=3 and not g.building and not g.creatures.working and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)

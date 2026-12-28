@@ -1,4 +1,4 @@
-extends Control
+extends "res://scroll_menu.gd"
 
 # Native buttons handle focus, mouse capture and release. All positions use the
 # same 1280 x 720 design space as the HUD so the drawings and hit areas scale together.
@@ -9,14 +9,11 @@ const RED=Color("ff947c")
 const DARK=Color("071c25")
 const LINE=Color("284854")
 const TONES={"capfruit":"ffac53","reed_heart":"c1ef80","emberroot":"ff7554","coffee":"f4ca98","juice":"ffad49","roast":"ffb866","broth":"d7e589","mash":"ff8b52","stew":"ffc574","seared":"ed9176","ribs":"ff966b","haunch":"ee9a86"}
-var game
-var hud
 var pantry
 var cooking=false
 var linked=false
 var rows=[]
 var selected=0
-var buttons=[]
 var close_button
 var action
 var batch
@@ -24,29 +21,10 @@ var station=""
 var previous={}
 
 func setup(g):
- game=g
- hud=g.hud
- size=Vector2(1280,720)
- mouse_filter=MOUSE_FILTER_IGNORE
- get_viewport().size_changed.connect(layout)
- layout()
- hide()
-
-func layout():
- hud.layout_panel(self,Vector2(1068,656))
-
-func make_button(x,y,w,h,callback):
- var b=Button.new()
- b.position=Vector2(x,y)
- b.size=Vector2(w,h)
- b.focus_mode=Control.FOCUS_NONE
- b.flat=true
- for state in ["normal","hover","pressed","disabled","focus"]:
-  b.add_theme_stylebox_override(state,StyleBoxEmpty.new())
- b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
- b.pressed.connect(callback)
- add_child(b)
- return b
+ setup_grid(g,Rect2(146,177,520,346),Vector2(1068,656))
+ close_button=hit(1012,73,119,43,game.resume_play)
+ action=hit(733,521,182,50,use_selected.bind(false))
+ batch=hit(925,521,177,50,use_selected.bind(true))
 
 func open(which):
  cooking=which=="cook"
@@ -60,24 +38,16 @@ func open(which):
  if not cooking:
   for id in pantry.PARTS:
    rows.append({"id":id,"name":pantry.PARTS[id].capitalize(),"raw":true})
- for child in get_children():
-  remove_child(child)
-  child.queue_free()
- buttons.clear()
  var first=-1
  var remembered=-1
- var stride=mini(59,360/(rows.size() if cooking else ceili(rows.size()/2.)))
+ populate(station,rows.size(),1 if cooking else 2,Vector2(520 if cooking else 256,45),Vector2(8,5),select)
  for i in rows.size():
   var d=rows[i]
   if d.id==previous.get(station,""): remembered=i
   if first<0 and (pantry.can_cook(d,station) if cooking else pantry.pantry[d.id]>0): first=i
-  var col=0 if cooking else i%2
-  var row=i if cooking else i/2
-  buttons.append(make_button(146+col*270,177+row*stride,532 if cooking else 262,stride-5,select.bind(i)))
  selected=remembered if remembered>=0 else maxi(first,0)
- close_button=make_button(1012,73,119,43,game.resume_play)
- action=make_button(733,521,182 if cooking else 369,50,use_selected.bind(false))
- batch=make_button(925,521,177,50,use_selected.bind(true))
+ reveal(selected)
+ action.size.x=182 if cooking else 369
  batch.visible=cooking
  show()
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
@@ -86,6 +56,7 @@ func open(which):
 func select(i):
  selected=i
  previous[station]=rows[i].id
+ reveal(i)
  refresh()
 
 func blocked(d):
@@ -95,6 +66,7 @@ func blocked(d):
  return ""
 
 func refresh():
+ sheet.queue_redraw()
  var unavailable=blocked(rows[selected])!=""
  for b in [action,batch]:
   b.disabled=unavailable
@@ -120,15 +92,6 @@ func _process(_dt):
   return
  queue_redraw()
 
-func text_at(x,y,s,px=16,c=WHITE,font=null,w=-1,align=HORIZONTAL_ALIGNMENT_LEFT):
- draw_string(font if font else hud.regular,Vector2(x,y),s,align,w,px,c)
-
-func tag(x,y,s,c=ICE):
- text_at(x,y,s,14,c,hud.mono)
-
-func box(x,y,w,h,c):
- draw_rect(Rect2(x,y,w,h),c)
-
 func draw_action(b,caption,primary=false):
  var hot=b.is_hovered() and not b.disabled
  var bg=ICE if primary else Color("1b3a49")
@@ -153,12 +116,11 @@ func _draw():
  box(146,139,985,1,LINE)
  tag(146,165,"SELECT A RECIPE" if cooking else "SELECT AN ITEM",DIM)
  text_at(422,165,"IN PACK     CAN COOK" if cooking else "QUANTITY",14,DIM,hud.mono,256,HORIZONTAL_ALIGNMENT_RIGHT)
- for i in rows.size(): draw_row(i)
  if station=="heater":
   box(146,397,532,1,LINE)
   tag(146,427,"OUTPOST KITCHEN")
-  text_at(146,456,"Build a Salvaged Range to cook stew, broth and mash",17,DIM)
-  text_at(146,480,"and brew emberroot tea.",17,DIM)
+  text_at(146,456,"Build a Salvaged Range for stews, teas and Cindercap",17,DIM)
+  text_at(146,480,"specialties made with Glowcaps and spore powder.",17,DIM)
  draw_details(rows[selected])
  draw_status()
  box(146,601,985,1,LINE)
@@ -166,31 +128,34 @@ func _draw():
   tag(146,625,game.channel)
   draw_multiline_string(hud.regular,Vector2(146,648),game.message,HORIZONTAL_ALIGNMENT_LEFT,983,16,2,WHITE)
  else:
-  tag(146,640,"CLICK TO SELECT     /     %s     /     TAB OR ESC TO CLOSE"%("1–%d  COOK ONE"%rows.size() if cooking else "1–0  QUICK USE"),DIM)
+  var verb="BREW" if pantry.is_drink(rows[selected].id) else "COOK"
+  var hint="SCROLL   /   ↑ ↓ SELECT   /   ENTER "+verb+" ONE" if bar.visible else "CLICK TO SELECT   /   1–3 COOK ONE"
+  tag(146,640,hint+"   /   TAB OR ESC TO CLOSE",DIM)
 
-func draw_row(i):
+func draw_card(i):
  var d=rows[i]
- var b=buttons[i]
+ var b=cards[i]
  var x=b.position.x
  var y=b.position.y
  var owned=pantry.pantry[d.id]
- var ready=pantry.can_cook(d,station) if cooking else owned>0
+ var portions=pantry.servings(d,station) if cooking else 0
+ var ready=portions>0 if cooking else owned>0
  var on=i==selected
  var hot=b.is_hovered()
  var color=WHITE if ready or on or hot else Color("91a8b6")
  var bg=Color("173f49") if on else Color("102735")
  if hot: bg=Color("225064" if on else "193c50")
- draw_rect(b.get_rect(),bg)
+ canvas.draw_rect(b.get_rect(),bg)
  if on or hot: box(x,y,3,b.size.y,ICE if on else DIM)
  y+=b.size.y*.5-26
- if not d.get("raw",false):
+ if i<10 and not d.get("raw",false):
   tag(x+12,y+31,str((i+1)%10),ICE if on else DIM)
- icon(d.id,Vector2(x+49,y+26),.83)
+ icon(d.id,Vector2(x+49,y+26),.91,canvas)
  text_at(x+73,y+32,d.name,17,color,hud.bold,253 if cooking else 151)
  var end=397 if cooking else 249
  text_at(x+end-53,y+32,"×%d"%owned,16,ICE if owned else DIM,hud.mono,53,HORIZONTAL_ALIGNMENT_RIGHT)
  if cooking:
-  text_at(x+424,y+32,str(pantry.servings(d,station)) if ready else "Missing",16,ICE if ready else RED,hud.mono,94,HORIZONTAL_ALIGNMENT_RIGHT)
+  text_at(x+413,y+32,str(portions) if ready else "Missing",16,ICE if ready else RED,hud.mono,94,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func draw_details(d):
  box(704,154,427,436,Color("0e2735"))
@@ -211,8 +176,12 @@ func draw_details(d):
     y+=32
  else:
   tag(733,285,"EFFECTS    /    %d MIN"%roundi(d.secs/60.))
-  var effects=pantry.effect_text(d).get_slice("  /  ",0)
-  draw_multiline_string(hud.regular,Vector2(733,313),effects,HORIZONTAL_ALIGNMENT_LEFT,369,18,2,WHITE)
+  var effects=pantry.effects(d)
+  if pantry.meal_healing(d)>0.:
+   text_at(733,313,", ".join(effects.slice(0,2)),18)
+   text_at(733,338,effects[2],17,ICE)
+  else:
+   draw_multiline_string(hud.regular,Vector2(733,313),", ".join(effects),HORIZONTAL_ALIGNMENT_LEFT,369,18,2,WHITE)
   if cooking: draw_ingredients(d)
   else:
    tag(733,376,"MEAL STATUS")
@@ -232,25 +201,25 @@ func draw_details(d):
 func draw_ingredients(d):
  tag(733,367,"INGREDIENTS")
  tag(1008,367,"HAVE / NEED",DIM)
- var y=398
+ var y=392
  for id in d.need:
   var qty=pantry.available(id)
-  var name=pantry.PARTS[id].capitalize() if pantry.PARTS.has(id) else pantry.def(id).name
+  var name=pantry.ingredient_name(id)
   var ink=RED if qty<d.need[id] else WHITE
   icon(id,Vector2(747,y-6),.68)
   text_at(773,y,name,17,ink)
   text_at(990,y,"%d / %d"%[qty,d.need[id]],17,RED if qty<d.need[id] else ICE,hud.mono,110,HORIZONTAL_ALIGNMENT_RIGHT)
-  y+=31
+  y+=28
 
 func draw_status():
  tag(146,552,("PACK + SETTLEMENT STORAGE" if linked else "INGREDIENTS ON HAND") if cooking else "ACTIVE MEALS    /    %d OF %d"%[pantry.active.size(),pantry.SLOTS],DIM)
  if cooking:
   var x=146
-  for id in ["capfruit","reed_heart","emberroot","haunch"]:
+  for id in ["capfruit","reed_heart","emberroot","haunch","glowcap","spore_powder"]:
    if not rows.any(func(recipe): return recipe.need.has(id)): continue
-   var name=pantry.PARTS[id].capitalize() if pantry.PARTS.has(id) else pantry.def(id).name
-   text_at(x,580,name+"  ×"+str(pantry.available(id)),16,WHITE,hud.bold)
-   x+=138
+   icon(id,Vector2(x+14,578),.70)
+   text_at(x+33,584,"×"+str(pantry.available(id)),16,WHITE,hud.bold)
+   x+=88
   return
  for i in pantry.SLOTS+1:
   var x=146+i*135
@@ -268,68 +237,111 @@ func draw_status():
 
 const ItemIcons=preload("res://item_icons.gd")
 # All icons share a 40-unit canvas for the rows, detail panel and ingredient list.
-func icon(id,p,s,canvas=self):
- if ItemIcons.draw(canvas,id,p,42.*s): return
- canvas.draw_set_transform(p,0,Vector2.ONE*s)
+func icon(id,p,s,target=self):
+ if ItemIcons.draw(target,id,p,42.*s): return
+ if id in REGIONAL:
+  regional_icon(target,id,p,s)
+  return
+ target.draw_set_transform(p,0,Vector2.ONE*s)
  var tint=Color(TONES.get(id,"88ffe2"))
  var edge=tint.darkened(.41)
  var lit=tint.lightened(.35)
- canvas.draw_circle(Vector2.ZERO,19,Color("061921"),true,-1,true)
+ target.draw_circle(Vector2.ZERO,19,Color("061921"),true,-1,true)
  match id:
   "capfruit":
    for v in [Vector2(-6,-3),Vector2(6,-3),Vector2(0,6)]:
-    canvas.draw_circle(v,6.5,edge,true,-1,true)
-    canvas.draw_circle(v+Vector2(-1,-1),5.4,tint,true,-1,true)
-    canvas.draw_circle(v+Vector2(-2,-3),1.6,lit,true,-1,true)
-   canvas.draw_colored_polygon(PackedVector2Array([Vector2(0,-8),Vector2(4,-15),Vector2(12,-14),Vector2(7,-9)]),Color("bced8b"))
+    target.draw_circle(v,6.5,edge,true,-1,true)
+    target.draw_circle(v+Vector2(-1,-1),5.4,tint,true,-1,true)
+    target.draw_circle(v+Vector2(-2,-3),1.6,lit,true,-1,true)
+   target.draw_colored_polygon(PackedVector2Array([Vector2(0,-8),Vector2(4,-15),Vector2(12,-14),Vector2(7,-9)]),Color("bced8b"))
   "reed_heart","emberroot":
    for i in range(-1,2):
     var top=Vector2(i*11,abs(i)*7-15)
     var foot=Vector2(i*3,13-abs(i)*3)
     var center=(top+foot)*.5
-    canvas.draw_colored_polygon(PackedVector2Array([foot,center+Vector2(-5,0),top,center+Vector2(5,0)]),tint if i==0 else edge)
-    canvas.draw_line(foot,top,lit,1.4,true)
+    target.draw_colored_polygon(PackedVector2Array([foot,center+Vector2(-5,0),top,center+Vector2(5,0)]),tint if i==0 else edge)
+    target.draw_line(foot,top,lit,1.4,true)
   "juice":
-   canvas.draw_rect(Rect2(-5,-16,10,4),Color("65cdb4"))
-   canvas.draw_colored_polygon(PackedVector2Array([Vector2(-4,-12),Vector2(4,-12),Vector2(4,-8),Vector2(10,-3),Vector2(10,11),Vector2(7,14),Vector2(-7,14),Vector2(-10,11),Vector2(-10,-3),Vector2(-4,-8)]),Color("b5dde0"))
-   canvas.draw_rect(Rect2(-8,-2,16,14),edge)
-   canvas.draw_rect(Rect2(-8,-2,16,11),tint)
-   canvas.draw_line(Vector2(-5,-5),Vector2(-5,6),Color("fff3bc"),2,true)
-   canvas.draw_circle(Vector2(4,4),3,lit,true,-1,true)
+   target.draw_rect(Rect2(-5,-16,10,4),Color("65cdb4"))
+   target.draw_colored_polygon(PackedVector2Array([Vector2(-4,-12),Vector2(4,-12),Vector2(4,-8),Vector2(10,-3),Vector2(10,11),Vector2(7,14),Vector2(-7,14),Vector2(-10,11),Vector2(-10,-3),Vector2(-4,-8)]),Color("b5dde0"))
+   target.draw_rect(Rect2(-8,-2,16,14),edge)
+   target.draw_rect(Rect2(-8,-2,16,11),tint)
+   target.draw_line(Vector2(-5,-5),Vector2(-5,6),Color("fff3bc"),2,true)
+   target.draw_circle(Vector2(4,4),3,lit,true,-1,true)
   "ember_tea":
    # Fired clay cup, amber infusion and a curl of emberroot.
-   canvas.draw_arc(Vector2(10,2),6,-PI*.55,PI*.55,18,Color("b5683c"),3.,true)
-   canvas.draw_colored_polygon(PackedVector2Array([Vector2(-13,-4),Vector2(10,-4),Vector2(8,11),Vector2(3,14),Vector2(-7,14),Vector2(-11,10)]),Color("84422e"))
-   canvas.draw_colored_polygon(PackedVector2Array([Vector2(-12,-3),Vector2(5,-3),Vector2(2,11),Vector2(-8,10)]),Color("cf7040"))
-   canvas.draw_line(Vector2(-11,3),Vector2(9,3),Color("f3bd79"),2.3,true)
-   canvas.draw_set_transform(p,0,Vector2(s,s*.36))
-   canvas.draw_circle(Vector2(-1,-11),12,Color("ffd998"),true,-1,true)
-   canvas.draw_circle(Vector2(-1,-11),10,Color("952c18"),true,-1,true)
-   canvas.draw_set_transform(p,0,Vector2.ONE*s)
-   canvas.draw_arc(Vector2(-4,-4),3,.1,PI,10,Color("ffae3a"),1.6,true)
-   canvas.draw_line(Vector2(3,-4),Vector2(10,-15),Color("fb874f"),2.7,true)
-   for x in [-7,-2]: canvas.draw_line(Vector2(x,-10),Vector2(x+2,-15),Color("f6dfb9"),1.3,true)
+   target.draw_arc(Vector2(10,2),6,-PI*.55,PI*.55,18,Color("b5683c"),3.,true)
+   target.draw_colored_polygon(PackedVector2Array([Vector2(-13,-4),Vector2(10,-4),Vector2(8,11),Vector2(3,14),Vector2(-7,14),Vector2(-11,10)]),Color("84422e"))
+   target.draw_colored_polygon(PackedVector2Array([Vector2(-12,-3),Vector2(5,-3),Vector2(2,11),Vector2(-8,10)]),Color("cf7040"))
+   target.draw_line(Vector2(-11,3),Vector2(9,3),Color("f3bd79"),2.3,true)
+   target.draw_set_transform(p,0,Vector2(s,s*.36))
+   target.draw_circle(Vector2(-1,-11),12,Color("ffd998"),true,-1,true)
+   target.draw_circle(Vector2(-1,-11),10,Color("952c18"),true,-1,true)
+   target.draw_set_transform(p,0,Vector2.ONE*s)
+   target.draw_arc(Vector2(-4,-4),3,.1,PI,10,Color("ffae3a"),1.6,true)
+   target.draw_line(Vector2(3,-4),Vector2(10,-15),Color("fb874f"),2.7,true)
+   for x in [-7,-2]: target.draw_line(Vector2(x,-10),Vector2(x+2,-15),Color("f6dfb9"),1.3,true)
   "coffee":
-   canvas.draw_arc(Vector2(8,3),5,-PI*.6,PI*.6,15,tint,2.6,true)
-   canvas.draw_colored_polygon(PackedVector2Array([Vector2(-11,-4),Vector2(8,-4),Vector2(6,11),Vector2(-8,11)]),tint)
-   canvas.draw_rect(Rect2(-10,-1,17,4),edge)
-   for i in [-5,1]: canvas.draw_line(Vector2(i,-8),Vector2(i+2,-13),lit,1.6,true)
+   target.draw_arc(Vector2(8,3),5,-PI*.6,PI*.6,15,tint,2.6,true)
+   target.draw_colored_polygon(PackedVector2Array([Vector2(-11,-4),Vector2(8,-4),Vector2(6,11),Vector2(-8,11)]),tint)
+   target.draw_rect(Rect2(-10,-1,17,4),edge)
+   for i in [-5,1]: target.draw_line(Vector2(i,-8),Vector2(i+2,-13),lit,1.6,true)
   "haunch","seared","ribs":
    if id=="ribs":
     for i in [-7,0,7]:
-     canvas.draw_line(Vector2(i-3,11),Vector2(i+3,-11),WHITE,3.,true)
-     canvas.draw_line(Vector2(i-1,5),Vector2(i+2,-6),tint,6.,true)
+     target.draw_line(Vector2(i-3,11),Vector2(i+3,-11),WHITE,3.,true)
+     target.draw_line(Vector2(i-1,5),Vector2(i+2,-6),tint,6.,true)
    else:
-    canvas.draw_line(Vector2.ZERO,Vector2(9,9),WHITE,4.,true)
-    for v in [Vector2(10,7),Vector2(7,10)]: canvas.draw_circle(v,2.6,WHITE,true,-1,true)
-    canvas.draw_circle(Vector2(-4,-4),10,edge,true,-1,true)
-    canvas.draw_circle(Vector2(-5,-5),8,tint,true,-1,true)
+    target.draw_line(Vector2.ZERO,Vector2(9,9),WHITE,4.,true)
+    for v in [Vector2(10,7),Vector2(7,10)]: target.draw_circle(v,2.6,WHITE,true,-1,true)
+    target.draw_circle(Vector2(-4,-4),10,edge,true,-1,true)
+    target.draw_circle(Vector2(-5,-5),8,tint,true,-1,true)
     if id=="seared":
-     for i in [-3,2]: canvas.draw_line(Vector2(i-7,-1),Vector2(i-1,-9),edge,2.,true)
-    else: canvas.draw_circle(Vector2(-6,-6),3,lit,true,-1,true)
+     for i in [-3,2]: target.draw_line(Vector2(i-7,-1),Vector2(i-1,-9),edge,2.,true)
+    else: target.draw_circle(Vector2(-6,-6),3,lit,true,-1,true)
   _:
-   canvas.draw_colored_polygon(PackedVector2Array([Vector2(-14,-2),Vector2(14,-2),Vector2(8,9),Vector2(4,11),Vector2(-4,11),Vector2(-8,9)]),edge)
-   for i in [-7,0,7]: canvas.draw_circle(Vector2(i,-3),4.4,tint if i!=0 or id!="stew" else Color("caef9a"),true,-1,true)
-   canvas.draw_line(Vector2(-14,-2),Vector2(14,-2),lit,2.6,true)
-   for i in [-5,2]: canvas.draw_line(Vector2(i,-10),Vector2(i+2,-14),lit,1.4,true)
- canvas.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+   target.draw_colored_polygon(PackedVector2Array([Vector2(-14,-2),Vector2(14,-2),Vector2(8,9),Vector2(4,11),Vector2(-4,11),Vector2(-8,9)]),edge)
+   for i in [-7,0,7]: target.draw_circle(Vector2(i,-3),4.4,tint if i!=0 or id!="stew" else Color("caef9a"),true,-1,true)
+   target.draw_line(Vector2(-14,-2),Vector2(14,-2),lit,2.6,true)
+   for i in [-5,2]: target.draw_line(Vector2(i,-10),Vector2(i+2,-14),lit,1.4,true)
+ target.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+
+# Use the painted pantry art at every scale. Garnishes and flask bands
+# distinguish the regional dishes even at toolbar size.
+const REGIONAL={
+ "cinder_steak":["seared","ffebe1","5ceaff"],"spore_ribs":["ribs","ffdfac","ffc32e"],
+ "glowcap_medley":["broth","88eecf","62edff"],"stuffed_capfruit":["roast","ffbda1","80fff4"],
+ "hunter_stew":["stew","ffdcc8","ffb030"],"glowcap_nectar":["juice","63faff","6fffff"],
+ "spore_tonic":["juice","d2fa62","c4ff59"],"ember_rush":["juice","ff8451","ff6030"]}
+
+func regional_icon(target,id,p,s):
+ var style=REGIONAL[id]
+ var accent=Color(style[2])
+ var flask=style[0]=="juice"
+ target.draw_set_transform(p,0.,Vector2.ONE*s)
+ var tex=ItemIcons.texture(style[0])
+ if tex:
+  var tint=Color(style[1])
+  if flask:
+   # Compensate for the amber glass of the original juice bottle.
+   tint={"glowcap_nectar":Color(.16,1.65,6.),"spore_tonic":Color(.56,1.55,.65),"ember_rush":Color(1.2,.45,.55)}[id]
+  target.draw_texture_rect(tex,Rect2(-21,-21,42,42),false,tint)
+ if flask:
+  target.draw_line(Vector2(-11,0),Vector2(11,0),Color("311d16"),5.,true)
+  target.draw_line(Vector2(-11,-1),Vector2(11,-1),accent,1.4,true)
+  var glyph={"glowcap_nectar":"glowcap","spore_tonic":"spore_powder","ember_rush":"emberroot"}[id]
+  var badge=ItemIcons.texture(glyph)
+  target.draw_circle(Vector2(0,5),8.,Color("19262a"),true,-1.,true)
+  target.draw_arc(Vector2(0,5),8.,0,TAU,24,Color("f3c37b"),1.,true)
+  if badge: target.draw_texture_rect(badge,Rect2(-7,-2,14,14),false)
+ else:
+  var garnish=ItemIcons.texture("glowcap")
+  if garnish and id!="spore_ribs":
+   var r=Rect2(-14,-18,26,22) if id=="glowcap_medley" else Rect2(1,-9,16,15)
+   if id=="cinder_steak": r.position=Vector2(-19,1)
+   target.draw_texture_rect(garnish,r,false)
+  if id in ["hunter_stew","spore_ribs","stuffed_capfruit"]:
+   for v in [Vector2(-10,-4),Vector2(-6,4),Vector2(-3,-7),Vector2(-7,0),Vector2(0,7),Vector2(4,4),Vector2(8,-4)]:
+    target.draw_circle(v,1.5,Color("532304"),true,-1.,true)
+    target.draw_circle(v,1.,accent.lightened(.33),true,-1.,true)
+ target.draw_set_transform(Vector2.ZERO,0.,Vector2.ONE)

@@ -2,6 +2,7 @@ extends "res://capwood_mesh.gd"
 # Reuse the Capwood's swept stems. These meshes share one material and
 # are batched by species so the number of draw calls stays small.
 const ITEMS=["mycelium_fiber","glowcap","spore_powder"]
+const REGROW_DAYS={"glowcap":2,"spore_powder":3,"mycelium_fiber":3}
 const YIELD={"mycelium_fiber":3,"glowcap":2,"spore_powder":2}
 const COLOR={"mycelium_fiber":"ffe1bc","glowcap":"63fff0","spore_powder":"ffcf50"}
 const VERB={"mycelium_fiber":"Pull","glowcap":"Pick","spore_powder":"Collect"}

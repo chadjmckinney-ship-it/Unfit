@@ -8,11 +8,14 @@ const RAW=5.*60.
 const COOKED=15.*60.
 const PREPARED=20.*60.
 const DRINK=10.*60.
+const CINDER_MEAL=25.*60.
+const CINDER_DRINK=15.*60.
 const COLD_CAP=.6
 const LAST_COFFEE="That was the last coffee on this planet. I've recorded the date for historical purposes."
 
 const BASIC=["roast","seared","ribs"]
-const RECIPES={"heater":BASIC,"outpost_range":BASIC+["stew","broth","mash","ember_tea"]}
+const CINDERCAP=["cinder_steak","spore_ribs","glowcap_medley","stuffed_capfruit","hunter_stew","glowcap_nectar","spore_tonic","ember_rush"]
+const RECIPES={"heater":BASIC,"outpost_range":BASIC+["stew","broth","mash","ember_tea"]+CINDERCAP}
 
 # Raw ingredients retain their old effects for timers already running in older saves.
 # "tag" picks MARA's first-taste line.
@@ -28,10 +31,25 @@ const FOODS=[
  {"id":"juice","name":"Capfruit juice","short":"JUICE","drink":true,"press":true,"need":{"capfruit":2},"stamina":35,"recovery":.25,"cold":0.,"secs":DRINK,"tag":""},
  {"id":"seared","name":"Seared haunch","short":"SEARED","need":{"haunch":1},"stamina":0,"health":40,"recovery":0.,"cold":0.,"secs":COOKED,"tag":""},
  {"id":"ribs","name":"Ember ribs","short":"RIBS","need":{"haunch":1,"emberroot":1},"stamina":0,"health":25,"recovery":0.,"cold":.15,"secs":PREPARED,"tag":"emberroot"},
- {"id":"ember_tea","name":"Emberroot tea","short":"TEA","drink":true,"need":{"emberroot":1,"capfruit":1},"stamina":20,"recovery":0.,"cold":.2,"secs":DRINK,"tag":""}]
+ {"id":"ember_tea","name":"Emberroot tea","short":"TEA","drink":true,"need":{"emberroot":1,"capfruit":1},"stamina":20,"recovery":0.,"cold":.2,"secs":DRINK,"tag":""},
+ {"id":"cinder_steak","name":"Cinder-seared steak","short":"STEAK","need":{"haunch":2,"glowcap":2,"emberroot":1},"health":65,"stamina":10,"secs":CINDER_MEAL,"tag":"cinder_steak"},
+ {"id":"spore_ribs","name":"Spore-crusted ribs","short":"CRUST","need":{"haunch":2,"spore_powder":2,"emberroot":1},"health":55,"stamina":20,"secs":CINDER_MEAL,"tag":"spice"},
+ {"id":"glowcap_medley","name":"Glowcap medley","short":"MEDLEY","need":{"glowcap":3,"capfruit":2,"reed_heart":1},"health":15,"stamina":55,"secs":CINDER_MEAL,"tag":"glowcap"},
+ {"id":"stuffed_capfruit","name":"Stuffed capfruit","short":"STUFF","need":{"capfruit":2,"glowcap":2,"emberroot":1},"health":10,"stamina":60,"secs":CINDER_MEAL,"tag":"glowcap"},
+ {"id":"hunter_stew","name":"Hunter’s stew","short":"HUNTER","need":{"haunch":1,"glowcap":2,"capfruit":1,"spore_powder":1},"health":40,"stamina":40,"secs":CINDER_MEAL,"tag":"spice"},
+ {"id":"glowcap_nectar","name":"Glowcap nectar","short":"NECTAR","drink":true,"need":{"glowcap":3,"capfruit":2},"stamina":50,"stamina_recovery":.30,"secs":CINDER_DRINK,"tag":"nectar"},
+ {"id":"spore_tonic","name":"Spore tonic","short":"TONIC","drink":true,"need":{"spore_powder":2,"glowcap":1,"emberroot":1},"stamina":25,"spore_resist":.40,"secs":CINDER_DRINK,"tag":"tonic"},
+ {"id":"ember_rush","name":"Ember rush","short":"RUSH","drink":true,"need":{"emberroot":2,"capfruit":2,"spore_powder":1},"stamina":35,"stamina_recovery":.60,"secs":CINDER_DRINK,"tag":"rush"}]
 # Carried but never eaten as they are
 const PARTS={"haunch":"haunch"}
+const SEASONING="That substance is classified as a respiratory toxin. You’ve added it to the meat."
 const FIRST={
+ "spice":"You’re reaching for the shaker again. I’ll amend the incident report to read ‘season to taste.’",
+ "cinder_steak":"Your steak is glowing. You’ve finally found a way to grill in the dark.",
+ "glowcap":"You picked the brightest fungus in the forest. Apparently that means ‘ripe’ on Earth.",
+ "nectar":"I can follow the drink all the way down. I wish I couldn’t.",
+ "tonic":"You’ve swallowed the spores to help you breathe them. Somehow, it’s working.",
+ "rush":"You asked if it tastes like coffee. It doesn’t. Your heart seems convinced, though.",
  "capfruit":"That compound is lethal to eleven registered species. You’ve gone back for seconds.",
  "emberroot":"It is chemically identical to an industrial irritant. You’re calling it spicy.",
  "coffee":"You are voluntarily drinking a plant’s nerve agent. Because it’s morning."}
@@ -154,8 +172,13 @@ func gather(p,day_num):
  pantry[KINDS[p.type].food]+=p.amount
  refresh(day_num)
 
+func ingredient_name(id):
+ if id in PARTS: return PARTS[id].capitalize()
+ if inventory: return inventory.defs[id].name
+ return id.replace("_"," ").capitalize()
+
 func available(id):
- return inventory.ingredient(id) if inventory else pantry[id]
+ return inventory.ingredient(id) if inventory else pantry.get(id,0)
 
 func servings(d,station):
  if d.get("id","") not in RECIPES.get(station,[]): return 0
@@ -200,6 +223,11 @@ func eat(id,replace_index=-1):
   else: return "full"
  pantry[id]-=1
  return "ok"
+func cooking_line(d):
+ if not d.need.has("spore_powder") or not d.need.has("haunch") or seen.has("seasoning"): return ""
+ seen.seasoning=true
+ return SEASONING
+
 func first_line(id):
  if id=="coffee" and pantry.coffee==0 and not seen.has("last_coffee"):
   var remaining=plants.any(func(p): return p.type==5 and not p.taken)
@@ -225,18 +253,33 @@ func total(stat):
  return t
 func max_stamina(): return BASE_STAMINA+total("stamina")
 func recovery(): return 1.+total("recovery")
+func meal_healing(d):
+ return .10 if d.id in CINDERCAP and not d.get("drink",false) else 0.
+
+func health_recovery():
+ var rate=recovery()
+ for meal in active: rate+=meal_healing(def(meal.id))
+ return rate
+
+func stamina_recovery(): return recovery()+total("stamina_recovery")
 func cold_resist(): return min(COLD_CAP,total("cold"))
 
-func effect_text(d):
+func effects(d):
  var out=[]
  if d.get("health",0)>0: out.append("+%d health"%d.health)
  if d.stamina>0: out.append("+%d stamina"%d.stamina)
- if d.recovery>0.: out.append("+%d%% recovery"%roundi(d.recovery*100))
- if d.cold>0.: out.append("%d%% cold resist"%roundi(d.cold*100))
- return ", ".join(out)+"  /  %d min"%roundi(d.secs/60.)
+ if meal_healing(d)>0.: out.append("+%d%% health recovery"%roundi(meal_healing(d)*100))
+ if d.get("recovery",0.)>0.: out.append("+%d%% recovery"%roundi(d.recovery*100))
+ if d.get("stamina_recovery",0.)>0.: out.append("+%d%% stamina recovery"%roundi(d.stamina_recovery*100))
+ if d.get("spore_resist",0.)>0.: out.append("%d%% slower spore buildup"%roundi(d.spore_resist*100))
+ if d.get("cold",0.)>0.: out.append("%d%% cold resist"%roundi(d.cold*100))
+ return out
+
+func effect_text(d):
+ return ", ".join(effects(d))+"  /  %d min"%roundi(d.secs/60.)
 func need_text(d):
  var out=[]
- for k in d.need: out.append("%d %s"%[d.need[k],PARTS[k] if PARTS.has(k) else def(k).name.to_lower()])
+ for k in d.need: out.append("%d %s"%[d.need[k],ingredient_name(k).to_lower()])
  return ", ".join(out)
 
 func serialize():

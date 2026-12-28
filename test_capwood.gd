@@ -122,6 +122,7 @@ static func verify(g):
  g.shelter.sheltered=false
  cap.tick(g,2.)
  assert(cap.density==0. and cap.concentration==0.)
+ preload("res://test_cinder_food.gd").patches(g,samples)
  preload("res://test_exploration.gd").verify_radio(g)
  assert(g.records.write_slot(g.save_path,original) and g.load_game())
  print("PASS Capwood seed balance, gathering, full packs, storage, spores, shelter, unload and save/reload")

@@ -47,8 +47,8 @@ func setup(game):
   define(MATERIALS[i],g.LABELS[i],"Materials",info[i][0],LIMITS[i],info[i][1])
  for f in g.food.FOODS:
   var desc=g.food.effect_text(f)
-  if f.id=="reed_heart": desc="Cooking ingredient. Make reed broth or Deathworld stew at the Outpost stove."
-  elif f.id=="emberroot": desc="Cooking ingredient. Make ember ribs at a heater or stove. The Outpost stove also makes mash, stew and tea."
+  if f.id=="reed_heart": desc="Cooking ingredient. Use in broth, Deathworld stew or Glowcap medley at the Outpost stove."
+  elif f.id=="emberroot": desc="Cooking ingredient. Make ember ribs at a heater or stove. Also used in Cindercap meals and drinks at the Outpost stove."
   elif f.get("drink",false): desc+=". Replaces the current drink."
   elif f.need.is_empty(): desc+=". Eat raw or cook at a heater or range."
   if f.id=="capfruit": desc+=" Juice requires 2 capfruits."
@@ -59,9 +59,9 @@ func setup(game):
  define("alloy_ore","Alloy ore","Materials",1.,30,"Mine rusty seams in the Capwood. Smelt 3 ore with 2 timber at a Frontier Field Forge.")
  define("hardcap","Hardcap","Materials",.55,30,"Tough, red fruiting bodies gathered beneath the Cinder Canopy.")
  define("spore_leather","Spore leather","Materials",.4,30,"Flexible violet plates from the margins of Spore Gardens.")
- define("mycelium_fiber","Mycelium fiber","Materials",.1,30,"Pull pale strands from the exposed roots of Cinder trees.")
- define("glowcap","Glowcap","Materials",.15,30,"Luminous blue caps growing in the shade and along the Spore Gardens.")
- define("spore_powder","Spore powder","Materials",.08,30,"Collect the golden dust from ripe bulbs in the Spore Gardens.")
+ define("mycelium_fiber","Mycelium fiber","Materials",.1,30,"Pull from Cinder tree roots. Regrows in 3 days.")
+ define("glowcap","Glowcap","Materials",.15,30,"Luminous caps for Outpost cooking and construction. Regrow in 2 days.")
+ define("spore_powder","Spore powder","Materials",.08,30,"Golden dust for seasoning, tonics and armor. Bulbs refill in 3 days.")
  define("shell_plate","Shell plate","Materials",.6,20,"Living slate from a Shardback's back. Used to make a Shell Guard.")
  define("haunch","Raw haunch","Food",1.,20,"Cook at a heater or range, or offer to a winded Grimmaw.")
  for r in g.RECIPES:
@@ -474,7 +474,7 @@ func stock():
  return result
 
 func ingredient(id):
- var amount=g.food.pantry.get(id,0)
+ var amount=g.food.pantry[id] if id in g.food.pantry else total(slots,id)
  for box in network(): amount+=total(box.stock,id)
  return amount
 

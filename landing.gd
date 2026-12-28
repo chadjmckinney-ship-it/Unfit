@@ -411,8 +411,8 @@ func _input(event):
  if mode=="pack":
   if pack.handle(event): get_viewport().set_input_as_handled()
   return
- if mode in ["catalog","bench"]:
-  var panel=catalog if mode=="catalog" else workbench
+ if mode in ["catalog","bench","cook"]:
+  var panel=catalog if mode=="catalog" else (workbench if mode=="bench" else provisions)
   if panel.scroll_input(event):
    get_viewport().set_input_as_handled()
    return
@@ -501,6 +501,9 @@ func _input(event):
    resume_play()
   elif key==KEY_0 or (key>=KEY_1 and key<=KEY_9):
    provisions.shortcut(9 if key==KEY_0 else key-KEY_1)
+  elif key in [KEY_UP,KEY_DOWN]:
+   provisions.select(posmod(provisions.selected+(1 if key==KEY_DOWN else -1),provisions.rows.size()))
+  elif key in [KEY_ENTER,KEY_SPACE]: provisions.use_selected(false)
   else: return
   get_viewport().set_input_as_handled()
   return
@@ -580,7 +583,7 @@ func move_player(delta,move,sprint):
  elif sprint and inventory.weight<=inventory.max_kg() and stamina>1 and move.length()>.1:
   speed=7.6
   stamina=max(0.,stamina-delta*12.)
- else: stamina+=delta*15*food.recovery()*world.wilds.cap.recovery()
+ else: stamina+=delta*15*food.stamina_recovery()*world.wilds.cap.recovery()
  stamina=min(stamina,food.max_stamina())
  if inventory.weight>inventory.max_kg() and combat.dodging<=0.: speed*=.65
  var horiz=move.normalized()*speed if move.length()>.01 else Vector3.ZERO
@@ -792,7 +795,7 @@ func rest():
  elapsed=(floor(elapsed/Clock.DAY)+1.)*Clock.DAY
  warmth=100.
  creatures.clear_wild()
- food.refresh(int(elapsed/Clock.DAY))
+ refresh_daily()
  say("Morning. Your shelter held through the cold. Reeds and capfruit have regrown in the basin.",5.)
  save_game()
 
@@ -834,7 +837,9 @@ func cook_food(d,count=1):
  if station!=provisions.station or d not in provisions.rows: return
  if food.cook(d,station,count):
   var quantity="  ×%d"%count if count>1 else ""
-  say(("Brewed" if food.is_drink(d.id) else "Cooked")+"  /  "+d.name+quantity,2.,"SUIT   /   KITCHEN")
+  var line=food.cooking_line(d)
+  if line!="": say(line,7.)
+  else: say(("Brewed" if food.is_drink(d.id) else "Cooked")+"  /  "+d.name+quantity,2.,"SUIT   /   KITCHEN")
   save_game()
  elif food.can_cook(d,station): say("Make room in your pack for the cooked food.",3.,"SUIT   /   KITCHEN")
  else: say("You need "+food.need_text(d)+".",3.,"SUIT   /   KITCHEN")
@@ -1089,12 +1094,16 @@ func press_fruit(rec):
  elif inventory.stash("capfruit")<need.capfruit: say("The press needs %d capfruits. They grow beside trees in the basin."%need.capfruit,4.)
  else: say("Make room in your pack for the juice.",3.,"SUIT   /   PACK")
 
-func climate(dt):
+func refresh_daily():
  var cur_day=int(elapsed/Clock.DAY)
  if cur_day>last_day_num:
   last_day_num=cur_day
   world.regrow_reeds()
   food.refresh(cur_day)
+  world.wilds.cap.refresh(world.wilds,cur_day)
+
+func climate(dt):
+ refresh_daily()
  var cycle=fmod(elapsed,Clock.DAY)
  day=Clock.sunlight(cycle)
  world.set_day(day)
@@ -1278,7 +1287,7 @@ func load_game():
  weather.restore(data.get("weather_release"))
  strider.deserialize(data.get("strider"),not data.has("strider") and trip.had_network(data.get("journey")))
  trip.restore(data.get("journey"))
- world.wilds.cap.restore(world.wilds,data.get("capwood"))
+ world.wilds.cap.restore(world.wilds,data.get("capwood"),last_day_num)
  forge.first_ingot=data.get("first_ingot",false)==true
  recoveries=int(data.recoveries)
  update_camera()
@@ -1319,6 +1328,14 @@ func verify_felling(tree,expected):
  assert(bag[0]==before+expected and wood.logs.is_empty())
 
 func verify():
+ if "--kitchen-only" in OS.get_cmdline_user_args():
+  begin()
+  assert(save_game())
+  await preload("res://test_cinder_food.gd").verify(self)
+  if test_arg=="--verify": preload("res://test_capwood.gd").verify(self)
+  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+  get_tree().quit()
+  return
  await get_tree().physics_frame
  await get_tree().physics_frame
  touchdown=false
@@ -1544,6 +1561,7 @@ func verify():
  print("PASS red and sail trees, logs, both cutters, stump removal and partial reload")
  assert(save_game())
  await preload("res://test_kitchen.gd").verify(self)
+ await preload("res://test_cinder_food.gd").verify(self)
  preload("res://test_inventory.gd").verify(self)
  preload("res://test_cinder_armor.gd").verify(self)
  preload("res://test_capwood.gd").verify(self)
@@ -1774,7 +1792,7 @@ func verify_food(home):
  set_player_pos(stove.pos+Vector3(0,.05,1.5))
  update_camera()
  open_screen("cook")
- assert(provisions.station=="outpost_range" and provisions.rows.size()==7)
+ assert(provisions.station=="outpost_range" and provisions.rows.size()==15)
  for id in ["broth","mash","stew"]: cook_food(food.def(id))
  assert(food.pantry.stew==1 and food.pantry.capfruit==0 and not food.cook(food.def("stew"),"outpost_range"))
  provisions.select(3)

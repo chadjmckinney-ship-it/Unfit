@@ -11,6 +11,7 @@ var seed:int
 var material=ShaderMaterial.new()
 var meshes={}
 var picked={}
+var regrow_on={} # World day by stable patch key, including unloaded tiles.
 var basalt=preload("res://blackstone.gd").new()
 var trunks=[]
 var ore=preload("res://alloy_deposits.gd").new()
@@ -22,7 +23,7 @@ var exposure:
  get: return dose
  set(value):
   if value>dose and wearer:
-   value=dose+(value-dose)*(1.-wearer.Gear.bonus(wearer,"Spore resistance")*.01)
+   value=dose+(value-dose)*(1.-spore_resistance())
   dose=clampf(value,0.,1.)
 var concentration=0.
 var density=0.
@@ -71,14 +72,33 @@ func tick(g,dt):
   announced=true
   g.say("These spores would shut down an Orrun’s lungs. Yours are irritated. Step out of the gold haze to catch your breath.",7.)
 
+func spore_resistance():
+ if not wearer: return 0.
+ var armor=wearer.Gear.bonus(wearer,"Spore resistance")*.01
+ return 1.-(1.-armor)*(1.-wearer.g.food.total("spore_resist"))
+
 func recovery():
  return 1.-.42*smoothstep(.08,.94,exposure)
 
 func serialize():
- return {"picked":picked.keys(),"dose":exposure,"warned":announced}
+ return {"picked":picked.keys(),"regrow_on":regrow_on.duplicate(),"dose":exposure,"warned":announced}
 
-func restore(wild,data):
+func expire_patches(day):
+ for key in regrow_on.keys():
+  if day>=regrow_on[key]:
+   regrow_on.erase(key)
+   picked.erase(key)
+
+func refresh(wild,day):
+ expire_patches(day)
+ for tile in wild.tiles.values()+wild.rim_tiles.values():
+  for item in tile.crops:
+   if item.id in Forage.ITEMS and item.taken and not picked.has(item.key) and not overlaps_build(item.pos):
+    set_taken(item,false)
+
+func restore(wild,data,day=0):
  picked.clear()
+ regrow_on.clear()
  exposure=0.
  announced=false
  if data is Dictionary:
@@ -86,6 +106,16 @@ func restore(wild,data):
   if keys is Array:
    for key in keys:
     if key is String and key.length()<32: picked[key]=true
+  # Pre-timer saves did not record the harvest day. Reopen only the
+  # understory keys. Numeric crops, trees and ore stay depleted.
+  var timers=data.get("regrow_on",{})
+  for key in picked.keys():
+   var token=key.get_slice("/",1)
+   if not (token.begins_with("cap") or token.begins_with("fiber")): continue
+   var due=timers.get(key) if timers is Dictionary else null
+   if (due is float or due is int) and is_finite(due) and due>day:
+    regrow_on[key]=int(due)
+   else: picked.erase(key)
   var saved=data.get("dose",0.)
   if (saved is float or saved is int) and is_finite(saved): dose=clampf(saved,0.,1.)
   announced=data.get("warned") is bool and data.warned
@@ -259,6 +289,8 @@ func collect(g,item):
   g.say("Pack full. Make room before gathering.",3.,"SUIT   /   PACK")
   return
  picked[item.key]=true
+ if item.id in Forage.REGROW_DAYS:
+  regrow_on[item.key]=int(g.elapsed/g.Clock.DAY)+Forage.REGROW_DAYS[item.id]
  set_taken(item,true)
  if item.id=="resin": g.creatures.life.maw.robbed(item.pos)
  g.say("+%d   %s"%[item.amount,g.inventory.defs[item.id].name],2.,"SUIT   /   PACK")

@@ -198,7 +198,7 @@ func resolve_food(index):
   var d=g.food.def(request.id)
   if g.eat_food(d,request.source,index):
    selected=[]
-   notify("Ate "+d.name)
+   meal_notice(d.id)
   else: notify("No "+d.name.to_lower()+" in your pack.")
  if request.from_play: close()
  queue_redraw()
@@ -445,6 +445,12 @@ func choose_arrow(id):
  selected=["ammo",id] if tab in [0,4] and not box and inv.worn("Ammo")!="stone" else []
  save(Gear.ARROWS[id].label+" arrows selected for the Canopy Bow")
 
+func meal_notice(id):
+ if g.message==g.food.LAST_COFFEE or g.message in g.food.FIRST.values():
+  notify(g.message)
+  left=7.
+ else: notify(("Drank " if g.food.is_drink(id) else "Ate ")+inv.defs[id].name)
+
 func activate(ref):
  var item=stack(ref)
  if not item: return
@@ -458,10 +464,7 @@ func activate(ref):
  if inv.defs[id].group in ["Materials","Special"] or g.food.is_ingredient(id): return
  if inv.use(id,ref[1] if ref[0]=="pack" else -1):
   selected=[]
-  if g.message==g.food.LAST_COFFEE and id=="coffee":
-   notify(g.message)
-   left=7.
-  elif id in g.food.pantry: notify(("Drank " if g.food.is_drink(id) else "Ate ")+inv.defs[id].name)
+  if id in g.food.pantry: meal_notice(id)
   else: save(inv.defs[id].name+" equipped")
  elif pending_food.is_empty(): notify(g.message)
 
@@ -728,7 +731,7 @@ func overlays():
   icon(stack(pressed)[0],pointer,1.1)
  elif binding=="" and ref!=selected and stack(ref): tooltip(stack(ref))
  if left>0.:
-  if notice==g.food.LAST_COFFEE:
+  if notice==g.food.LAST_COFFEE or notice in g.food.FIRST.values():
    panel(Rect2(52,513,638,91),INK,ICE)
    tag(68,537,"MARA   /   SHIP AI",ICE)
    draw_multiline_string(hud.regular,Vector2(68,562),notice,HORIZONTAL_ALIGNMENT_LEFT,602,16,2,TEXT)
@@ -902,7 +905,7 @@ func summary():
   tag(751,414,"ARMOR & DEFENSE",ICE)
   var f=g.combat
   readout([["Damage reduction","%d%%"%f.damage_reduction()],
-   ["Spore resistance","%d%%"%Gear.bonus(inv,"Spore resistance")],
+   ["Spore resistance","%d%%"%roundi(100*g.world.wilds.cap.spore_resistance())],
    ["Knockback resistance","%d%%"%Gear.bonus(inv,"Knockback resist")],
    ["Cold resistance",cold_rating()],["Block strength","%d%%"%f.block_strength()],
    ["Block cost","%d stamina"%f.block_cost()],["Parry window","%.2f s"%f.parry_window()]],444)
@@ -990,11 +993,12 @@ func details(s):
 func character():
  tag(751,133,"CHARACTER   /   SUIT READOUT",ICE)
  var rows=[["Health","%d / %d"%[g.combat.health,g.combat.max_health()]],["Stamina","%d / %d"%[g.stamina,g.food.max_stamina()]],
-  ["Stamina recovery","%.1f / s"%(15.*g.food.recovery()*g.world.wilds.cap.recovery())],
+  ["Health recovery","%.2f / s"%(1.5*g.food.health_recovery())],
+  ["Stamina recovery","%.1f / s"%(15.*g.food.stamina_recovery()*g.world.wilds.cap.recovery())],
   ["Spore exposure","%d%%"%roundi(100*g.world.wilds.cap.exposure)],["Cold resistance",cold_rating()],
   ["Damage reduction","%d%%"%g.combat.damage_reduction()],["Block stamina","%d"%g.combat.block_cost()],
   ["Scan range","%d m"%g.scan_range()],["Carry limit","%d kg"%inv.max_kg()]]
- readout(rows,168)
+ readout(rows,163)
  tag(751,451,"ACTIVE FOOD & DRINK",ICE)
  for i in g.food.SLOTS+1:
   var x=750+i*154
@@ -1008,7 +1012,7 @@ func character():
    continue
   var d=g.food.def(m.id)
   icon(m.id,Vector2(x+73,515),.82)
-  txt(x,557,d.name,14,TEXT,hud.bold,146,HORIZONTAL_ALIGNMENT_CENTER)
+  txt(x,557,d.name,12 if d.name.length()>15 else 14,TEXT,hud.bold,146,HORIZONTAL_ALIGNMENT_CENTER)
   txt(x,579,hud.clock(ceili(m.left)),15,ink,hud.mono,146,HORIZONTAL_ALIGNMENT_CENTER)
   draw_rect(Rect2(x+8,587,130,3),EDGE)
   draw_rect(Rect2(x+8,587,130*clampf(m.left/d.secs,0.,1.),3),ink)
