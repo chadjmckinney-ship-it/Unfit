@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_lambert_wrap;
 #include "res://landing_relief.gdshaderinc"
 uniform sampler2D strata : repeat_enable, filter_linear_mipmap;
+uniform vec4 bloom_state;
 uniform float daylight=1.;
 varying float variation;
 uniform float cut_y=-100.;
@@ -36,6 +37,15 @@ void fragment(){
   float cracks=smoothstep(.25,.79,texture(strata,p*vec2(4.,1.12)).r);
   base=wood*(.31+dot(bark,vec3(2.6,2.4,2.2))+ripple*.48)*(.61+.73*cracks);
   base=mix(base,vec3(.076,.105,.031)*(.45+cracks),smoothstep(.61,.86,ripple)*(1.-smoothstep(1.4,4.,t)));
+  if(near>0. && bloom_state.x+bloom_state.y>.01){
+   float sap=abs(sin(a*4.+variation*32.+sin(t*2.)*.33+ripple*1.24));
+   float seam=(1.-smoothstep(.018,.11,sap))*smoothstep(.19,.57,cracks+.19*ripple);
+   float flow=.5+.5*sin(t*1.3+variation*42.+a*3.+bloom_state.w*.37);
+   light+=vec3(2.55,.67,.028)*near*seam*flow*flow*max(bloom_state.x,bloom_state.y);
+   float rim=pow(1.-abs(clamp(dot(NORMAL,VIEW),-1.,1.)),3.);
+   light+=base*(vec3(.16,.22,.49)+vec3(.39,.83,1.4)*rim)*bloom_state.x;
+   light+=base*vec3(.14,.052,.039)*bloom_state.y;
+  }
  }else if(type>2.5 && type<3.5){
   float edge=pow(clamp(1.-abs(dot(NORMAL,VIEW)),0.,1.),2.);
   base=vec3(.88,.296,.021);
@@ -62,6 +72,12 @@ void fragment(){
    float veins=.49+.34*sin(a*4.+t*2.+variation*13.)+.15*sin(a*11.+grain*3.);
    light*=(.11+.89*daylight)*(.11+1.08*tissue*tissue+1.09*veins)*(.45+.62*t);
    if(type<1.7) light*=mix(vec3(1.,.29,.24),vec3(1.),max(garden,veins));
+   float pulse=.83+.17*sin(bloom_state.w*.74+variation*47.+t*3.);
+   vec3 amber=vec3(1.41,.27,.014)*(.036+1.32*gill*gill)*(.52+veins);
+   vec3 jewel=mix(vec3(.42,.085,.9),vec3(.025,1.1,1.43),smoothstep(.27,.93,t));
+   amber*=mix(.39,1.08,near)*(.58+.7*tissue);
+   light+=mix(amber,jewel*(.06+.65*gill+edge*.62),garden)*pulse*(bloom_state.x+bloom_state.y*.48);
+   light+=vec3(1.6,.53,.036)*bloom_state.x*edge*gill*(1.-garden);
    BACKLIGHT=base*.17;
   }else{
    base=mix(vec3(.43,.012,.018),vec3(.242,.018,.064),garden);
@@ -71,6 +87,15 @@ void fragment(){
    ROUGHNESS=.46;
   }
   base*=.49+.65*grain+.23*tissue;
+ }
+ float day_storm=bloom_state.y*daylight;
+ if(type<.5){
+  base*=1.-.42*day_storm;
+  light*=1.-.33*day_storm;
+ }else if(type<1.7){
+  float rays=pow(.5+.5*sin(a*202.+t*6.+sin(a*7.+t*4.)*6.),3.);
+  light*=mix(vec3(1.),vec3(.51,.37,.12)*(.32+1.38*rays),day_storm);
+  base*=1.-.57*day_storm;
  }
  ALBEDO=base*value;
  EMISSION=light*value;

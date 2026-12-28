@@ -53,6 +53,7 @@ func setup(basin):
  detail.fractal_octaves=2
  distress.generate(self)
  surface.shader=preload("res://wilds.gdshader")
+ if DisplayServer.get_name()!="headless": surface.set_shader_parameter("hyphae",w.relief_texture())
  w.Surfaces.bind_material(surface,w.Surfaces.SOIL)
  surface.set_shader_parameter("coastal",layout.generator>=2)
  for shape in [peak,trunk]:

@@ -2,6 +2,9 @@ shader_type spatial;
 render_mode cull_disabled;
 #include "res://landing_relief.gdshaderinc"
 uniform vec2 origin_offset;
+uniform vec4 bloom_state;
+uniform vec4 steps[12];
+uniform sampler2D hyphae : repeat_enable, filter_linear_mipmap;
 uniform bool coastal=false;
 varying vec2 local;
 float swell(vec2 p) {
@@ -58,6 +61,28 @@ void fragment(){
    vec3 up=mat3(VIEW_MATRIX)*vec3(0.,1.,0.);
    NORMAL=normalize(mix(NORMAL,up,water*woodland)+water*woodland*vec3(.047*ripple+.20*fine.x,.034*drift+.14*fine.y,0.));
   }
+ }
+ if(woodland>.01 && water<.88 && length(VERTEX)<34. && bloom_state.x+bloom_state.z>.01){
+  vec2 warp=texture(hyphae,p*.023).rr+vec2(swell(p*.59),swell(p*.78+20.));
+  vec2 at=p*.073+warp*.065;
+  float cell=texture(hyphae,at).r;
+  float fiber=texture(hyphae,at*2.67).r;
+  float strand=abs(cell-.51+.11*(fiber-.5));
+  float branch=abs(fiber-.46);
+  float threads=exp(-1100.*strand*strand)+.43*exp(-740.*branch*branch);
+  float mats=smoothstep(.46,.82,texture(hyphae,p*.034).r+garden*.12);
+  float wake=0.;
+  for(int i=0;i<12;i++){
+   float age=bloom_state.w-steps[i].z;
+   if(steps[i].w>0. && age>=0. && age<2.6){
+    float d=distance(p,steps[i].xy);
+    wake=max(wake,(1.-smoothstep(.15,2.6,age))*(1.-smoothstep(.28,.68+age*.66,d)));
+   }
+  }
+  float pulse=.74+.26*sin(bloom_state.w*1.17+cell*8.+dot(p,vec2(.6,.33)));
+  vec3 light=vec3(.005,.83,1.04)*(threads+.051)*bloom_state.x*(mats*pulse*1.12+wake*2.7);
+  light+=vec3(1.,.58,.08)*bloom_state.z*smoothstep(.72,.95,grain)*pulse*.61;
+  EMISSION=light*woodland*(1.-water)*(1.-smoothstep(12.,34.,length(VERTEX)));
  }
  ROUGHNESS=mix(1.,.24,water);
 }

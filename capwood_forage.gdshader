@@ -1,8 +1,11 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_lambert_wrap;
 varying vec3 local;
+uniform vec4 bloom_state;
+varying float phase;
 void vertex(){
  local=VERTEX;
+ phase=MODEL_MATRIX[0].x*9.;
  if(UV2.x>10.5) VERTEX.y+=.029*sin(TIME*1.7+VERTEX.x*7.+VERTEX.z*4.);
 }
 float hash(vec2 p){
@@ -56,6 +59,15 @@ void fragment(){
   glow=vec3(1.7,.91,.055);
  }
  ALBEDO=pigment*(.73+.22*mottling+.24*dust);
+ if(kind>6.5 && kind<8.5){
+  float pulse=.76+.24*sin(bloom_state.w*1.32+phase+local.y*3.);
+  glow+=bloom_state.x*pulse*(glow*.78+vec3(.017,.64,.69)*smoothstep(.16,.64,local.y)*(.22+rim+streak*.28));
+ }
+ float daylight=bloom_state.y*(1.-bloom_state.x);
+ if(kind>6.5 && kind<8.5){
+  ALBEDO=mix(ALBEDO,vec3(.12,.34,.23)*(.48+.68*mottling),daylight*.85);
+  glow=mix(glow,vec3(.18,.41,.26)*(.10+rim+.17*streak),daylight*.78);
+ }
  EMISSION=glow;
  ROUGHNESS=.79;
  SPECULAR=.22;

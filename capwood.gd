@@ -8,6 +8,8 @@ const ORIGINAL=["resin","hardcap","spore_leather"]
 const ITEMS=ORIGINAL+Forage.ITEMS
 var habitat
 var seed:int
+var paint=ShaderMaterial.new()
+var remark=0
 var material=ShaderMaterial.new()
 var meshes={}
 var picked={}
@@ -44,7 +46,6 @@ func setup(w):
   for far in [false,true]: meshes[i+(4 if far else 0)]=forms.tree(i>=2,far,i%2)
  for id in ORIGINAL+["cup"]: meshes[id]=forms.cluster(id)
  var forage=Forage.new()
- var paint=ShaderMaterial.new()
  paint.shader=preload("res://capwood_forage.gdshader")
  for id in Forage.ITEMS: meshes[id]=forage.build(id,paint)
 
@@ -57,7 +58,7 @@ func field(wild,p:Vector2)->Vector2:
 
 # A single sample drives air, sound and the player's exposure. Dense golden
 # clouds slow recovery, never do direct damage. Clear air purges the dose.
-func tick(g,dt):
+func tick(g,dt,weather=null):
  var w=g.world
  var p=Vector2(g.pos.x,g.pos.z)
  var fringe=smoothstep(0.,48.,-w.Landscape.distance_left(p))
@@ -66,9 +67,16 @@ func tick(g,dt):
  garden=f.y
  var mist=habitat.banks.get_noise_2d(p.x+115.,p.y+337.)
  concentration=density*garden*smoothstep(-.09,.32,mist)
- if g.shelter.sheltered: concentration=0.
- exposure+=dt*lerpf(-.043,.048,concentration)
- if exposure>.16 and not announced:
+ var storm=0.
+ if weather:
+  weather.bloom.tick(weather,self,dt)
+  storm=weather.bloom.strength
+  concentration=maxf(concentration,storm)
+ if g.shelter.sheltered:
+  concentration=0.
+  storm=0.
+ exposure+=dt*(lerpf(-.043,.048,concentration)+.032*storm)
+ if exposure>.16 and not announced and g.message_time<=0. and (remark!=1 or storm==0.):
   announced=true
   g.say("These spores would shut down an Orrun’s lungs. Yours are irritated. Step out of the gold haze to catch your breath.",7.)
 
@@ -81,7 +89,7 @@ func recovery():
  return 1.-.42*smoothstep(.08,.94,exposure)
 
 func serialize():
- return {"picked":picked.keys(),"regrow_on":regrow_on.duplicate(),"dose":exposure,"warned":announced}
+ return {"picked":picked.keys(),"regrow_on":regrow_on.duplicate(),"dose":exposure,"warned":announced,"night_remark":remark}
 
 func expire_patches(day):
  for key in regrow_on.keys():
@@ -101,7 +109,10 @@ func restore(wild,data,day=0):
  regrow_on.clear()
  exposure=0.
  announced=false
+ remark=0
  if data is Dictionary:
+  var heard=data.get("night_remark",0)
+  if heard is float or heard is int: remark=clampi(int(heard),0,2)
   var keys=data.get("picked")
   if keys is Array:
    for key in keys:

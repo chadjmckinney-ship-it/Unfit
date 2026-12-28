@@ -172,7 +172,9 @@ func _draw():
  panel(26,24,315,118)
  var cap=g.world.wilds.cap
  var forecast=g.weather.label.to_upper() if g.weather.label!="" else "KHEPRI IX"
- if cap.density>.48: forecast=g.world.Wilds.ZONES[1][int(cap.garden>=.5)].to_upper()
+ if g.weather.bloom.strength>.12: forecast="SPORE STORM"
+ elif g.weather.bloom.wind>.18: forecast="RISING WINDS"
+ elif cap.density>.48: forecast=g.world.Wilds.ZONES[1][int(cap.garden>=.5)].to_upper()
  label(44,49,"DAY %02d   /   "%(1+int(g.elapsed/g.Clock.DAY))+forecast,ORANGE if g.weather.rain>.06 and not g.weather.dry else ICE)
  label(44,75,("DARK   /   "+clock(ceili(g.Clock.DAY-t))+" to dawn" if cold else clock(ceili(g.Clock.SUNSET-t))+" to sunset"),ORANGE)
  for i in 3:

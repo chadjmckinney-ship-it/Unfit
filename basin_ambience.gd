@@ -2,7 +2,7 @@ extends Node
 
 # Local, nonmusical sound textures. Generate once across successive worlds.
 const RATE=16000
-const CHANNELS=["wind","leaves","insects","rain","roof","heater","wreck","thunder","capwood","drips"]
+const CHANNELS=["wind","leaves","insects","rain","roof","heater","wreck","thunder","capwood","drips","creak"]
 static var bank={}
 var players={}
 var targets={}
@@ -36,6 +36,11 @@ static func texture(kind):
   soft+=(slow-soft)*.023
   var x=0.
   match kind:
+   "creak":
+    # Slow trunk flex, then a short rasp as the gills open.
+    var load=sin(t*1.38+.62*sin(t*3.9))
+    phase+=.055+.019*load+.003*n
+    x=(.28*sin(phase)+.1*sin(phase*2.13)+mid*.33+slow)*pow(maxf(0.,load),5.)
    "capwood":
     x=(slow-soft)*2.4+soft*2.6+.14*mid
     x*=.51+.29*sin(t*1.7+.8*sin(t*3.6))
@@ -120,7 +125,8 @@ func mix(s):
  var cap=g.world.wilds.cap
  targets.capwood=damp*cap.density*(.34-.14*cap.garden)
  targets.drips=damp*cap.density*(.028+.24*cap.garden)
- targets.wind=bed*(.09+.53*s.flurry)
+ targets.creak=damp*(s.bloom.wind-.74*s.bloom.strength)*.53
+ targets.wind=bed*(.09+.53*s.flurry)+damp*s.bloom.wind*(.52+.14*sin(g.elapsed*1.71))
  targets.leaves=bed*(.055+.36*s.flurry)*(1.-.62*storm)
  targets.insects=bed*(.075+.31*(1.-g.day))*(1.-storm)
  targets.rain=bed*storm*.8

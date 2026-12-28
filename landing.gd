@@ -1332,6 +1332,14 @@ func verify_felling(tree,expected):
  assert(bag[0]==before+expected and wood.logs.is_empty())
 
 func verify():
+ if "--cinder-weather" in OS.get_cmdline_user_args():
+  if test_arg=="--capture":
+   await preload("res://test_cinder_weather.gd").render(self)
+  else:
+   preload("res://test_cinder_weather.gd").verify(self)
+   DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+  get_tree().quit()
+  return
  if "--bodd-only" in OS.get_cmdline_user_args():
   begin()
   assert(save_game())
@@ -1583,6 +1591,7 @@ func verify():
  preload("res://test_inventory.gd").verify(self)
  preload("res://test_cinder_armor.gd").verify(self)
  preload("res://test_capwood.gd").verify(self)
+ preload("res://test_cinder_weather.gd").verify(self)
  await preload("res://test_capwood_harvest.gd").verify(self)
  await preload("res://test_forge.gd").verify(self)
  await preload("res://test_residency.gd").verify(self)
