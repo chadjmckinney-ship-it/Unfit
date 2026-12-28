@@ -4,6 +4,7 @@ const Air=preload("res://basin_air.gd")
 # Uses only the --verify landing and restores the previous play state.
 static func verify(g):
  assert(g.diagnostic)
+ verify_radio(g)
  var s=g.weather
  var clock=g.Clock
  var saved=[g.elapsed,g.last_day_num,g.warmth,g.pos,g.night_seen,s.released,g.gear,g.food.active]
@@ -75,6 +76,28 @@ static func verify(g):
  g.shelter=g.builder.shelter_state(g.pos)
  s.tick(0.)
  print("PASS 7 forecasts, clear opening, smooth fronts, heat, shelter, insulation and Basin boundary")
+
+static func verify_radio(g):
+ var radio=preload("res://wreck_radio.gd").new()
+ g.weather.add_child(radio)
+ assert(radio.stream.loop and radio.stream.loop_offset==0.)
+ assert(absf(radio.stream.get_length()-187.16)<.05)
+ assert(radio.reception(0.)==1. and radio.reception(12.)==1.)
+ assert(is_equal_approx(radio.reception(26.),.5))
+ assert(radio.reception(40.)==0. and radio.reception(800.)==0.)
+ radio.tune(8.,0.,.5)
+ var near=db_to_linear(radio.volume_db)
+ radio.tune(26.,1.,.5)
+ assert(is_equal_approx(db_to_linear(radio.volume_db),near*.5))
+ radio.tune(10.,2.,.25)
+ assert(is_equal_approx(db_to_linear(radio.volume_db),near*.5))
+ radio.tune(10.,3.,0.)
+ assert(not radio.playing)
+ radio.tune(10.,4.,.5)
+ radio.tune(40.,5.,.5)
+ assert(not radio.playing)
+ radio.free()
+ print("PASS wreck radio range, music volume, mute and repeat interval")
 
 class TestLimb:
  var heavy=false

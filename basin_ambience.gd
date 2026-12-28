@@ -10,6 +10,7 @@ var volume=.72
 var was_quiet=false
 var forest=preload("res://cinder_ambience.gd").new()
 var score=preload("res://mother_score.gd").new()
+var radio=preload("res://wreck_radio.gd").new()
 
 static func texture(kind):
  var stream=AudioStreamWAV.new()
@@ -92,6 +93,7 @@ static func texture(kind):
 
 func _ready():
  add_child(score)
+ add_child(radio)
  forest.setup(self)
  for kind in ["split","crash"]:
   if not bank.has(kind): bank[kind]=texture(kind)
@@ -138,6 +140,7 @@ func quiet(muted):
   for p in players.values(): p.stream_paused=muted
   forest.pause(muted)
   score.stream_paused=muted
+  radio.stream_paused=muted
   was_quiet=muted
  if muted: return
  var blend=1.-exp(-get_process_delta_time()*4.)
