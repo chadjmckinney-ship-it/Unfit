@@ -25,6 +25,25 @@ const MELEE={
  HATCHET:{"reach":2.1,"swing":.36,"hit":.16,"by":"hatchet"},
  MAUL:{"reach":2.65,"swing":.96,"hit":.48,"by":"maul"},
  THORN:{"reach":3.,"swing":.85,"hit":.34,"by":"thorn"}}
+# The Breaker Maul in a right-hander's hands: where the butt is, which way the
+# handle runs and which way the back of the head faces. Carried low across the
+# body with the head down by the right hip, out of the way of the view, lifted up
+# and back over the right shoulder, driven straight down in front. The swing
+# follows Meshy's Heavy_Hammer_Swing on the Titan.
+# The head is turned about the handle in each so that hands locked on the handle
+# keep their forearms running back to the elbows without the wrists overreaching.
+const MAUL_CARRY=[Vector3(-.20,-.66,-.45),Vector3(.70,.30,-.65),Vector3(.71,-.39,.58)]
+const MAUL_RAISED=[Vector3(-.02,-.22,-.50),Vector3(.30,.80,.52),Vector3(0,-.74,.67)]
+const MAUL_STRUCK=[Vector3(-.05,-.50,-.50),Vector3(.12,-.20,-.98),Vector3(.20,.97,-.17)]
+const MAUL_GUARD=[Vector3(-.19,-.19,-.56),Vector3(.86,.38,-.34),Vector3(.51,-.57,.65)]
+# The Cinder Hatchet follows the arm instead of being posed for the view: where the
+# elbow is, which way the forearm runs from it and which way the edge faces. Carried
+# low at his side, drawn up beside his head, brought down in front, followed through.
+const HATCHET_CARRY=[Vector3(.40,-.80,-.08),Vector3(-.10,.30,-.95),Vector3(-.2,-.6,-.77)]
+const HATCHET_RAISED=[Vector3(.46,-.50,-.12),Vector3(-.12,.80,.58),Vector3(0,.6,-.8)]
+const HATCHET_STRUCK=[Vector3(.30,-.58,-.33),Vector3(-.33,-.02,-.94),Vector3(-.1,-.8,-.59)]
+const HATCHET_THROUGH=[Vector3(.24,-.62,-.36),Vector3(-.42,-.30,-.86),Vector3(-.2,-.9,-.4)]
+const HATCHET_GUARD=[Vector3(.44,-.66,-.16),Vector3(-.50,.52,-.69),Vector3(-.6,-.2,-.77)]
 const BLOCK_COST=Gear.BASE["Block cost"]
 # Charges that allow shield protection read the equipped guard's leakage.
 var GUARD_LEAK:
@@ -42,6 +61,10 @@ var since_hit=99.
 var flash=0.
 var shots=[]
 var swing=0.
+# How far a chop has come down, from 0 to 1 and back
+var chop=0.
+# How far the hand has set a one-handed weapon for a blow, from 0 when it is only carried
+var cocked=0.
 var view=Node3D.new()
 var models=[]
 var arms=preload("res://arms.gd").new()
@@ -190,6 +213,12 @@ func felt(c,by):
  var middle=c.position+Vector3.UP*g.creatures.MIDDLE[c.kind][2]
  burst(middle+(from-middle).normalized()*.45,"ff8a70",11 if c.state in ["winded","stagger"] else 7)
 
+# Turns one of the maul poses into the way the handle and head point
+static func heft(pose):
+ var y=pose[1].normalized()
+ var z=(pose[2]-y*pose[2].dot(y)).normalized()
+ return Quaternion(Basis(y.cross(z),y,z))
+
 func pose(dt):
  for i in WEAPONS.size(): models[i].visible=i==(0 if g.creatures.working else held) and not (g.building or g.mode in ["intro","menu"])
  var push=sin(swing*PI)
@@ -225,15 +254,27 @@ func pose(dt):
   var heavy=held==MAUL
   var p=1.-swing
   var wind=sin(PI*.5*clampf(p/.31,0.,1.))*(1.-smoothstep(.31,.49,p))
-  var chop=smoothstep(.29,.54,p)*(1.-smoothstep(.57,1.,p))
-  view.position=Vector3(.33,-.35,-.59) if heavy else Vector3(.33,-.21,-.54)
-  var lift=Vector3(.13,.045,-.045) if heavy else Vector3(.09,.11,.12)
-  view.position+=lift*wind+Vector3(-.31,-.05,-.23)*chop
-  view.rotation=Vector3(-.58,.69,.072) if heavy else Vector3(-.33,.78,-.16)
-  var draw_back=Vector3(.26,-.22,-.08) if heavy else Vector3(.75,-.22,-.69)
-  view.rotation+=draw_back*wind+Vector3(-1.15,-.63,.86)*chop
-  view.position=view.position.lerp(Vector3(.19,-.135,-.58),up)
-  view.rotation=view.rotation.lerp(Vector3(-.14,-.32,1.18),up)
+  chop=smoothstep(.29,.54,p)*(1.-smoothstep(.57,1.,p))
+  if heavy:
+   # Up over the shoulder, down gathering speed until it lands on the strike, then drawn back
+   var rise=sin(PI*.5*clampf(p/.31,0.,1.))
+   var fall=pow(clampf((p-.31)/.19,0.,1.),1.7)
+   var back=smoothstep(.62,1.,p)
+   chop=fall*(1.-back)
+   view.position=MAUL_CARRY[0].lerp(MAUL_RAISED[0],rise).lerp(MAUL_STRUCK[0],fall).lerp(MAUL_CARRY[0],back)
+   view.quaternion=heft(MAUL_CARRY).slerp(heft(MAUL_RAISED),rise).slerp(heft(MAUL_STRUCK),fall).slerp(heft(MAUL_CARRY),back)
+   view.position=view.position.lerp(MAUL_GUARD[0],up)
+   view.quaternion=view.quaternion.slerp(heft(MAUL_GUARD),up)
+  else:
+   # Up beside the head, down to land on the strike, on through, then back to his side
+   var rise=sin(PI*.5*clampf(p/.30,0.,1.))
+   var fall=pow(clampf((p-.30)/.144,0.,1.),1.6)
+   var through=smoothstep(.444,.62,p)
+   var back=smoothstep(.62,1.,p)
+   var arm=[]
+   for k in 3: arm.append(HATCHET_CARRY[k].lerp(HATCHET_RAISED[k],rise).lerp(HATCHET_STRUCK[k],fall).lerp(HATCHET_THROUGH[k],through).lerp(HATCHET_CARRY[k],back).lerp(HATCHET_GUARD[k],up))
+   cocked=maxf(rise*(1.-back),up)
+   view.transform=arms.led(arm[0],arm[1],arm[2],cocked)
  elif held==THORN: Thorn.pose(view,swing,up)
  elif held==2:
   view.position+=Vector3(-.08,.1,push*.18)

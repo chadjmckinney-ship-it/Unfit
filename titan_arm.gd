@@ -12,6 +12,12 @@ const PALM=.024
 const PADS=[.018,.014,.011]
 # No joint bends backwards. Knuckle, middle and end joint fold this far at most.
 const FOLDS=[90.,110.,80.]
+# The grips that lay every finger against a handle: the handle's radius where the hand
+# sits, and how far it lies diagonally across the palm. A maul's haft sits squarer
+# in the hands at rest (haft) than as the blow lands (haft_blow). A one-handed helve
+# hangs square to the forearm while it is only carried (helve). Set for a blow it lies
+# so that, with the wrist straight, its head sits 30 degrees above the forearm (helve_blow).
+const WRAPS={"carry":[POLE,SLANT],"haft":[.034,.6],"haft_blow":[.034,1.],"helve":[.036,-.12],"helve_blow":[.036,.87]}
 static var skin_material
 var surface=MeshInstance3D.new()
 var rest
@@ -60,7 +66,7 @@ func _init(side):
  surface.skeleton=NodePath("..")
  surface.extra_cull_margin=1.1
  add_child(surface)
- for key in ["shaft","spear","narrow","wide","trigger","string","pouch","guard","support","carry"]:
+ for key in ["shaft","spear","narrow","wide","trigger","string","pouch","guard","support","carry","haft","haft_blow","helve","helve_blow"]:
   poses[key]=pose_for(key)
 
 func pose_for(key):
@@ -92,30 +98,31 @@ func pose_for(key):
    radius=.012 if key=="pouch" else .006
    angles=[68.,151.,231.]
    thumb=[Vector3(-31,25,30),Vector3(-6,32,23),Vector3(22,22,-3)]
-  "carry":
-   # Up the near side of the pole and over the top, ahead of the forefinger.
+  "carry","haft","haft_blow","helve","helve_blow":
+   # Up the near side of the handle and over the top, ahead of the forefinger.
    thumb=[Vector3(-78,58,24),Vector3(-15,85,53),Vector3(0,91,-42)]
  var offset=Vector3(sign_x*(radius+.037),.124,.042)
  if key=="support": offset.y=.112
  if key in ["string","pouch"]: offset=Vector3(sign_x*.066,.143,.097)
- # The pole rests on the palm at the base of the fingers.
- if key=="carry": offset=Vector3(sign_x*(POLE+PALM),.130,.042)
+ # A wrapped handle rests on the palm at the base of the fingers.
+ var wrap=WRAPS.get(key,[0.,0.])
+ if WRAPS.has(key): offset=Vector3(sign_x*(wrap[0]+PALM),.130,.042)
  var rotations=[]
  for i in 5:
   var prev=Basis.IDENTITY
-  # Where this finger's knuckle and the pole's centre sit in the plane the finger curls in
+  # Where this finger's knuckle and the handle's centre sit in the plane the finger curls in
   var joint=Vector2(-rest[3+i*3].y,-sign_x*rest[3+i*3].x)
-  var centre=Vector2(offset.y-(rest[3+i*3].z+offset.z)*tan(SLANT),POLE+PALM)
+  var centre=Vector2(offset.y-(rest[3+i*3].z+offset.z)*tan(wrap[1]),wrap[0]+PALM)
   var bent=0.
   for j in 3:
    var k=3+i*3+j
    var from=rest[k+1]-rest[k] if j<2 else rest[k]-rest[k-1]
    var a=angles[j]+[0.,-6.,-1.,-7.,0.][i]
    var spread=[-.025,.045,-.06,-.09,0.][i]
-   if key=="carry" and i<4:
-    # Lay each joint of the finger against the pole, wrapping up the far side and over the top.
+   if WRAPS.has(key) and i<4:
+    # Lay each joint of the finger against the handle, wrapping up the far side and over the top.
     var to=centre-joint
-    var touch=POLE+PADS[j]
+    var touch=wrap[0]+PADS[j]
     a=rad_to_deg(to.angle()-(asin(touch/to.length()) if to.length()>touch else PI*.5))
     a=clampf(fposmod(a-bent+180.,360.)+bent-180.,bent,bent+FOLDS[j])
     bent=a
@@ -135,12 +142,14 @@ func pose_for(key):
    prev=turn*prev
  return {"rot":rotations,"offset":offset}
 
-func hold(at,key,shoulder,straight,release,guide,guard=0.):
+func hold(at,key,shoulder,straight,release,guide,guard=0.,give=LIMIT,blow=0.):
  grip_point=at.origin
  grip_name=key
  var grip=poses[key]
  for i in 15:
   var q=grip.rot[i]
+  # A grip that has a second shape for the moment a blow lands eases into it.
+  if poses.has(key+"_blow"): q=q.slerp(poses[key+"_blow"].rot[i],blow)
   # Close the leading thumb around the shaft as the block comes up.
   if key=="spear" and i>=12: q=q.slerp(poses.shaft.rot[i],guard)
   if release>0.: q=q.slerp(Quaternion.IDENTITY,release)
@@ -149,7 +158,7 @@ func hold(at,key,shoulder,straight,release,guide,guard=0.):
  var natural=basis*axis
  var wish=(shoulder+guide-position).normalized()
  var angle=natural.angle_to(wish)
- var fore=natural if straight else natural.slerp(wish,minf(1.,LIMIT/maxf(.0001,angle))).normalized()
+ var fore=natural if straight else natural.slerp(wish,minf(1.,give/maxf(.0001,angle))).normalized()
  wrist_angle=rad_to_deg(natural.angle_to(fore))
  var bend=Basis(Quaternion(axis,(basis.inverse()*fore).normalized()))
  set_bone_pose_rotation(0,bend.get_rotation_quaternion())

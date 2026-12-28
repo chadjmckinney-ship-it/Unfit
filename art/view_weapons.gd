@@ -211,7 +211,9 @@ func wrists():
       var span=fight.view.basis*(a.arms.r.grip_point-a.arms.l.grip_point)
       assert(absf(span.length()-.70)<.0001 and span.x>=a.RIGHT.x-a.LEFT.x)
     var angle=Vector2(a.bent.l if a.arms.l.visible else 0.,a.bent.r if a.arms.r.visible else 0.)
-    assert(angle.is_finite() and angle.x<17.1 and angle.y<17.1)
+    # Hands locked on the maul cannot turn on its handle, so its wrists hinge further than the rest.
+    var stop=rad_to_deg(a.HINGE)+.1 if i==fight.MAUL else 17.1
+    assert(angle.is_finite() and angle.x<stop and angle.y<stop)
     if i==2: assert(angle.length()<.01)
     assert(a.band.visible==a.arms.l.visible)
     for side in a.arms:

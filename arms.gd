@@ -110,7 +110,44 @@ func grip(at,thumb,wrist):
  var y=(wrist-z*wrist.dot(z)).normalized()
  return Transform3D(Basis(y.cross(z),y,z),at)
 
-func hold(side,on,at=Transform3D(),key="shaft",straight=false,elbow=Vector3.ZERO,release=0.):
+# Both hands on a haft keep their elbows tucked down by the ribs. As a blow
+# lands the shoulders come over the hands instead.
+const TUCK=Vector3(0.,-.45,.1)
+const OVER=Vector3(0.,.5,.1)
+# How far a wrist hinges on a heavy haft. The hands stay locked, so the wrists do the work.
+const HINGE=deg_to_rad(50.)
+# A hand locked on a haft like a bat: palms facing each other across it, thumbs toward
+# the head, knuckles in line with the striking face. It never turns round the handle.
+# The haft lies diagonally across the palm, and further as the wrists let go into a blow.
+func haft_grip(at,blow):
+ var fist=grip(at,Vector3.UP,Vector3.BACK)
+ fist.basis=fist.basis.rotated(fist.basis.x,lerpf(Titan.WRAPS.haft[1],Titan.WRAPS.haft_blow[1],blow))
+ return fist
+
+# One hand on a helve, the way a hand holds one with the wrist straight: seen from above
+# it runs straight out along the forearm, knuckles in line with the edge. Only carried,
+# it hangs about square to the forearm. Set for a blow, its head sits 30 degrees above
+# the forearm's line, toward the thumb.
+func helve_grip(blow):
+ var fist=grip(Vector3.ZERO,Vector3.UP,Vector3.BACK)
+ fist.basis=fist.basis.rotated(fist.basis.x,lerpf(Titan.WRAPS.helve[1],Titan.WRAPS.helve_blow[1],blow))
+ return fist
+
+# Where a helve sits when the arm leads and it follows: given the elbow, which way the
+# forearm runs from it and which way the edge faces, all as the camera sees them.
+func led(elbow,along,edge,blow):
+ var arm=arms.r
+ var fist=helve_grip(blow).basis
+ # The forearm and the edge as the weapon holds them, then as the view should
+ var a=(fist*arm.axis).normalized()
+ var b=(Vector3.FORWARD-a*Vector3.FORWARD.dot(a)).normalized()
+ var d=-along.normalized()
+ var e=(edge-d*edge.dot(d)).normalized()
+ var turn=Basis(d,e,d.cross(e))*Basis(a,b,a.cross(b)).inverse()
+ var wrist=elbow+along.normalized()*arm.rest[1].length()
+ return Transform3D(turn,wrist-turn*(fist*arm.poses.helve.offset))
+
+func hold(side,on,at=Transform3D(),key="shaft",straight=false,elbow=Vector3.ZERO,release=0.,give=Titan.LIMIT,blow=0.):
  var arm=arms[side]
  arm.visible=on
  if side=="l":
@@ -124,7 +161,7 @@ func hold(side,on,at=Transform3D(),key="shaft",straight=false,elbow=Vector3.ZERO
  # hand and shoulder. Issa's supporting arm follows her body as we look around.
  var guide=to_view.basis*Vector3(-.16 if side=="l" else .12,0.,.075)
  if side=="l" and supporting: guide=Vector3.ZERO
- arm.hold(at,key,shoulder,straight,release,guide,lift)
+ arm.hold(at,key,shoulder,straight,release,guide,lift,give,blow)
  bent[side]=arm.wrist_angle
  if side=="l":
   # Clock the screen toward the wearer. Leave room beyond the link for the guard.
@@ -250,12 +287,14 @@ func follow(dt):
    fist.basis=fist.basis.rotated(fist.basis.x,Titan.SLANT)
    hold("l",shown,m.transform*fist,"carry",false,Vector3(.25,-.40,0.))
   c.HATCHET,c.MAUL:
-   hold("r",shown,grip(Vector3.ZERO,Vector3.UP,to.basis*Vector3(.35,-.65,.86)),"wide")
    if i==c.MAUL:
-    var lift=sin(PI*clampf((1.-c.swing)/.54,0.,1.))
-    var hand=Vector3(0,.45-.155*lift,0)
-    hold("l",shown,grip(hand,Vector3.UP,to.basis*Vector3(-.80,-.44,1.)),"wide")
+    # Right hand under the head, left hand on the end of the handle, both locked on it.
+    # The hands stay well apart. The right one slides a little way down as the maul comes down.
+    hold("r",shown,haft_grip(Vector3(0,.45-.12*c.chop,0),c.chop),"haft",false,TUCK.lerp(OVER,c.chop),0.,HINGE,c.chop)
+    hold("l",shown,haft_grip(Vector3.ZERO,c.chop),"haft",false,TUCK.lerp(OVER,c.chop),0.,HINGE,c.chop)
    else:
+    # The arm leads the hatchet, so the wrist stays straight
+    hold("r",shown,helve_grip(c.cocked),"helve",true,Vector3.ZERO,0.,Titan.LIMIT,c.cocked)
     var up=guard if c.guard_active() else 0.
     var fist=grip(to*REST.lerp(Vector3(-.10,-.16,-.47),up),to.basis*Vector3(.12,1.,.1),to.basis*Vector3(-1.,-.25,.12))
     hold("l",shown and up>0.,fist,"guard")
