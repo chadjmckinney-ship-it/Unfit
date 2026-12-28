@@ -11,7 +11,7 @@ varying float local_y;
 void vertex(){
  local_y=VERTEX.y;
  variation=fract(dot(MODEL_MATRIX[0].xyz,vec3(.37,.43,.62)));
- if(UV2.x>3.5){
+ if(UV2.x>3.5 && UV2.x<6.5){
   VERTEX.x+=.04*max(VERTEX.y,0.)*sin(TIME*1.17+variation*6.283);
  }
 }
@@ -27,7 +27,16 @@ void fragment(){
  vec3 light=vec3(0.);
  vec3 base;
  ROUGHNESS=.72;
- if(type<.5){
+ if(type>6.5){
+  vec2 uv=vec2(a*3.,t*.44);
+  float fib=texture(strata,uv).r;
+  float hair=texture(strata,uv*vec2(5.,2.)).r;
+  float ridge=.5+.5*sin(a*15.+t*3.+fib*6.);
+  float value_cut=clamp(.36*ridge+.42*fib+.33*hair,0.,1.);
+  base=mix(vec3(.078,.018,.006),vec3(.73,.36,.135),value_cut);
+  light=base*.31;
+  ROUGHNESS=.93;
+ }else if(type<.5){
   vec2 p=vec2(UV.x*2.1+.053*sin(t*1.6+a*3.),t*.24);
   vec3 bark=surface_detail(p,VERTEX,NORMAL,.84*near);
   float ripple=texture(strata,p*vec2(2.4,.48)).r;

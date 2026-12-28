@@ -234,6 +234,7 @@ func scatter_tile(w,tile):
     if rel.distance_squared_to(preload("res://bodd.gd").OFFSET)<(1. if k==2 else 5.): continue
     if rel.x> -1.83 and rel.x<4.88 and absf(rel.y)<1.67: continue
    if not frontier: pos=w.ground(p.x,p.y)
+   elif w.wilds.cap.discoveries.bare(w.wilds,pos): continue
    if k==2 and outer: pos.y-=scale*.085
    var basis=Basis(Vector3.UP,rot).scaled_local(Vector3(scale,scale*(.68 if k==2 else 1.),scale))
    poses.append(Transform3D(basis,pos))

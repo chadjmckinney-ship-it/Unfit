@@ -6,7 +6,7 @@ varying float phase;
 void vertex(){
  local=VERTEX;
  phase=MODEL_MATRIX[0].x*9.;
- if(UV2.x>10.5) VERTEX.y+=.029*sin(TIME*1.7+VERTEX.x*7.+VERTEX.z*4.);
+ if(UV2.x>10.5 && UV2.x<11.5) VERTEX.y+=.029*sin(TIME*1.7+VERTEX.x*7.+VERTEX.z*4.);
 }
 float hash(vec2 p){
  vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
@@ -30,7 +30,15 @@ void fragment(){
  float streak=.5+.5*cos(12.*a+1.7*mottling+t*9.);
  vec3 pigment;
  vec3 glow=vec3(0.);
- if(kind<6.5){
+ if(kind>11.5){
+  float vein=.5+.5*sin(a*28.+mottling*2.);
+  float lip=1.-smoothstep(.01,.105,abs(t-.605));
+  float stem=smoothstep(.04,.36,t);
+  float pulse=.84+.16*sin(bloom_state.w*1.23+local.y*3.+phase);
+  pigment=mix(vec3(.012,.049,.031),vec3(.035,.38,.41),stem*(.37+.59*vein));
+  glow=(vec3(.016,.64,.55)*(.19+.53*vein+.46*rim)+vec3(.25,1.,1.26)*lip)*stem;
+  glow*=pulse*(.39+.94*bloom_state.x)*(.69+.52*mottling);
+ }else if(kind<6.5){
   float fiber=.32*streak+.54*noise2(vec2(UV.x*30.,t*4.))+.14*dust;
   pigment=mix(vec3(.27,.103,.052),vec3(.97,.84,.60),fiber);
   pigment*=.49+.68*smoothstep(.0,.24,local.y);

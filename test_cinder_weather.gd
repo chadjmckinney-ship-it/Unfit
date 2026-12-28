@@ -80,6 +80,7 @@ static func verify(g):
  s.veil.reset()
  s.tick(0.)
  assert(b.strength==1.)
+ preload("res://test_cinder_ambience.gd").verify(g)
  var drift=b.field
  drift.reset()
  for id in [0,3]:
@@ -102,6 +103,9 @@ static func verify(g):
  print("PASS Cindercap 500-day forecast, storm fade, shelter, protection, night radio, Mother Cap priority, trails, emitters, travel and reload")
 
 static func render(g):
+ if "--listen" in OS.get_cmdline_user_args():
+  await preload("res://test_cinder_ambience.gd").listen(g,times)
+  return
  g.select_world("ASH")
  g.begin()
  g.hud.visible=false

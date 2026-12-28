@@ -6,6 +6,7 @@ const Atlas=preload("res://landing_surfaces.gd")
 const Forage=preload("res://capwood_forage.gd")
 const ORIGINAL=["resin","hardcap","spore_leather"]
 const ITEMS=ORIGINAL+Forage.ITEMS
+var discoveries=preload("res://cinder_sites.gd").new()
 var habitat
 var seed:int
 var paint=ShaderMaterial.new()
@@ -36,6 +37,7 @@ func setup(w):
  habitat=Habitat.new(w.layout)
  seed=w.layout.stream(551777)
  basalt.setup(w)
+ discoveries.setup(w)
  var forms=Forms.new()
  for i in 4: trunks.append(w.surface_shape(forms.tree(i>=2,false,i%2,true)))
  if DisplayServer.get_name()=="headless": return
@@ -70,12 +72,15 @@ func tick(g,dt,weather=null):
  var storm=0.
  if weather:
   weather.bloom.tick(weather,self,dt)
-  storm=weather.bloom.strength
+  storm=weather.bloom.storm_dose
   concentration=maxf(concentration,storm)
+ var plume=discoveries.tick(g,dt)
+ concentration=maxf(concentration,plume)
  if g.shelter.sheltered:
+  plume=0.
   concentration=0.
   storm=0.
- exposure+=dt*(lerpf(-.043,.048,concentration)+.032*storm)
+ exposure+=dt*maxf(lerpf(-.043,.048,concentration)+.032*storm,lerpf(-.043,.21,plume))
  if exposure>.16 and not announced and g.message_time<=0. and (remark!=1 or storm==0.):
   announced=true
   g.say("These spores would shut down an Orrun’s lungs. Yours are irritated. Step out of the gold haze to catch your breath.",7.)
@@ -89,7 +94,7 @@ func recovery():
  return 1.-.42*smoothstep(.08,.94,exposure)
 
 func serialize():
- return {"picked":picked.keys(),"regrow_on":regrow_on.duplicate(),"dose":exposure,"warned":announced,"night_remark":remark}
+ return {"picked":picked.keys(),"regrow_on":regrow_on.duplicate(),"dose":exposure,"warned":announced,"night_remark":remark,"discoveries":discoveries.serialize()}
 
 func expire_patches(day):
  for key in regrow_on.keys():
@@ -132,7 +137,7 @@ func restore(wild,data,day=0):
   announced=data.get("warned") is bool and data.warned
  for tile in wild.tiles.values()+wild.rim_tiles.values():
   for item in tile.crops:
-   set_taken(item,picked.has(item.key) or (item.id in Forage.ITEMS and overlaps_build(item.pos)))
+   set_taken(item,picked.has(item.key) or ((item.id in Forage.ITEMS or item.key.contains("/amber")) and overlaps_build(item.pos)))
   for item in tile.get("deposits",[]):
    ore.set_mined(wild,item,picked.has(item.key))
   apply_harvest(wild,tile)
@@ -307,15 +312,15 @@ func collect(g,item):
  g.say("+%d   %s"%[item.amount,g.inventory.defs[item.id].name],2.,"SUIT   /   PACK")
  g.save_game()
 
-func group(parent,kind,poses,bounds):
+func group(parent,kind,poses,bounds,custom_mesh=null):
  var mm=MultiMesh.new()
  mm.transform_format=MultiMesh.TRANSFORM_3D
- mm.mesh=meshes[kind]
+ mm.mesh=custom_mesh if custom_mesh else meshes[kind]
  mm.instance_count=poses.size()
  for i in poses.size(): mm.set_instance_transform(i,poses[i])
  var node=MultiMeshInstance3D.new()
  node.multimesh=mm
- if kind not in Forage.ITEMS: node.material_override=material
+ if not custom_mesh and kind not in Forage.ITEMS: node.material_override=material
  node.custom_aabb=bounds
  if kind is int:
   node.visibility_range_begin=0. if kind<4 else 83.

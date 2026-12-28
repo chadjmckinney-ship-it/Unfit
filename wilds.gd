@@ -367,6 +367,7 @@ func generate(id):
  cap.ore.scatter(self,id,at,data)
  cap.basalt.scatter(self,id,at,data)
  cap.understory(self,id,at,data)
+ cap.discoveries.scatter(self,id,data)
  cap.apply_harvest(self,data)
  if distress.cells.has(id):
   preload("res://distress_sites.gd").build(self,data,at,distress.cells[id])

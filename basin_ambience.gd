@@ -1,13 +1,14 @@
-extends Node
+extends Node3D
 
 # Local, nonmusical sound textures. Generate once across successive worlds.
 const RATE=16000
-const CHANNELS=["wind","leaves","insects","rain","roof","heater","wreck","thunder","capwood","drips","creak"]
+const CHANNELS=["wind","leaves","insects","rain","roof","heater","wreck","thunder","creak","hiss"]
 static var bank={}
 var players={}
 var targets={}
 var volume=.72
 var was_quiet=false
+var forest=preload("res://cinder_ambience.gd").new()
 
 static func texture(kind):
  var stream=AudioStreamWAV.new()
@@ -36,21 +37,13 @@ static func texture(kind):
   soft+=(slow-soft)*.023
   var x=0.
   match kind:
+   "hiss":
+    x=(mid-slow)*.37+(n-mid)*.135
    "creak":
     # Slow trunk flex, then a short rasp as the gills open.
     var load=sin(t*1.38+.62*sin(t*3.9))
     phase+=.055+.019*load+.003*n
     x=(.28*sin(phase)+.1*sin(phase*2.13)+mid*.33+slow)*pow(maxf(0.,load),5.)
-   "capwood":
-    x=(slow-soft)*2.4+soft*2.6+.14*mid
-    x*=.51+.29*sin(t*1.7+.8*sin(t*3.6))
-   "drips":
-    if rng.randf()<.00021:
-     hit=rng.randf_range(.08,.4)
-     freq=rng.randf_range(.17,.49)
-    phase+=freq*(1.+.44*hit)
-    hit*=.998
-    x=hit*(sin(phase)+.25*mid)+.13*mid
    "wind":
     x=(slow-soft)*3.4*(.78+.19*sin(t*2.3)+.08*sin(t*5.7))+.08*mid
    "leaves":
@@ -97,6 +90,7 @@ static func texture(kind):
  return stream
 
 func _ready():
+ forest.setup(self)
  for kind in ["split","crash"]:
   if not bank.has(kind): bank[kind]=texture(kind)
  for kind in CHANNELS:
@@ -114,7 +108,7 @@ func thunder(indoors):
  players.thunder.volume_db=linear_to_db(maxf(.0001,targets.thunder*volume))
  players.thunder.play()
 
-func mix(s):
+func mix(s,dt):
  var g=s.g
  var inside=s.sheltered
  var damp=.24 if inside else (.65 if g.shelter.roof else 1.)
@@ -123,8 +117,10 @@ func mix(s):
  var heat=g.builder.nearest_heat(g.pos,13.)
  var wreck=g.pos.distance_to(g.WRECK_POS)
  var cap=g.world.wilds.cap
- targets.capwood=damp*cap.density*(.34-.14*cap.garden)
- targets.drips=damp*cap.density*(.028+.24*cap.garden)
+ forest.mix(s,dt,damp,volume)
+ # A live vent is a hazard cue, independent of the forest hush.
+ var pressure=cap.discoveries.hiss
+ targets.hiss=damp*pressure*(.22+.28*pressure)
  targets.creak=damp*(s.bloom.wind-.74*s.bloom.strength)*.53
  targets.wind=bed*(.09+.53*s.flurry)+damp*s.bloom.wind*(.52+.14*sin(g.elapsed*1.71))
  targets.leaves=bed*(.055+.36*s.flurry)*(1.-.62*storm)
@@ -138,6 +134,7 @@ func mix(s):
 func quiet(muted):
  if was_quiet!=muted:
   for p in players.values(): p.stream_paused=muted
+  forest.pause(muted)
   was_quiet=muted
  if muted: return
  var blend=1.-exp(-get_process_delta_time()*4.)

@@ -81,7 +81,9 @@ func apply(w,day,time):
  air.ambient_light_energy=lerpf(air.ambient_light_energy,minf(air.ambient_light_energy,.19+.11*light),k)
  air.fog_light_color=air.fog_light_color.lerp(cool,k)
  air.fog_light_energy=lerpf(air.fog_light_energy,.43+.13*light,k)
- air.fog_density=lerpf(air.fog_density,.018-.007*inhale,k)
+ # During a storm Cinder weather already applies this density to depth range.
+ if air.fog_mode==Environment.FOG_MODE_EXPONENTIAL:
+  air.fog_density=lerpf(air.fog_density,.018-.007*inhale,k)
  air.fog_sky_affect=lerpf(air.fog_sky_affect,.32,k)
  if air.volumetric_fog_enabled:
   air.volumetric_fog_albedo=air.volumetric_fog_albedo.lerp(Color("74b8cb"),k)

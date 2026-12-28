@@ -61,6 +61,7 @@ func setup(game):
 func restore(value):
  veil.reset()
  bloom.reset()
+ if audio: audio.forest.reset()
  if air: air.revision=-1
  released=float(value) if (value is float or value is int) and is_finite(value) and value>=0. else (0. if w.rescued else -1.)
  last_time=-1.
@@ -159,7 +160,7 @@ func tick(dt):
  w.env.fog_light_color=w.env.fog_light_color.lerp(Color("a1c7de"),noon*.79).lerp(Color("344969").lerp(Color("89b2c3"),sun),maxf(shade,fog))
  # Changing fog mode resets Godot's density. Set the mode before
  # rebuilding the base density, including on the first frame after a storm.
- var mode=Environment.FOG_MODE_DEPTH if bloom.strength>0. else Environment.FOG_MODE_EXPONENTIAL
+ var mode=Environment.FOG_MODE_DEPTH if bloom.depth_fog else Environment.FOG_MODE_EXPONENTIAL
  if w.env.fog_mode!=mode: w.env.fog_mode=mode
  w.env.fog_density=.0038-.0012*noon+.038*fog+.003*rain
  w.env.fog_height=2.6
@@ -203,7 +204,7 @@ func tick(dt):
  sky.set_shader_parameter("front_seed",roll(1,441)*100.)
  sky.set_shader_parameter("bolt_angle",roll(floori(t/17.),25)*TAU)
  air.update_field(self)
- audio.mix(self)
+ audio.mix(self,dt)
  if not basin_update: return
  for mat in w.grass:
   mat.set_shader_parameter("light_level",sun*(1.-.48*shade)+flash*.4)

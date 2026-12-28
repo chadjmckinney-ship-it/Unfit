@@ -589,6 +589,7 @@ func move_player(delta,move,sprint):
  else: stamina+=delta*15*food.stamina_recovery()*world.wilds.cap.recovery()
  stamina=min(stamina,food.max_stamina())
  if inventory.weight>inventory.max_kg() and combat.dodging<=0.: speed*=.65
+ speed*=world.wilds.cap.discoveries.traction(world.wilds,pos)
  var horiz=move.normalized()*speed if move.length()>.01 else Vector3.ZERO
  var prev_pos=player.position
  var was_on_floor=player.is_on_floor()
@@ -1250,6 +1251,7 @@ func load_game():
  var sites=radio.get("sites",[]) if radio is Dictionary else []
  world.wilds.distress.generate(world.wilds,sites,data.pieces,data.get("capwood"))
  world.wilds.site_cache.clear()
+ world.wilds.cap.discoveries.prepare(world.wilds,data.get("capwood"),data.pieces)
  slot_name=data.get("slot_name","First Landing")
  played=data.get("played",data.elapsed)
  estimated_playtime=data.get("estimated_playtime",not data.has("played"))
@@ -1332,6 +1334,12 @@ func verify_felling(tree,expected):
  assert(bag[0]==before+expected and wood.logs.is_empty())
 
 func verify():
+ if "--discoveries" in OS.get_cmdline_user_args():
+  if test_arg=="--capture": await preload("res://test_cinder_sites.gd").render(self)
+  else: await preload("res://test_cinder_sites.gd").verify(self)
+  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+  get_tree().quit()
+  return
  if "--cinder-weather" in OS.get_cmdline_user_args():
   if test_arg=="--capture":
    await preload("res://test_cinder_weather.gd").render(self)
@@ -1596,6 +1604,8 @@ func verify():
  await preload("res://test_forge.gd").verify(self)
  await preload("res://test_residency.gd").verify(self)
  await preload("res://test_bodd_home.gd").verify(self)
+ # The settlement test ends with an intentionally unplayable Hardcore slot.
+ await preload("res://test_cinder_sites.gd").verify(self)
  preload("res://test_settlement.gd").verify(self)
  await preload("res://test_capwood_life.gd").new().run(self)
  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
