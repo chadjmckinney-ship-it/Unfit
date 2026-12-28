@@ -987,6 +987,9 @@ func dismantle_aimed():
  var parts=builder.refund_parts(rec)
  var refund=builder.remove_piece(rec)
  if refund:
+  if weather.audio:
+   var sound=weather.audio.construction
+   sound.play_at(sound.removal(d),rec.pos)
   for i in 6: bag[i]+=refund[i]
   for key in parts: inventory.give(key,parts[key])
   builder.aim_dismantle=null
@@ -997,11 +1000,17 @@ func interact():
  find_target()
  if building:
   if not valid_site:
+   if weather.audio: weather.audio.construction.blocked()
    say(builder.preview_reason if builder.preview_reason!="" else "Find clear ground or snap to an existing piece.",3.)
    return
   var d=builder.piece_def(builder.selected)
-  if not inventory.spend(d.cost,d.get("parts",{})): return
-  builder.place_piece(d.id,builder.preview_pos,builder.preview_rot)
+  if not inventory.spend(d.cost,d.get("parts",{})):
+   if weather.audio: weather.audio.construction.blocked()
+   return
+  var placed=builder.place_piece(d.id,builder.preview_pos,builder.preview_rot)
+  if weather.audio:
+   var sound=weather.audio.construction
+   sound.play_at(sound.placement(d),placed.pos)
   if d.id in inventory.STORAGE:
    say("Leave build mode and press E to open storage. Shift-click to transfer a stack.",5.)
   elif d.id=="core":
@@ -1034,7 +1043,9 @@ func interact():
  if gate_target:
   var issue=builder.fences.toggle(builder,gate_target,pos)
   if issue!="": say(issue,2.)
-  else: save_game()
+  else:
+   if weather.audio: weather.audio.construction.gate(gate_target)
+   save_game()
   find_target()
   return
  if container_target:

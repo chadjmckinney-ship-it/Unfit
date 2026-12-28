@@ -15,6 +15,7 @@ var was_quiet=false
 var forest=preload("res://cinder_ambience.gd").new()
 var footsteps=preload("res://footsteps.gd").new()
 var harvesting=preload("res://harvest_audio.gd").new()
+var construction=preload("res://construction_audio.gd").new()
 var score=preload("res://mother_score.gd").new()
 var chase=preload("res://strider_score.gd").new()
 var radio=preload("res://wreck_radio.gd").new()
@@ -86,6 +87,7 @@ static func texture(kind):
 func _ready():
  add_child(footsteps)
  add_child(harvesting)
+ add_child(construction)
  add_child(score)
  add_child(chase)
  add_child(radio)
@@ -138,6 +140,7 @@ func quiet(muted):
   if muted:
    footsteps.silence()
    harvesting.silence()
+   construction.silence()
   for p in players.values(): p.stream_paused=muted
   forest.pause(muted)
   score.stream_paused=muted
