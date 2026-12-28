@@ -65,6 +65,7 @@ func restore(value):
  if audio:
   audio.forest.reset()
   audio.score.reset()
+  audio.chase.reset()
   audio.radio.stop()
  if air: air.revision=-1
  released=float(value) if (value is float or value is int) and is_finite(value) and value>=0. else (0. if w.rescued else -1.)
@@ -149,7 +150,8 @@ func tick(dt):
  if DisplayServer.get_name()=="headless": return
  # A retreat can end the encounter outside the streamed forest.
  audio.score.tick(g.get("mother"),dt)
- audio.radio.tune(g.pos.distance_to(g.WRECK_POS),g.played,audio.score.volume)
+ audio.chase.tick(g.strider,dt,audio.score.volume)
+ audio.radio.tune(g.pos.distance_to(g.WRECK_POS),g.played,audio.score.volume*(1.-audio.chase.level))
  w.flora.stream(w,Vector2(g.pos.x,g.pos.z))
  w.sync_landscape_origin()
  if zone==0. and previous_zone==0. and cap.density==0.: return

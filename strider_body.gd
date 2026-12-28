@@ -7,6 +7,8 @@ const EYES=[[.368,7.328,-5.16,.084],[.424,7.048,-5.18,.088],[.264,6.848,-5.408,.
 const STEP=[.25,0.,.75,.5]
 var facing=null
 var spin=0.
+# The same with its direction, so planted feet can stay where they are while it turns over them
+var yawing=0.
 var hang=0.
 var kneel=0.
 var fallen=0.
@@ -40,20 +42,29 @@ func drive(b,dt):
  for n in ["neck","fl1","fr1"]: bones.set_bone_pose_scale(index[n],Vector3(1./(1.+puff),1./(1.+puff*.6),1.))
  # Turning on the spot is stepping too
  var yaw=b.rotation_y()
- if facing!=null and dt>0.: spin=lerpf(spin,minf(absf(angle_difference(facing,yaw))/dt,2.),ease.call(6.))
+ if facing!=null and dt>0.: yawing=lerpf(yawing,clampf(angle_difference(facing,yaw)/dt,-3.5,3.5),ease.call(9.))
+ spin=absf(yawing)
  facing=yaw
- speed=lerpf(speed,b.speed,ease.call(6.))
+ var stomping=b.state=="stomp_up"
+ speed=lerpf(speed,b.speed,ease.call(14. if stomping else 6.))
  var pivot=smoothstep(.12,.5,spin)*(1.-smoothstep(.2,1.5,speed))
- going=lerpf(going,0. if b.low() or b.state in ["stomp_up","charge_up","roar","kick","kick_up"] else maxf(smoothstep(.05,1.2,b.speed),pivot),ease.call(7.))
+ var steps=maxf(smoothstep(.05,1.2,b.speed),pivot)
+ if b.low() or b.state in ["kick","kick_up"] or (stomping and b.speed<=0.): steps=0.
+ elif b.state in ["charge_up","roar","break"]: steps=pivot
+ going=lerpf(going,steps,ease.call(14. if stomping else 7.))
  var run=smoothstep(4.5,9.,speed)
  var long=lerpf(4.1,6.6,run)+maxf(0.,speed-9.4)*.45
+ # Short quick steps when it walks in on its hind legs
+ if stomping: long=lerpf(2.,4.1,smoothstep(.5,4.5,speed))
  var duty=lerpf(.64,.4,run)-clampf((speed-9.4)*.012,0.,.07)
- phase=fposmod(phase+(speed/long+pivot*spin*.32)*dt,1.)
+ var beat=speed/long+pivot*spin*.7
+ phase=fposmod(phase+beat*dt,1.)
+ # How far round it turns while a foot is down
+ var round_=clampf(yawing*duty/maxf(beat,.4),-.8,.8)
  var turn=phase*TAU
- var stomping=b.state=="stomp_up"
  # Both front hooves come up slowly and go down all at once
  raise=stomp_lift(b) if stomping else 0.
- paw=lerpf(paw,1. if b.state=="charge_up" and b.t>b.LOCK else 0.,ease.call(7.))
+ paw=lerpf(paw,1. if b.state=="charge_up" and b.t>b.LOCK and pivot<.4 else 0.,ease.call(7.))
  var up=1.-kneel
  var dip=going*(lerpf(-.2+.05*cos(turn*2.),-.34+.15*sin(turn*2.-.6),run))*up-.1*up
  var pitch=going*lerpf(.012*sin(turn*2.+.8),.04*cos(turn*2.-.5),run)*up
@@ -71,21 +82,23 @@ func drive(b,dt):
  for i in 4:
   var l=limbs[i]
   var p=fposmod(phase-STEP[i],1.)
-  var sweep=minf(duty*long,3.)*clampf(speed/2.,0.,1.)
+  var sweep=minf(duty*long,3.)*clampf(speed/1.3,0.,1.)
   var along=0.
+  var stride=0.
   var lift=0.
   var foot=0.
-  if p<duty: along=(.5-p/duty)*sweep
+  if p<duty: stride=.5-p/duty
   else:
    var u=(p-duty)/(1.-duty)
-   along=(smoothstep(0.,1.,u)-.5+(duty-1.)/duty*u*(u-1.)*(2.*u-1.))*sweep
+   stride=smoothstep(0.,1.,u)-.5+(duty-1.)/duty*u*(u-1.)*(2.*u-1.)
    var rise=sin(PI*(u+.12*u*(1.-u)))
    lift=rise*rise*lerpf(.5,1.05 if l.front else .85,run)
    foot=lerpf(.85,1.25,run)*smoothstep(.36,.9,u)
+  along=stride*sweep
   foot-=lerpf(.85,1.25,run)*smoothstep(duty*lerpf(.7,.5,run),duty+.36*(1.-duty),p)
   foot*=going*.8
   var fold=folding(l,p,duty,run)*going
-  var ball=l.ankle+l.toe+Vector3(0,lift,-along)*going
+  var ball=(l.ankle+l.toe+Vector3(0,lift,-along)*going).rotated(Vector3.UP,stride*round_*going)
   if l.front:
    var high=raise*(1. if l.n=="fl" else .82)
    ball+=Vector3(0,1.75*high,-.55*high)
@@ -137,7 +150,7 @@ func carry(b,dt,run,turn,tired,steady):
  match b.state:
   "charge_up","charge": to=[-.72,-.42,.5]
   "stomp_up": to=[.3,.12,-.3]
-  "roar":
+  "roar","break":
    to=[.38,.28,-.18]
    gape=1.08
   "kick_up","kick": to=[-.52,-.34,.31]
@@ -147,7 +160,7 @@ func carry(b,dt,run,turn,tired,steady):
  if b.state in ["charge_up","charge","stomp_up"]: gape=.5
  elif b.state=="dead": gape=.35
  var alive=b.state!="dead"
- if b.state not in ["charge","charge_up","stomp_up","roar"]: to=[to[0]-hang*.22,to[1]-hang*.2,to[2]+hang*.22]
+ if b.state not in ["charge","charge_up","stomp_up","roar","break"]: to=[to[0]-hang*.22,to[1]-hang*.2,to[2]+hang*.22]
  for i in 3: bow[i]=lerpf(bow[i],to[i],ease)
  jaw=lerpf(jaw,gape,ease)
  var nod=going*.045*cos(turn*2.+.9)

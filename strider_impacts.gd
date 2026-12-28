@@ -12,6 +12,8 @@ var wave_time=2.
 var epicentre=Vector3.ZERO
 var paint
 var current=false
+# The bright ring is for a wave that hurts you
+var ring=true
 
 func setup(b):
  if DisplayServer.get_name()=="headless": return
@@ -95,12 +97,28 @@ func slam(b):
  if not dust: return
  epicentre=b.p
  wave_time=0.
+ ring=true
  for side in [-1.,1.]:
   spray(b,b.p+b.face*2.4+b.face.cross(Vector3.UP)*1.42*side,2.1)
  # Carry the outer spray along the ground with the pressure front.
  for i in 12:
   var ray=Vector3.RIGHT.rotated(Vector3.UP,i*TAU/12.)
   spray(b,b.p+ray*2.8,.67,ray)
+
+# All of it hitting the ground: dirt thrown out from under the whole length of it, and the grass laid flat around it
+func crash(b,size):
+ if not dust: return
+ if size>=1.:
+  epicentre=b.p
+  wave_time=0.
+  ring=false
+ var across=b.face.cross(Vector3.UP)
+ for i in 5:
+  for side in [-1.,1.]:
+   spray(b,b.p+b.face*lerpf(-4.5,5.,i/4.)+across*2.1*side,1.5*size,across*side)
+ for i in 10:
+  var ray=Vector3.RIGHT.rotated(Vector3.UP,i*TAU/10.)
+  spray(b,b.p+ray*4.2,.9*size,ray*1.5)
 
 func ripple(b,amplitude):
  var p=b.to_global(epicentre)
@@ -205,7 +223,7 @@ func advance(b,dt):
   ripple(b,STRENGTH if wave_time<1.4 else 0.)
   rim.clear_surfaces()
   var u=wave_time/.42
-  if u<1.:
+  if u<1. and ring:
    var front=1.8+u*6.
    var fade=1.-u*u
    circle(b,rim,epicentre,front,.93*STRENGTH,Color(1.,.62,.19,.95*fade))

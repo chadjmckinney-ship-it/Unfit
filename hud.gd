@@ -455,11 +455,14 @@ func boss_bar(g):
  panel(430,112,420,37,ORANGE)
  var word=b.attack_label()
  var warning=b.state in ["charge_up","charge","stomp_up","kick_up","kick"]
- label(444,130,"THE STRIDER" + ("   /   LAST STAND" if b.furious and b.state!="roar" else ""))
+ label(444,130,"THE STRIDER   /   "+("LAST STAND" if b.furious else ["FIRST WIND","SECOND WIND","THIRD WIND"][b.round_()]) if not b.low() else "THE STRIDER")
  txt(Vector2(690,130),word,13,Color("ff9272") if warning else ORANGE,mono,HORIZONTAL_ALIGNMENT_RIGHT,146)
  rect(444,137,392,5,Color("294151"))
  var fill=b.cut if b.state=="down" and not b.relay else (b.hp/b.HEALTH if b.state=="down" else b.wind/100.)
  rect(444,137,392*clampf(fill,0.,1.),5,(ORANGE if not b.relay else Color("ff6f61")) if b.state=="down" else (ORANGE if b.furious else ICE))
+ # A gap in the bar where each round ends
+ if b.state!="down":
+  for i in 2: rect(443.+392.*b.ROUNDS[i].ends/100.,136,3,7,Color("07151f"))
  anchor_at(CENTER)
  if warning: threat(g,b.p,b.state in ["charge","kick"] or b.t<=b.LOCK)
 func creature_bars(g):
