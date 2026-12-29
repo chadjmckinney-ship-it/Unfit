@@ -13,12 +13,15 @@ var cursor:int
 var wet:bool
 var far:bool
 var phase:float
+# While a hanging strand is being drawn: how high it is tied, and which one it is. The wind moves it from there down
+var tied=null
 
 func start(garden:bool,distant:bool,variant:int):
  wet=garden
  far=distant
  phase=variant*2.31+.71
  cursor=0
+ tied=null
  st=SurfaceTool.new()
  st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
@@ -30,8 +33,8 @@ func ring(n:int):
 
 func vertex(p:Vector3,u:float,v:float,tag:int,shade:float):
  st.set_uv(Vector2(u,v))
- st.set_uv2(Vector2(tag,float(wet)))
- st.set_color(Color(shade,shade,shade))
+ st.set_uv2(Vector2(tag+(.25 if tied else 0.),float(wet)))
+ st.set_color(Color(shade,clampf((tied.x-p.y)/8.,0.,1.),tied.y) if tied else Color(shade,shade,shade))
  st.add_vertex(p)
  cursor+=1
 
@@ -101,11 +104,13 @@ func fan(p:Vector3,r:float,seed:float,kind=GILL):
   var at=p+(rim(reach,a,seed)+Vector3.UP*(.04+(.205*reach*reach-.13*reach if wet else 0.)))*r
   var length=minf(p.y-2.,r*(.32+.37*(.5+.5*sin(i*8.1+seed)))*(1.33 if wet else 1.))
   var end=at-Vector3.UP*length+radial(a)*.24
+  tied=Vector2(at.y,fposmod(a*.37,1.))
   limb([at+Vector3.UP*.31,at.lerp(end,.56)+radial(a)*.15,end],[.027,.019,.012],4)
   for k in (4 if wet else 2):
    var drop=end+Vector3.UP*(k*.51)
    var size=.091+.035*cos(k+a)
    limb([drop-Vector3.UP*size,drop-Vector3.UP*size*.53,drop,drop+Vector3.UP*size*1.7],[.01,.78*size,size,.012],7,BEAD)
+  tied=null
 
 func tree(garden:bool,distant:bool,variant:int,trunk_only=false):
  start(garden,distant,variant)

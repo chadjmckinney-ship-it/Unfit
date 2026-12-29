@@ -1,5 +1,5 @@
 extends AudioStreamPlayer3D
-# The voice of one animal: Fleetling, Shardback, or any of the Capwood's four. Four players, so nothing it does can cut
+# The voice of one animal: Fleetling, Shardback, or any of the Capwood's five. Four players, so nothing it does can cut
 # short a warning: its throat (and whatever it does with all of itself), its pain, its body hitting things, and the bits
 # that come off it. Same calls as grimmaw_voice.gd: creatures.gd doesn't care whose throat it is.
 const CLIPS={
@@ -71,8 +71,22 @@ const CLIPS={
   "breath":[preload("res://audio/hushcap/breath.res")],
   "hurt":[preload("res://audio/hushcap/hurt.res")],
   "reel":[preload("res://audio/hushcap/reel.res")],
-  "death":[preload("res://audio/hushcap/death.res")]}
+  "death":[preload("res://audio/hushcap/death.res")]},
+ # Nothing of its own yet: leaves, leather and other animals' sounds, most of them slowed right down
+ "drape":{
+  "breath":[preload("res://audio/hushcap/breath.res")],
+  "rustle":[preload("res://audio/harvesting/fiber.res")],
+  "whoosh":[preload("res://audio/hushcap/gust.res")],
+  "wrap":[preload("res://audio/harvesting/hide.res")],
+  "bite":[preload("res://audio/cinderling/bite.res")],
+  "tear":[preload("res://audio/harvesting/plant.res")],
+  "flop":[preload("res://audio/hushcap/tread.res")],
+  "flail":[preload("res://audio/cinderling/flail.res")],
+  "hurt":[preload("res://audio/cinderling/hurt.res")],
+  "death":[preload("res://audio/cinderling/death.res")]}
 }
+# How far some of those are slowed
+const DEEP={"drape":{"breath":1.35,"wrap":.8,"bite":.62,"flop":1.2,"flail":.62,"hurt":.55,"death":.6}}
 # Gain at the source, and how many metres off it can still be heard
 const MIX={
  "fleetling":{"alarm":[0.8,46.],"murmur":[0.95,30.],"hurt":[0.7,30.],"winded":[0.75,20.],"death":[0.8,36.]},
@@ -80,10 +94,11 @@ const MIX={
  "lanternback":{"hoot":[0.95,60.],"call":[0.95,44.],"snort":[1.,30.],"kick":[1.,34.],"hurt":[0.8,36.],"winded":[0.75,16.],"death":[0.95,50.]},
  "cinderling":{"chirp":[0.95,46.],"answer":[0.7,36.],"chatter":[0.5,26.],"rattle":[0.85,36.],"leap":[0.85,32.],"bite":[0.75,24.],"hurt":[0.7,28.],"flail":[0.5,24.],"snuffle":[0.9,24.],"death":[0.75,40.]},
  "ambermaw":{"bellow":[1.,80.],"scrape":[0.95,44.],"stampede":[1.,55.],"ram":[1.,70.],"shatter":[0.95,55.],"tap":[0.75,30.],"huff":[0.95,34.],"butt":[1.,36.],"hurt":[0.85,40.],"dazed":[0.65,34.],"munch":[0.95,34.],"greeting":[0.8,16.],"snore":[0.75,16.],"death":[1.,60.],"drop":[0.8,50.]},
- "hushcap":{"wake":[1.,50.],"fold":[0.9,40.],"lift":[1.,42.],"tread":[0.8,44.],"heave":[1.,40.],"gust":[0.9,34.],"club":[1.,36.],"stomp":[1.,60.],"uproot":[0.9,36.],"knock":[1.,60.],"breath":[0.95,16.],"hurt":[0.75,34.],"reel":[0.9,40.],"death":[1.,60.]}
+ "hushcap":{"wake":[1.,50.],"fold":[0.9,40.],"lift":[1.,42.],"tread":[0.8,44.],"heave":[1.,40.],"gust":[0.9,34.],"club":[1.,36.],"stomp":[1.,60.],"uproot":[0.9,36.],"knock":[1.,60.],"breath":[0.95,16.],"hurt":[0.75,34.],"reel":[0.9,40.],"death":[1.,60.]},
+ "drape":{"breath":[0.6,11.],"rustle":[1.,16.],"whoosh":[0.9,20.],"wrap":[1.,18.],"bite":[0.8,14.],"tear":[1.,20.],"flop":[0.9,24.],"flail":[0.8,20.],"hurt":[0.8,28.],"death":[0.9,34.]}
 }
-const BODY=["stamp","crack","clink","dig","kick","bite","scrape","ram","butt","gust","club","stomp","knock"]
-const BITS=["shatter","tap","tread","uproot"]
+const BODY=["stamp","crack","clink","dig","kick","bite","scrape","ram","butt","gust","club","stomp","knock","tear"]
+const BITS=["shatter","tap","tread","uproot","whoosh","flop"]
 const PAIN=["hurt","drop"]
 # Cut to the length of what it is doing at the time
 const TIMED=["curl","rattle","lift","wake","heave"]
@@ -94,7 +109,8 @@ const GOES_ON={
  "lanternback":{"winded":["winded",.9]},
  "cinderling":{"stagger":["flail",.1]},
  "ambermaw":{"stagger":["dazed",.25],"charge":["stampede",0.],"sleep":["snore",.9]},
- "hushcap":{"stagger":["reel",.3]}
+ "hushcap":{"stagger":["reel",.3]},
+ "drape":{"stagger":["flail",.1]}
 }
 # What it says to nobody in particular: how long between, and how near you have to be before it is worth saying
 const QUIET={
@@ -103,9 +119,10 @@ const QUIET={
  "lanternback":{"idle":["call",9.,20.,34.],"eat":["call",9.,20.,34.]},
  "cinderling":{"roam":["snuffle",3.,8.,20.],"alert":["answer",.25,1.1,30.],"circle":["chatter",1.6,4.,20.]},
  "ambermaw":{"eat":["munch",2.4,5.5,26.]},
- "hushcap":{"stump":["breath",13.,16.,12.]}
+ "hushcap":{"stump":["breath",13.,16.,12.]},
+ "drape":{"hang":["breath",7.,11.,10.]}
 }
-const HEIGHT={"fleetling":.7,"shardback":.35,"lanternback":1.9,"cinderling":.4,"ambermaw":1.3,"hushcap":2.4}
+const HEIGHT={"fleetling":.7,"shardback":.35,"lanternback":1.9,"cinderling":.4,"ambermaw":1.3,"hushcap":2.4,"drape":1.}
 const POLITE=["greeting","murmur","call","snuffle","answer","chatter","munch","breath"]
 
 var kind=""
@@ -141,7 +158,7 @@ func call_out(id,pace=1.):
  var set_of=CLIPS[kind][id]
  var mix=MIX[kind][id]
  player.stream=set_of[rng.randi()%set_of.size()]
- player.pitch_scale=pace if id in TIMED else rng.randf_range(.94,1.06)
+ player.pitch_scale=(pace if id in TIMED else rng.randf_range(.94,1.06))*DEEP.get(kind,{}).get(id,1.)
  player.volume_db=linear_to_db(mix[0]*(rng.randf_range(.6,1.) if id=="dig" else 1.))
  player.max_distance=mix[1]
  player.play()

@@ -1,18 +1,19 @@
 extends RefCounted
 # The Capwood's own animals. Lanternbacks wade the Spore Gardens by day in twos and threes, and run into the gold
-# haze when you come close. Cinderlings hunt the Cinder Canopy in fives, and only two ever jump at once. The Ambermaw
-# and the Hushcap have files of their own.
+# haze when you come close. Cinderlings hunt the Cinder Canopy in fives, and only two ever jump at once. The Ambermaw,
+# the Hushcap and the Drape have files of their own.
 # creatures.gd (h) runs these alongside its own; g is landing.gd.
 
 const Body=preload("res://capwood_beast.gd")
 const Maw=preload("res://ambermaw.gd")
 const Hush=preload("res://hushcap.gd")
-const KINDS=["lanternback","cinderling","ambermaw","hushcap"]
-const HP={"lanternback":60.,"cinderling":15.,"ambermaw":Maw.HP,"hushcap":Hush.HP}
+const Drape=preload("res://drape.gd")
+const KINDS=["lanternback","cinderling","ambermaw","hushcap","drape"]
+const HP={"lanternback":60.,"cinderling":15.,"ambermaw":Maw.HP,"hushcap":Hush.HP,"drape":Drape.HP}
 # A Settlement Core clears the same ground of these as it does of this Basin animal
-const LIKE={"lanternback":"fleetling","cinderling":"grimmaw","ambermaw":"grimmaw","hushcap":"grimmaw"}
+const LIKE={"lanternback":"fleetling","cinderling":"grimmaw","ambermaw":"grimmaw","hushcap":"grimmaw","drape":"grimmaw"}
 # How hard a hit shoves each one, against a Grimmaw
-const LIGHT={"lanternback":.2,"cinderling":1.25,"ambermaw":.04,"hushcap":.05}
+const LIGHT={"lanternback":.2,"cinderling":1.25,"ambermaw":.04,"hushcap":.05,"drape":.5}
 const HEARTH=8.
 const FAR_OFF=140.
 # How many of each the forest round you holds at once. Night belongs to the Cinderlings
@@ -35,7 +36,7 @@ const FAST=8.5
 const SLOWS=.45
 const SPENT=8.
 # Only from behind, while it stands there pretending to be a mushroom
-const KICK=12.
+const KICK=34.
 const KICK_TELL=.6
 const KICK_REACH=2.8
 const HERD_AGAIN=300.
@@ -58,7 +59,7 @@ const CLEAR_OF=4.1
 const SPEED=7.2
 # Faster than you walk, slower than you sprint
 const BACKS_OFF=6.2
-const NIP=6.
+const NIP=28.
 const FLARE=.7
 const LEAP=.42
 const HASTY=.16
@@ -84,6 +85,7 @@ var h
 var g
 var maw=Maw.new()
 var hush=Hush.new()
+var drape=Drape.new()
 var trails=preload("res://trails.gd").new()
 var skin=preload("res://solid_animal.gd").new()
 var packs=[]
@@ -120,6 +122,7 @@ func setup(creatures):
  rng.seed=g.world.layout.stream(77125)
  maw.setup(self)
  hush.setup(self)
+ drape.setup(self)
  trails.setup(h)
 
 func say(id,words,secs=7.):
@@ -164,21 +167,22 @@ func handy(off): return unseen(off) and (drifting.length()<2. or h.flat(off).dot
 # Room for one more here: nothing else about, and you haven't just emptied the place of them
 func vacant(p,kind):
  for c in h.all:
-  if c.kind in KINDS and not c.pet and c.state!="dead" and c.state!="gone" and c.position.distance_to(p)<APART: return false
+  # A Drape is overhead, and in nobody's way
+  if c.kind in KINDS and c.kind!="drape" and not c.pet and c.state!="dead" and c.state!="gone" and c.position.distance_to(p)<APART: return false
  for e in cleared:
   if e[0]==kind and e[3]>g.elapsed and Vector2(e[1]-p.x,e[2]-p.z).length()<CLEARED: return false
  return true
 func clear_out(c,secs):
  cleared.append([c.kind,snappedf(c.position.x,.1),snappedf(c.position.z,.1),snappedf(g.elapsed+secs,.1)])
  if cleared.size()>24: cleared.pop_front()
-const CALM=["roam","eat","idle","roost","stump"]
+const CALM=["roam","eat","idle","roost","stump","hang"]
 func dozy(c): return c.kind in KINDS and not c.pet and c.state in CALM and c.hold<=0. and c.push==Vector3.ZERO and c.position.distance_to(g.pos)>62.
 func left_behind(p):
  var off=p-g.pos
  off.y=0.
  return off.length()>FAR_OFF or (off.length()>PASSED and drifting.length()>2. and off.dot(drifting)<0.)
 # One fight at a time. Whatever isn't in it minds its own business
-func brawl(but=null): return packs.any(func(p): return not is_same(p,but) and p.state in ["alert","hunt"]) or hush.up(but) or maw.up(but)
+func brawl(but=null): return packs.any(func(p): return not is_same(p,but) and p.state in ["alert","hunt"]) or hush.up(but) or maw.up(but) or drape.up(but)
 func herd(): return h.all.filter(func(c): return c.kind=="lanternback" and c.state!="dead" and c.state!="gone")
 func mob(p=null): return h.all.filter(func(c): return c.kind=="cinderling" and c.state!="dead" and c.state!="gone" and (p==null or is_same(c.lot,p)))
 func herds():
@@ -186,7 +190,7 @@ func herds():
  for c in herd(): out[c.lot]=true
  return out.size()
 # Something a bonded Grimmaw should take an interest in
-func menacing(c): return not c.pet and ((c.kind=="cinderling" and c.state in ["alert","circle","flare","leap","recover","stagger"]) or (c.kind=="ambermaw" and c.state in Maw.FIGHTING) or (c.kind=="hushcap" and c.state in Hush.FIGHTING))
+func menacing(c): return not c.pet and ((c.kind=="cinderling" and c.state in ["alert","circle","flare","leap","recover","stagger"]) or (c.kind=="ambermaw" and c.state in Maw.FIGHTING) or (c.kind=="hushcap" and c.state in Hush.FIGHTING) or (c.kind=="drape" and c.state in ["stagger","crawl"]))
 
 # Is the player in the Capwood? Asked before anything, here or in the Basin, decides to turn up.
 func sense(dt):
@@ -220,6 +224,7 @@ func tick(dt,night):
  for p in packs.duplicate(): lead(p,dt,night)
  maw.tick(dt)
  hush.tick(dt)
+ drape.tick(dt)
  lean(dt)
  drift(dt)
 
@@ -310,6 +315,7 @@ func run(c,dt,night):
  if c.kind=="lanternback": graze(c,dt,night)
  elif c.kind=="ambermaw": maw.run(c,dt)
  elif c.kind=="hushcap": hush.run(c,dt)
+ elif c.kind=="drape": drape.run(c,dt)
  else: scamper(c,dt)
 
 # ---- Lanternback ----
@@ -700,6 +706,7 @@ func circle(c,way,d,dt):
 func struck(c):
  if c.kind=="ambermaw": return maw.struck(c)
  if c.kind=="hushcap": return hush.struck(c)
+ if c.kind=="drape": return drape.struck(c)
  if c.kind=="lanternback":
   if c.state in ["idle","eat","roost"]: bolt(c)
   return
@@ -712,6 +719,7 @@ func struck(c):
 func died(c):
  if c.kind=="ambermaw": return maw.died(c)
  if c.kind=="hushcap": return hush.died(c)
+ if c.kind=="drape": return drape.died(c)
  if c.kind=="lanternback":
   c.beast.display=0.
   clear_out(c,HERD_AGAIN)
@@ -763,11 +771,13 @@ func drift(dt):
 func prompt(c):
  if c.kind=="ambermaw": return maw.prompt(c)
  if c.kind=="hushcap": return hush.prompt(c)
+ if c.kind=="drape": return drape.prompt(c)
  if c.cuts==1: return "HOLD E    Butcher the "+c.kind.capitalize()
  return "HOLD E    Take the spore leather" if c.kind=="lanternback" else "HOLD E    Cut out the hardcap"
 func reward(c):
  if c.kind=="ambermaw": return maw.reward(c)
  if c.kind=="hushcap": return hush.reward(c)
+ if c.kind=="drape": return drape.reward(c)
  if c.kind=="lanternback":
   if c.cuts==1:
    var n=1 if c.ragged else 2
@@ -807,6 +817,7 @@ func animate(c,dt):
  if c.kind=="lanternback": pose_lanternback(c,dt)
  elif c.kind=="ambermaw": maw.pose(c,dt)
  elif c.kind=="hushcap": hush.pose(c,dt)
+ elif c.kind=="drape": drape.pose(c,dt)
  else: pose_cinderling(c,dt)
 func pose_lanternback(c,dt):
  var nose=0.
@@ -906,6 +917,7 @@ func deserialize(d):
  pack_wait=0.
  maw.wait=0.
  hush.wait=0.
+ drape.wait=0.
  told.clear()
  cleared.clear()
  if not d is Dictionary: return

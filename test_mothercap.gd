@@ -21,6 +21,12 @@ func aim():
  g.yaw=atan2(-d.x,-d.z)
  g.pitch=atan2(d.y,Vector2(d.x,d.z).length())
  g.update_camera()
+# Fed, because a charge or a stomp is more than an empty stomach survives
+const FULL=140.
+func full():
+ g.food.active=[{"id":"breakwater_roast","left":1800.}]
+ g.combat.health=FULL
+
 func run_(secs,hold=true):
  var here=g.pos
  for i in ceili(secs/STEP):
@@ -28,7 +34,7 @@ func run_(secs,hold=true):
    g.set_player_pos(here)
    g.combat.shove=Vector3.ZERO
    m.stood=here
-  g.combat.health=60.
+  full()
   m.tick(STEP)
 func until(state_,secs=30.):
  var here=g.pos
@@ -37,7 +43,7 @@ func until(state_,secs=30.):
   g.set_player_pos(here)
   g.combat.shove=Vector3.ZERO
   m.stood=here
-  g.combat.health=60.
+  full()
   m.tick(STEP)
  return m.state==state_
 # Awake and in a state, everything else out of the way
@@ -201,7 +207,7 @@ func immunity():
   if m.state=="open": break
   g.set_player_pos(here)
   g.combat.shove=Vector3.ZERO
-  g.combat.health=60.
+  full()
   m.stood=here
   m.tick(STEP)
  assert(saw==["guarded","attack","open"],str(saw))
@@ -240,14 +246,14 @@ func immunity():
   for i in 60:
    m.tick(STEP)
    g.combat.tick(STEP)
-   g.combat.health=60.
+   full()
    g.move_player(STEP,Vector3.ZERO,false)
    if i%6==0: await beat()
   m.breathe_out()
   for i in 40:
    m.tick(STEP)
    g.combat.tick(STEP)
-   g.combat.health=60.
+   full()
    g.move_player(STEP,Vector3.ZERO,false)
    if i%6==0: await beat()
   var from=g.pos
@@ -272,14 +278,14 @@ func everywhere():
    set_state("attack")
    m.left=99
    m.wait=0.
-   g.combat.health=60.
+   full()
    var hit=false
    for i in 420:
     g.set_player_pos(here)
     g.combat.shove=Vector3.ZERO
     m.stood=here
     m.tick(STEP)
-    if g.combat.health<60.:
+    if g.combat.health<FULL:
      hit=true
      break
    assert(hit,"Safe spot at %.1f m, bearing %d"%[ring,rad_to_deg(a)])
@@ -330,9 +336,9 @@ func breath():
  assert(m.state=="inhale")
  var worst=60.
  for i in 200:
-  g.combat.health=60.
+  full()
   m.tick(STEP)
-  if g.combat.health<60.: worst-=60.-g.combat.health
+  if g.combat.health<FULL: worst-=FULL-g.combat.health
   if m.state=="hang": break
  assert(m.state=="hang" and absf(60.-worst-m.BLAST*(1.-g.combat.damage_reduction()*.01))<.01)
  # Emptied out, she lies open
@@ -353,9 +359,9 @@ func breath():
   m.blast()
   var here=g.pos
   for i in 40:
-   g.combat.health=60.
+   full()
    m.tick(STEP)
-   assert(g.combat.health==60. and g.pos==here)
+   assert(g.combat.health==FULL and g.pos==here)
  m.calm()
  print("PASS Old Mother Cap's breath is stopped by a trunk and by nothing else")
 
@@ -405,19 +411,19 @@ func bombs():
  var clouds=b.life.puffs.size()
  var hurt=false
  for i in 90:
-  g.combat.health=60.
+  full()
   stand(6.,-6.,false)
   m.bombs_in=99.
   m.tick(STEP)
-  if g.combat.health<60.: hurt=true
+  if g.combat.health<FULL: hurt=true
  assert(hurt and cap.exposure>.1 and b.life.puffs.size()==clouds+5)
  stand(-6.,-6.)
  m.ground.shed(m.base+Vector3.UP*9.,m.base+Vector3(6,0,-6),1.)
  for i in 40:
-  g.combat.health=60.
+  full()
   stand(-6.,-6.,false)
   m.tick(STEP)
-  assert(g.combat.health==60.)
+  assert(g.combat.health==FULL)
  b.life.drift(99.)
  cap.exposure=0.
  m.calm()

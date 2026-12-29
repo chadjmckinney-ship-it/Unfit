@@ -13,16 +13,21 @@ const LUNGE=20.
 # A lunge that finds nothing, or gets turned aside, costs it more
 const MISS=30.
 const PARRIED=40.
-const BITE=15.
+const BITE=32.
 const CROUCH=1.2
+# Run from it and it runs too, faster than you can, and jumps from close behind with less warning.
+# It jumps at where you are going to be: turn, dodge or stand and block
+const CHASE=9.2
+const POUNCE=.45
+const POUNCE_FROM=3.8
 const FLARE=.4
 const Clock=preload("res://planet_clock.gd")
 const DUSK=Clock.SUNSET
 const DAWN=Clock.DAY
 const CARCASS_LIFE=300.
-const CUT_TIME={"fleetling":3.,"grimmaw":5.,"shardback":3.,"lanternback":5.,"cinderling":1.6,"ambermaw":6.,"hushcap":5.}
+const CUT_TIME={"fleetling":3.,"grimmaw":5.,"shardback":3.,"lanternback":5.,"cinderling":1.6,"ambermaw":6.,"hushcap":5.,"drape":1.8}
 # Middle of the body: to aim at, for a sling stone to hit, and for sparks
-const MIDDLE={"fleetling":[1.,1.1,1.1],"grimmaw":[.75,.8,.95],"shardback":[.32,.34,.36],"lanternback":[1.8,1.95,1.95],"cinderling":[.5,.45,.5],"ambermaw":[1.25,1.2,1.3],"hushcap":[2.1,2.3,2.4]}
+const MIDDLE={"fleetling":[1.,1.1,1.1],"grimmaw":[.75,.8,.95],"shardback":[.32,.34,.36],"lanternback":[1.8,1.95,1.95],"cinderling":[.5,.45,.5],"ambermaw":[1.25,1.2,1.3],"hushcap":[2.1,2.3,2.4],"drape":[.25,-.2,.25]}
 # Long backs, not balls: how far each reaches ahead of and behind its middle, and how thick it is
 const LONG={"lanternback":[1.15,.95,.55],"ambermaw":[1.75,1.3,.8]}
 const SCENT=12.
@@ -111,6 +116,8 @@ class Creature extends CharacterBody3D:
  var plump=false
  # Hushcap: rounds of swings since it last stomped
  var rounds=0
+ # Drape: how high it is, on the same scale as position. The rest of it stays on the ground below
+ var high=0.
  # Who it runs with: a Cinderling's pack, a Lanternback's herd
  var lot=null
  var late=0.
@@ -778,7 +785,15 @@ func run_grimmaw(c,dt,night):
    var way=track(c,at,dt) if d>7. or not can_reach(c,at) or barred(c.position,at) else Vector3.ZERO
    if way!=Vector3.ZERO or d>7.:
     turn(c,way,dt)
-    go(c,way,6.5 if d>12. else 4.5,dt)
+    go(c,way,CHASE if fleeing(c,to) else 6.5 if d>12. else 5.2,dt)
+   elif fleeing(c,to):
+    turn(c,flat(to),dt)
+    go(c,steer(c,flat(to)),CHASE,dt)
+    if d<POUNCE_FROM:
+     c.state="crouch"
+     c.t=POUNCE
+     c.bored=0.
+     c.calls.call_out("crouch")
    else:
     c.state="circle"
     c.t=rng.randf_range(1.1,2.2)
@@ -810,12 +825,14 @@ func run_grimmaw(c,dt,night):
     else: c.state="stalk"
   "crouch":
    turn(c,flat(to),dt)
+   # Still running: it keeps pace while it gathers itself
+   if d>2.2 and c.t<=POUNCE and fleeing(c,to): go(c,steer(c,flat(to)),8.,dt)
    if c.t<=0.:
     c.state="lunge"
     c.calls.call_out("lunge")
     c.t=.55
     c.struck=false
-    c.goal=flat(to)
+    c.goal=flat(to+life.drifting*.28 if not c.foe and life.drifting.length()>5. else to)
   "lunge":
    # Into your fence, not through it
    if barred(c.position,c.position+c.goal*(BODY.grimmaw+14.*dt+.05)): c.t=0.
@@ -864,6 +881,8 @@ func run_grimmaw(c,dt,night):
    if c.t<=0. or (d>24. and c.t<9.):
     if c.roams and not night: settle_down(c)
     else: c.state="gone"
+# You are running, and not at it
+func fleeing(c,to): return not c.foe and life.drifting.length()>3.6 and flat(life.drifting).dot(flat(to))>-.2
 func safe_ground(p): return warded(p,"grimmaw") or heater_near(p,HEATER_RING)!=null
 func settle_down(c):
  c.state="roam"
@@ -1008,7 +1027,7 @@ func dress(c):
    n+=1
  elif c.cuts==2:
   c.rig.visible=false
-  var big={"grimmaw":1.3,"shardback":.72,"lanternback":1.7,"cinderling":.62,"ambermaw":2.1}.get(c.kind,1.)
+  var big={"grimmaw":1.3,"shardback":.72,"lanternback":1.7,"cinderling":.62,"ambermaw":2.1,"drape":.5}.get(c.kind,1.)
   var b=Node3D.new()
   c.add_child(b)
   b.scale=Vector3.ONE*big
@@ -1059,8 +1078,8 @@ func aimed(reach,wide=.78):
  var score=wide
  var look=-g.cam.global_basis.z
  for c in all:
-  if c.state in ["dead","gone"]: continue
-  var to=nearest(c,g.pos)+Vector3.UP*MIDDLE[c.kind][0]-g.cam.global_position+g.position
+  if c.state in ["dead","gone"] or (c.kind=="drape" and life.drape.untouchable(c)): continue
+  var to=nearest(c,g.pos)+Vector3.UP*(MIDDLE[c.kind][0]+(maxf(0.,c.high-c.position.y) if c.kind=="drape" else 0.))-g.cam.global_position+g.position
   # Tall enough to hit anywhere from the knees up
   if c.kind=="hushcap": to=life.hush.closest(c,look)
   if to.length()>reach+.5: continue
@@ -1083,8 +1102,8 @@ func in_reach(reach,wide=.78):
  return null if c and c.pet else c
 func on_path(a,b):
  for c in all:
-  if c.pet or c.state in ["dead","gone"]: continue
-  var mid=c.position+Vector3.UP*(MIDDLE[c.kind][1]+(c.rig.position.y if c.kind=="cinderling" else 0.))
+  if c.pet or c.state in ["dead","gone"] or (c.kind=="drape" and life.drape.untouchable(c)): continue
+  var mid=c.position+Vector3.UP*(MIDDLE[c.kind][1]+(c.rig.position.y if c.kind in ["cinderling","drape"] else 0.))
   if c.kind=="hushcap":
    if life.hush.met(c,a,b): return c
    continue
@@ -1097,7 +1116,7 @@ func on_path(a,b):
     var q=Geometry3D.get_closest_points_between_segments(a,b,p[0],p[1])
     return q[0].distance_to(q[1])<p[2]+.04): return c
    continue
-  if Geometry3D.get_closest_point_to_segment(mid,a,b).distance_to(mid)<{"shardback":.5,"cinderling":.48}.get(c.kind,.72): return c
+  if Geometry3D.get_closest_point_to_segment(mid,a,b).distance_to(mid)<{"shardback":.5,"cinderling":.48,"drape":1.05}.get(c.kind,.72): return c
  return null
 
 func hurt(c,amount,by=""):
@@ -1114,7 +1133,7 @@ func hurt(c,amount,by=""):
  if by=="sling": c.stoned+=amount
  c.knock=1.
  if by=="": sound("thud",c.position)
- else: g.combat.impact(by,c.position+Vector3.UP)
+ else: g.combat.impact(by,Vector3(c.position.x,c.high,c.position.z) if c.kind=="drape" and c.high>c.position.y+1. else c.position+Vector3.UP)
  if by!="":
   # It feels every hit, but only a parry or its own exhaustion stops a lunge
   c.hold=.07 if by=="spear" else .03
@@ -1166,6 +1185,9 @@ func fall(c,amount):
   return
  if c.kind=="hushcap":
   life.hush.slump(c,amount)
+  return
+ if c.kind=="drape":
+  life.drape.slump(c,amount)
   return
  var a=move_toward(c.rig.rotation.z,1.45,amount)
  var h={"grimmaw":.9,"shardback":.36,"lanternback":1.95,"cinderling":.42}.get(c.kind,1.05)

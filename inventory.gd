@@ -89,6 +89,7 @@ func describe():
   var desc=g.food.effect_text(f)
   if f.id=="reed_heart": desc="Cooking ingredient. Use in broth, Deathworld stew or Glowcap medley at the Outpost stove."
   elif f.id=="emberroot": desc="Cooking ingredient. Make ember ribs at a heater or stove. Also used in Cindercap meals and drinks at the Outpost stove."
+  elif f.get("cures",false): desc+=". Cut from a Drape, or cooked from amber resin and Glowcaps at a heater. Keep one on a number key."
   elif f.get("drink",false): desc+=". Replaces the current drink."
   elif f.need.is_empty(): desc+=". Eat raw or cook at a heater or range."
   if f.id=="capfruit": desc+=" Juice requires 2 capfruits."
@@ -379,6 +380,12 @@ func use(id,slot=-1):
 
 func key_label(index):
  return str((index+1)%10)
+
+# The first one of something you will want in a hurry takes an empty number key
+func keep_handy(id):
+ if id in hotbar: return
+ var spare=hotbar.find("")
+ if spare>=0: assign_key(spare,id)
 
 func assign_key(key,id):
  if key<0 or key>=hotbar.size(): return false

@@ -14,6 +14,13 @@ void vertex(){
  if(UV2.x>3.5 && UV2.x<6.5){
   VERTEX.x+=.04*max(VERTEX.y,0.)*sin(TIME*1.17+variation*6.283);
  }
+ // Strands and their beads hang from the caps and swing in the wind, further the lower they go
+ if(fract(UV2.x)>.1){
+  float drop=COLOR.g*8.;
+  float me=COLOR.b*6.283+variation*19.;
+  float gust=(.62+.38*sin(TIME*.31+variation*6.283))*(1.+1.3*min(1.,bloom_state.x+bloom_state.y));
+  VERTEX.xz+=drop*gust*vec2(.075*sin(TIME*1.35+me),.05*sin(TIME*1.03+me*1.7));
+ }
 }
 
 void fragment(){

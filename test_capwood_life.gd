@@ -5,8 +5,16 @@ const Life=preload("res://capwood_life.gd")
 var b
 var s
 var cap
+# Set before it runs, to play the Drape and nothing else
+var only_drapes=false
 var at
 var way
+
+# Fed, because a charge or a stomp is more than an empty stomach survives
+const FULL=140.
+func full():
+ g.food.active=[{"id":"breakwater_roast","left":1800.}]
+ g.combat.health=FULL
 
 func area(garden):
  for i in 300:
@@ -49,11 +57,14 @@ func ready():
  s.pack_wait=INF
  s.maw.wait=INF
  s.hush.wait=INF
+ s.drape.wait=INF
+ s.drape.dark=0.
+ g.combat.venom=0.
  s.drifting=Vector3.ZERO
  s.cleared.clear()
  s.rested=99.
  var f=g.combat
- f.health=60.
+ full()
  f.blocking=false
  f.lowered=9.
  f.guard_age=99.
@@ -120,6 +131,19 @@ func run(game,_home=null):
  assert(woods!=null and pools!=null)
  await enter(woods)
  assert(clearing(woods),"No open ground in the canopy")
+ if only_drapes: await preload("res://test_drape.gd").new().fight(self)
+ else: await everything(woods,pools,recoveries)
+ b.clear_wild()
+ g.stamina=75.
+ g.combat.health=g.combat.max_health()
+ assert(g.records.write_slot(g.save_path,original) and g.load_game())
+ g.difficulty=level
+ b=g.creatures
+ hush()
+ if only_drapes: return
+ print("PASS Lanternback and Cinderlings: where they live, flight into the haze, kick, pack, jumps, block, parry, dodge, breaking, spore clouds, cutting, saves")
+
+func everything(woods,pools,recoveries):
  ready()
  await ground()
  await arrivals()
@@ -132,6 +156,9 @@ func run(game,_home=null):
  await saves()
  await preload("res://test_ambermaw.gd").new().fight(self)
  await preload("res://test_hushcap.gd").new().fight(self)
+ await enter(woods)
+ assert(clearing(woods),"No open ground in the canopy")
+ await preload("res://test_drape.gd").new().fight(self)
  await enter(pools)
  assert(clearing(pools,9.),"No open ground in the garden")
  await herd()
@@ -140,14 +167,6 @@ func run(game,_home=null):
  await kick()
  assert(g.recoveries==recoveries,"The Capwood knocked the player out")
  await downed()
- b.clear_wild()
- g.stamina=75.
- g.combat.health=g.combat.max_health()
- assert(g.records.write_slot(g.save_path,original) and g.load_game())
- g.difficulty=level
- b=g.creatures
- hush()
- print("PASS Lanternback and Cinderlings: where they live, flight into the haze, kick, pack, jumps, block, parry, dodge, breaking, spore clouds, cutting, saves")
 
 # The forest itself: same haze the player breathes, same trunks the renderer planted
 func ground():
@@ -213,7 +232,9 @@ func arrivals():
   for i in 2:
    s.gather(along(10.+i*3.))
    s.packs[i].t=INF
-  act(10.,func(): assert(s.packs.filter(func(p): return p.state in ["alert","hunt"]).size()<2,"Two packs at once"),1500. if dark else 300.)
+  act(10.,func():
+   full()
+   assert(s.packs.filter(func(p): return p.state in ["alert","hunt"]).size()<2,"Two packs at once"),1500. if dark else 300.)
   assert(s.brawl() and s.packs.size()==2)
  # Running, they turn up in front of you and drop away behind
  for i in 40:
@@ -286,7 +307,7 @@ func temper():
  # Get clear now and they let it go
  place(along(11.)-way*(s.NOTICE+9.))
  step(300.)
- assert(s.pack.state=="roam" and g.combat.health==60.)
+ assert(s.pack.state=="roam" and g.combat.health==FULL)
  # Stand there and they come, after the warning and a flare
  ready()
  s.gather(along(11.))
@@ -319,15 +340,15 @@ func leaper():
  c.t=s.FLARE
  return c
 func jumps():
- # Nothing: 6 damage
+ # Nothing: all of it
  var c=await leaper()
  var wait=until(func(): return c.state=="leap",2.)
  assert(absf(wait-s.FLARE)<.07 and c.beast.shown>.9,"Flared %.2f, frill %.2f"%[wait,c.beast.shown])
  until(func(): return c.state!="leap",2.)
- assert(c.state=="recover" and g.combat.health==54.,"Bite %s %s"%[c.state,g.combat.health])
+ assert(c.state=="recover" and g.combat.health==FULL-s.NIP,"Bite %s %s"%[c.state,g.combat.health])
  act(.5)
  assert(c.position.distance_to(g.pos)>1.8,"It hung about after biting")
- # Block: 1.5 damage, 10 stamina, and it is flat out
+ # Block: a quarter of it, 10 stamina, and it is flat out
  c=await leaper()
  g.combat.guard_age=1.
  g.combat.was_blocking=true
@@ -335,7 +356,7 @@ func jumps():
   look(c.position)
   g.stamina=75.
   g.combat.blocking=true)
- assert(c.state=="stagger" and is_equal_approx(g.combat.health,58.5) and is_equal_approx(g.stamina,65.),"Block %s %s %s"%[c.state,g.combat.health,g.stamina])
+ assert(c.state=="stagger" and is_equal_approx(g.combat.health,FULL-s.NIP*.25) and is_equal_approx(g.stamina,65.),"Block %s %s %s"%[c.state,g.combat.health,g.stamina])
  g.combat.blocking=false
  act(.4)
  assert(absf(c.rig.rotation.z)>1.,"Not on its side")
@@ -350,14 +371,14 @@ func jumps():
    g.combat.blocking=true
    g.combat.was_blocking=false
    g.combat.guard(DT))
- assert(c.state=="stagger" and g.combat.health==60. and s.pack.back>1.5,"Parry %s %s"%[c.state,g.combat.health])
+ assert(c.state=="stagger" and g.combat.health==FULL and s.pack.back>1.5,"Parry %s %s"%[c.state,g.combat.health])
  g.combat.blocking=false
  # Dodge: it goes by
  c=await leaper()
  until(func(): return c.state=="recover",3.,func():
   if c.state=="leap" and g.combat.dodging<=0.: g.combat.dodge(way.cross(Vector3.UP))
   if g.combat.dodging>0.: place(g.pos+g.combat.dodge_dir*g.combat.DODGE_SPEED*DT,c.position))
- assert(g.combat.health==60.,"Dodge "+str(g.combat.health))
+ assert(g.combat.health==FULL,"Dodge "+str(g.combat.health))
  # A thrust kills one, wherever it is in reach
  c=await surround("stagger")
  c.t=9.
@@ -384,7 +405,7 @@ func jumps():
  await beat(2)
  var most=[0,0,0]
  act(30.,func():
-  g.combat.health=60.
+  full()
   var up_now=s.mob().filter(func(x): return x.state in ["flare","leap"]).size()
   most[0]=maxi(most[0],up_now)
   for x in s.mob():
@@ -396,7 +417,7 @@ func jumps():
  # Even when every one of them is ready to go at the same moment
  most[0]=0
  act(6.,func():
-  g.combat.health=60.
+  full()
   s.pack.next=0.
   for x in s.mob(): x.rest=minf(x.rest,0.)
   most[0]=maxi(most[0],s.mob().filter(func(x): return x.state in ["flare","leap"]).size()))
@@ -411,7 +432,7 @@ func broken():
   b.hurt(mates[i],15.,"spear")
  assert(s.pack.state=="flee" and s.cleared.size()==1 and s.cleared[0][0]=="cinderling" and s.mob().size()==2)
  var gone=until(func(): return s.mob().is_empty(),25.)
- assert(gone>0. and gone<20. and g.combat.health==60.,"Still here after %s"%gone)
+ assert(gone>0. and gone<20. and g.combat.health==FULL,"Still here after %s"%gone)
  step(300.)
  assert(s.pack==null)
  # Nothing takes their place for a while. A hundred metres on, the forest hasn't heard
@@ -430,7 +451,7 @@ func clouds():
  cap.exposure=0.
  act(3.,func(): cap.tick(g,DT))
  var dose=cap.exposure
- assert(dose>.3 and cap.recovery()<.92 and g.combat.health==60.,"Dose "+str(dose))
+ assert(dose>.3 and cap.recovery()<.92 and g.combat.health==FULL,"Dose "+str(dose))
  # Two at once are no worse
  cap.exposure=0.
  s.puffs.clear()
@@ -629,7 +650,7 @@ func kick():
  # In front of it, nothing
  var c=await spent(1.)
  act(3.)
- assert(c.state=="winded" and g.combat.health==60.,"Kicked forwards")
+ assert(c.state=="winded" and g.combat.health==FULL,"Kicked forwards")
  # Two clean thrusts finish it
  b.hurt(c,15.,"spear")
  assert(c.hp==30.)
@@ -640,9 +661,9 @@ func kick():
  step(300.)
  assert(c.state=="kick")
  act(.4)
- assert(g.combat.health==60. and maxf(c.beast.paws[1].y,c.beast.paws[3].y)>.2,"No tell")
+ assert(g.combat.health==FULL and maxf(c.beast.paws[1].y,c.beast.paws[3].y)>.2,"No tell")
  act(.4)
- assert(g.combat.health==48. and c.state=="winded","Kick "+str(g.combat.health))
+ assert(g.combat.health==FULL-s.KICK and c.state=="winded","Kick "+str(g.combat.health))
  # Turned aside, it gives that up
  c=await spent(-1.)
  until(func(): return c.sure,2.,func():
@@ -651,16 +672,16 @@ func kick():
    g.combat.blocking=true
    g.combat.was_blocking=false
    g.combat.guard(DT))
- assert(c.sure and g.combat.health==60.)
+ assert(c.sure and g.combat.health==FULL)
  g.combat.blocking=false
  act(3.)
- assert(g.combat.health==60. and c.state=="winded")
+ assert(g.combat.health==FULL and c.state=="winded")
  # Step out from behind it in time and it finds nothing
  c=await spent(-1.)
  step(300.)
  place(along(-2.),c.position)
  act(1.)
- assert(g.combat.health==60.)
+ assert(g.combat.health==FULL)
 
 # Going down in the middle of it clears everything and breaks nothing
 func downed():

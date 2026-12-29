@@ -45,8 +45,8 @@ var cold:=0.
 # Its frill has been cut away
 var shorn:=false
 
-# The Hushcap has a body of its own
-static func make(kind): return load("res://hushcap_body.gd" if kind=="hushcap" else "res://capwood_beast.gd").new()
+# The Hushcap and the Drape have bodies of their own
+static func make(kind): return load({"hushcap":"res://hushcap_body.gd","drape":"res://drape_body.gd"}.get(kind,"res://capwood_beast.gd")).new()
 func setup(kind):
  assert(FORMS.has(kind) and not bones)
  species=kind

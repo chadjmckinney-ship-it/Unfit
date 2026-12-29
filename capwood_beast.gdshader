@@ -92,7 +92,17 @@ void fragment(){
  float ruffle=.5+.5*sin(p.x*98.+p.y*33.+wave*10.+1.5*sin(43.*p.y));
  float gloss=.54;
  vec3 glow=vec3(0.);
- if(mat==3. || mat==4. || mat==11.){
+ if(mat==3.){
+  // The Drape's own gills, coloured like the underside of the caps it hides against
+  float rib=a*51.+t*4.+2.*sin(8.*a+3.*t)+wave*2.4;
+  float fade=1.-smoothstep(.4,2.8,fwidth(rib));
+  float fold=mix(.34,pow(.5+.5*sin(rib),2.2)*.82+.18*(.5+.5*sin(rib*2.06+6.*sin(a*5.))),fade);
+  float vein=.52+.30*sin(a*4.+t*2.)+.16*sin(a*11.+wave*3.);
+  base=mix(vec3(.073,.004,.008),vec3(.67,.067,.009),fold)*(.62+.6*wave);
+  glow=vec3(1.30,.185,.010)*(.05+fold*.62)*(.35+.75*vein)*(.55+.55*t);
+  BACKLIGHT=base*.17;
+  gloss=.66;
+ }else if(mat==4. || mat==11.){
   float stripe=a*93.+t*3.+2.*sin(8.*a+3.*t)+wave*2.;
   float fade=1.-smoothstep(.3,2.8,fwidth(stripe));
   float lines=.5+.5*sin(stripe);
@@ -100,6 +110,17 @@ void fragment(){
   if((mat==4. && t>.802) || mat==11.){
    base*=.51+.39*wave+.14*ruffle;
    gloss=.38;
+   if(mat==11.){
+    // The Drape's back: wet crimson, scattered with pale warts that thin out toward the middle
+    vec2 cell=q.xz*17.+2.*vec2(wave,1.-wave);
+    vec2 id=floor(cell);
+    vec3 luck=hash3(vec3(id,3.));
+    float spot=length(fract(cell)-.25-.5*luck.xy);
+    float wart=(1.-smoothstep(.10+.16*luck.z,.16+.18*luck.z,spot))*step(.42,fract(luck.x*7.+luck.y*13.))*smoothstep(.12,.34,length(q.xz));
+    base*=1.9;
+    base=mix(base,vec3(.80,.66,.55),wart*.9);
+    gloss=mix(.30,.7,wart);
+   }
   }else{
    base*=.6+.67*gill;
    glow=base*(.049+.29*gill);

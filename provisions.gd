@@ -8,7 +8,7 @@ const DIM=Color("abc4cd")
 const RED=Color("ff947c")
 const DARK=Color("071c25")
 const LINE=Color("284854")
-const TONES={"capfruit":"ffac53","reed_heart":"c1ef80","emberroot":"ff7554","coffee":"f4ca98","juice":"ffad49","roast":"ffb866","broth":"d7e589","mash":"ff8b52","stew":"ffc574","seared":"ed9176","ribs":"ff966b","haunch":"ee9a86"}
+const TONES={"capfruit":"ffac53","reed_heart":"c1ef80","emberroot":"ff7554","coffee":"f4ca98","juice":"ffad49","roast":"ffb866","broth":"d7e589","mash":"ff8b52","stew":"ffc574","seared":"ed9176","ribs":"ff966b","haunch":"ee9a86","antivenom":"c6e04f"}
 var pantry
 var cooking=false
 var linked=false
@@ -261,6 +261,14 @@ func icon(id,p,s,target=self):
     var center=(top+foot)*.5
     target.draw_colored_polygon(PackedVector2Array([foot,center+Vector2(-5,0),top,center+Vector2(5,0)]),tint if i==0 else edge)
     target.draw_line(foot,top,lit,1.4,true)
+  "antivenom":
+   # A stoppered vial, until it has a painting of its own
+   target.draw_rect(Rect2(-4,-17,8,6),Color("8a5a3c"))
+   target.draw_rect(Rect2(-6,-11,12,3),Color("d5e6e4"))
+   target.draw_colored_polygon(PackedVector2Array([Vector2(-5,-8),Vector2(5,-8),Vector2(8,-3),Vector2(8,11),Vector2(5,15),Vector2(-5,15),Vector2(-8,11),Vector2(-8,-3)]),Color("a9cfcf"))
+   target.draw_colored_polygon(PackedVector2Array([Vector2(-6.5,-1),Vector2(6.5,-1),Vector2(6.5,10.5),Vector2(4.2,13.4),Vector2(-4.2,13.4),Vector2(-6.5,10.5)]),edge)
+   target.draw_colored_polygon(PackedVector2Array([Vector2(-6.5,-1),Vector2(3,-1),Vector2(3,12),Vector2(-4.2,13.4),Vector2(-6.5,10.5)]),tint)
+   target.draw_line(Vector2(-4,1),Vector2(-4,9),lit,1.8,true)
   "juice":
    target.draw_rect(Rect2(-5,-16,10,4),Color("65cdb4"))
    target.draw_colored_polygon(PackedVector2Array([Vector2(-4,-12),Vector2(4,-12),Vector2(4,-8),Vector2(10,-3),Vector2(10,11),Vector2(7,14),Vector2(-7,14),Vector2(-10,11),Vector2(-10,-3),Vector2(-4,-8)]),Color("b5dde0"))

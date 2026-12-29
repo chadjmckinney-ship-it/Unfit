@@ -84,6 +84,8 @@ var freeze=0.
 var bits=[]
 var taught=false
 var parried_once=false
+# Seconds of Drape venom left in you
+var venom=0.
 
 func setup(game):
  g=game
@@ -143,6 +145,7 @@ func tick(dt):
  scatter(dt)
  flash=max(0.,flash-dt*1.8)
  since_hit+=dt
+ if venom>0.: sicken(dt)
  health=min(health,max_health())
  if since_hit>8.: health=min(max_health(),health+dt*1.5*g.food.health_recovery())
  if not g.diagnostic:
@@ -168,6 +171,7 @@ func guard(dt):
 func ready_to_dodge(): return not g.building and held!=3 and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 func dodge(way):
  if dodging>0. or dodge_wait>0. or g.stamina<DODGE_COST: return false
+ g.creatures.life.drape.pull()
  way.y=0.
  dodge_dir=way.normalized() if way.length()>.01 else -g.aim
  g.stamina-=DODGE_COST
@@ -286,6 +290,10 @@ func pose(dt):
 
 func attack():
  if cooldown>0. or blocking or g.creatures.working or dodging>0. or g.building: return false
+ # With something over your face, every swing goes into getting it off
+ if g.creatures.life.drape.rider():
+  cooldown=.32
+  return g.creatures.life.drape.pull()
  if held==BOW:
   if arrows()==0:
    var hint="Craft arrows at the workbench. Keep them in your pack."
@@ -418,6 +426,33 @@ func fly(dt):
   if s.life<=0.: s.node.queue_free()
  shots=shots.filter(func(s): return s.life>0.)
 
+# Something that has hold of you. Armor helps, and nothing you can raise does
+func sap(amount):
+ amount*=1.-damage_reduction()*.01
+ since_hit=0.
+ flash=maxf(flash,.55)
+ health-=amount
+ g.creatures.sound("damage")
+ if health<=0.: down()
+# Venom doesn't care what you are wearing. It keeps you from healing, and it can finish you
+func poison(secs): venom=maxf(venom,secs)
+func sicken(dt):
+ var D=g.creatures.life.Drape
+ venom-=dt*(D.WARM if g.shelter.warm_heater else 1.)
+ since_hit=0.
+ health-=D.VENOM*dt
+ if health<=0.:
+  venom=0.
+  down()
+ elif venom<=0.:
+  venom=0.
+  g.say("The venom has run its course. You are still here. I am updating the file.",5.)
+func cure():
+ if venom<=0.: return false
+ venom=0.
+ since_hit=6.
+ return true
+
 # Returns "dodged", "parried", "blocked" or "hit". A block has to face the attacker and costs stamina.
 # Heavy blows can't be parried, and a block lets part of them through.
 func take(amount,from,heavy=false,leak=.5):
@@ -465,6 +500,7 @@ func down():
  health=30.
  g.stamina=g.food.max_stamina()
  since_hit=0.
+ venom=0.
  blocking=false
  dodging=0.
  strike=-1.
@@ -479,7 +515,7 @@ func down():
  g.say("You were unconscious for nine hours. Most species call that dying. Your supplies are intact. Your dinner is not.",9.)
  g.save_game()
 
-func serialize(): return {"health":health,"held":held,"taught":taught}
+func serialize(): return {"health":health,"held":held,"taught":taught,"venom":snappedf(venom,.1)}
 func deserialize(d):
  g.creatures.weapon_voice.silence()
  cancel_draw()
@@ -491,7 +527,9 @@ func deserialize(d):
  held=0
  health=max_health()
  since_hit=99.
+ venom=0.
  if not d is Dictionary: return
+ if g.records.is_number(d.get("venom")): venom=clampf(d.venom,0.,g.creatures.life.Drape.LASTS)
  taught=d.get("taught",false)==true
  health=clampf(float(d.get("health",health)),1.,max_health())
  var h=clampi(int(d.get("held",0)),0,WEAPONS.size()-1)

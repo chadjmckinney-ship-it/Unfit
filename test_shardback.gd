@@ -211,15 +211,15 @@ func temper():
 
 # What each answer to a roll gets you
 func fight():
- # Nothing: 8 damage and a shove
+ # Nothing: all of it and a shove
  var c=await meet(7.,"stalk")
  c.t=0.
  var from=g.pos
  assert(until(c,["recover"],8.)>=0.,"Never landed one: "+c.state)
- assert(g.combat.health==52.,"Hit for "+str(60.-g.combat.health))
+ assert(g.combat.health==60.-s.HIT,"Hit for "+str(60.-g.combat.health))
  act(.6)
  assert(g.pos.distance_to(from)>.7 and g.pos.distance_to(from)<2.5,"Shoved %.2f m"%g.pos.distance_to(from))
- # Block: 2 damage, 10 stamina, and it is on its back a while
+ # Block: a quarter of it, 10 stamina, and it is on its back a while
  c=await meet(7.,"stalk")
  c.t=0.
  g.combat.blocking=true
@@ -228,7 +228,7 @@ func fight():
  until(c,["stagger"],8.,func():
   look(c.position)
   g.stamina=100.)
- assert(c.state=="stagger" and is_equal_approx(g.combat.health,58.) and is_equal_approx(g.stamina,90.),"Block %s %s %s"%[c.state,g.combat.health,g.stamina])
+ assert(c.state=="stagger" and is_equal_approx(g.combat.health,60.-s.HIT*.25) and is_equal_approx(g.stamina,90.),"Block %s %s %s"%[c.state,g.combat.health,g.stamina])
  assert(absf(c.t-s.KNOCKED)<.1)
  g.combat.blocking=false
  var up=until(c,["stalk"],6.)

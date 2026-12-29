@@ -183,7 +183,7 @@ func _draw():
   # Reserve room for two dishes and a drink, even with later tiers of food.
   var full=196.*minf(1.,[g.combat.max_health()/125.,1.,g.food.max_stamina()/175.][i])
   rect(125,yy-9,full,7,Color("294151"))
-  rect(125,yy-9,full*clampf([g.combat.health/g.combat.max_health(),g.warmth/100.,g.stamina/g.food.max_stamina()][i],0.,1.),7,[Color("ff6f61"),ORANGE,ICE][i])
+  rect(125,yy-9,full*clampf([g.combat.health/g.combat.max_health(),g.warmth/100.,g.stamina/g.food.max_stamina()][i],0.,1.),7,[Color("ff6f61") if g.combat.venom<=0. else VENOM,ORANGE,ICE][i])
  meal_slots(26,148)
  if cap.concentration>.48 or cap.exposure>.015:
   rect(26,189,315,27,PANEL)
@@ -197,6 +197,13 @@ func _draw():
   rect(26,y,315,27,PANEL)
   label(38,y+19,air,ICE)
   if g.air.fresh>0.: rect(26,y+25,315.*g.air.fresh/g.air.LASTS,2,ICE)
+ if g.combat.venom>0.:
+  var y=189+31*(int(cap.concentration>.48 or cap.exposure>.015)+int(air!=""))
+  rect(26,y,315,27,PANEL)
+  var key=g.inventory.hotbar.find("antivenom")
+  var cure="No healing" if g.food.pantry.antivenom<1 else "Press %s to cure"%g.inventory.key_label(key) if key>=0 else "Cure in your pack"
+  label(38,y+19,"VENOM %s / %s"%[clock(ceili(g.combat.venom)),cure],VENOM)
+  rect(26,y+25,315.*g.combat.venom/g.creatures.life.Drape.LASTS,2,VENOM)
  anchor_at(Vector2(1280,0))
  panel(909,24,346,130)
  var env_tag="SHELTERED" if g.shelter.sheltered else ("ROOF ONLY" if g.shelter.roof else "OUTSIDE")
@@ -356,7 +363,7 @@ func _draw():
  anchor_at(DESIGN if carrying else Vector2(0,720),1.,-84.*maxf(0.,interface_scale-1.))
  if g.message_time>0:
   if g.building:
-   var top=(192.+30.*(int(cap.concentration>.48 or cap.exposure>.015)+int(g.air.hud_line()!="")))*interface_scale
+   var top=(192.+30.*(int(cap.concentration>.48 or cap.exposure>.015)+int(g.air.hud_line()!="")+int(g.combat.venom>0.)))*interface_scale
    anchor_at(Vector2(0,211),1.,maxf(0.,top-211.))
    panel(26,211,440,135)
    label(44,238,g.channel)
@@ -471,7 +478,46 @@ func boss_bar(g):
   for i in 2: rect(443.+392.*b.ROUNDS[i].ends/100.,136,3,7,Color("07151f"))
  anchor_at(CENTER)
  if warning: threat(g,b.p,b.state in ["charge","kick"] or b.t<=b.LOCK)
+const VENOM=Color("c6e04f")
+var veil
+# Its skirt over your eyes, its threads hanging in front of them, and what to do about it
+func smothered(g):
+ var a=g.creatures.life.drape.dark
+ if a<=0.: return
+ var t=g.world.world_time
+ draw_set_transform((get_viewport_rect().size-DESIGN*base_scale)*.5,0,Vector2.ONE*base_scale)
+ rect(-1000,-1000,3280,2720,Color(.09,.012,.01,.60*a))
+ if not veil:
+  var shade=Gradient.new()
+  shade.offsets=PackedFloat32Array([0.,.45,1.])
+  shade.colors=PackedColorArray([Color(.05,.006,.006,0.),Color(.05,.006,.006,.42),Color(.05,.006,.006,.97)])
+  veil=GradientTexture2D.new()
+  veil.gradient=shade
+  veil.fill=GradientTexture2D.FILL_RADIAL
+  veil.fill_from=Vector2(.5,.5)
+  veil.fill_to=Vector2(1.,.5)
+  veil.width=256
+  veil.height=256
+ var whole=get_viewport_rect().size/base_scale
+ draw_texture_rect(veil,Rect2(DESIGN*.5-whole*.62,whole*1.24),false,Color(1,1,1,a))
+ for i in 13:
+  var x=40.+i*100.+34.*sin(i*4.1)
+  var last=Vector2(x,-60)
+  var long=(300.+170.*sin(i*2.7+1.))*(.35+.65*a)
+  for k in range(1,9):
+   var p=Vector2(x+sin(t*7.+i*1.9+k*.55)*3.2*k,-60.+long*k/8.)
+   draw_line(last,p,Color(.86,.42,.10,.8*a),5.-k*.35,true)
+   last=p
+  draw_circle(last,11.+3.*sin(i*3.3),Color(.95,.52,.13,.85*a))
+  draw_circle(last+Vector2(-3,-4),3.5,Color(1.,.86,.55,.85*a))
+ anchor_at(CENTER)
+ var left=g.creatures.life.drape.pulls_left()
+ if left<=0: return
+ rect(490,386,300,58,PANEL)
+ center(412,"SPACE    Tear it off",19,PALE,bold)
+ for i in g.creatures.life.Drape.PULLS: rect(568+i*50,426,44,6,Color("294151") if i>=g.creatures.life.Drape.PULLS-left else VENOM)
 func creature_bars(g):
+ smothered(g)
  boss_bar(g)
  if g.strider.working:
   rect(560,388,160,10,PANEL)
@@ -505,10 +551,16 @@ func creature_bars(g):
   if c.kind=="shardback" and not c.pet and c.state in ["curl","roll"] and d<14.: threat(g,c.position,c.state=="roll")
   if c.kind=="ambermaw" and not c.pet and c.state in ["scrape","charge","swipe"] and d<18.: threat(g,c.position,c.state=="charge" or c.t<.3)
   if c.kind=="hushcap" and c.state in ["draw","sweep","lift"] and d<8.: threat(g,c.position,c.state=="sweep" or c.t<.3)
+  # From straight overhead, wherever you are looking
+  if c.kind=="drape" and c.state in ["rustle","drop"] and d<7.:
+   draw_arc(Vector2(640,360),118,-PI*.5-.5,-PI*.5+.5,24,Color("ff3626") if c.state=="drop" else ORANGE,9. if c.state=="drop" else 5.,true)
+   draw_colored_polygon(PackedVector2Array([Vector2(640,262),Vector2(622,238),Vector2(658,238)]),Color("ff3626") if c.state=="drop" else ORANGE)
+  # Up there it is one more strand, and on you it is all there is
+  if c.kind=="drape" and c.state in ["hang","rustle","wrap"]: continue
   # A stump has no health bar
   if c.kind=="hushcap" and c.state in g.creatures.life.Hush.HIDDEN: continue
   if d>(8. if c.pet else 22.) or (c.kind=="shardback" and c.state=="sleep" and not c.pet) or c.state=="roost": continue
-  var xy=projection(c.global_position+Vector3.UP*{"grimmaw":1.75,"shardback":.95,"lanternback":2.95,"cinderling":1.2,"ambermaw":2.75,"hushcap":5.35}.get(c.kind,2.15))
+  var xy=projection(c.global_position+Vector3.UP*{"grimmaw":1.75,"shardback":.95,"lanternback":2.95,"cinderling":1.2,"ambermaw":2.75,"hushcap":5.35,"drape":.8+c.high-c.position.y}.get(c.kind,2.15))
   # Close to something that tall its head is off the top of the screen, so the bar waits just inside it
   if c.kind=="hushcap": xy.y=maxf(xy.y,64.)
   if xy.x<60 or xy.x>1220 or xy.y<20 or xy.y>620: continue
@@ -520,8 +572,8 @@ func creature_bars(g):
   rect(xy.x-37,xy.y,74,13,Color("07151fcc"))
   rect(xy.x-35,xy.y+2,70.*clampf(c.hp/c.max_hp,0.,1.),4,Color("ff6f61"))
   # An Ambermaw's second bar is the resin it has left
-  rect(xy.x-35,xy.y+8,70.*clampf(c.wind/100.,0.,1.),3,Color("ffe9a0") if c.kind=="ambermaw" else ICE)
-  if c.state=="stagger": txt(xy-Vector2(100,6),{"shardback":"ON ITS BACK","cinderling":"FLAT OUT","ambermaw":"STUNNED","hushcap":"OPEN"}.get(c.kind,"STAGGERED"),14,ICE,bold,HORIZONTAL_ALIGNMENT_CENTER,200)
+  if c.kind!="drape": rect(xy.x-35,xy.y+8,70.*clampf(c.wind/100.,0.,1.),3,Color("ffe9a0") if c.kind=="ambermaw" else ICE)
+  if c.state=="stagger": txt(xy-Vector2(100,6),{"shardback":"ON ITS BACK","cinderling":"FLAT OUT","ambermaw":"STUNNED","hushcap":"OPEN","drape":"HELPLESS"}.get(c.kind,"STAGGERED"),14,ICE,bold,HORIZONTAL_ALIGNMENT_CENTER,200)
   elif c.state=="winded": txt(xy-Vector2(100,6),"WINDED",14,ORANGE,bold,HORIZONTAL_ALIGNMENT_CENTER,200)
   elif c.state in ["crouch","curl","flare","kick","scrape","swipe","draw","lift"]:
    # The Capwood is as red as the warning, so it gets a plate behind it

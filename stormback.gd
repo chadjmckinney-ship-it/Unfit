@@ -26,19 +26,19 @@ const SPENT=[7.5,6.8,6.]
 const LOCK=.4
 const ROD_REACH=14.
 const BOLT_REACH=36.
-const BOLT=30.
+const BOLT=66.
 const BOLT_WIDE=2.1
-const STOMP=26.
+const STOMP=58.
 const STOMP_WIDE=3.1
 const STOMP_TIME=1.7
-const SWEEP=18.
+const SWEEP=40.
 const SWEEP_TIME=1.5
 const SWEEP_WIDE=.95
 # What comes off his plates if you stand against him while he holds a charge
-const SHED=14.
+const SHED=30.
 const HUG=1.7
 # And standing off his flank, where neither foot nor tail comes, earns a spark: by stage, the seconds he puts up with it
-const SPIT=14.
+const SPIT=30.
 const SPIT_WIDE=1.7
 const SPIT_REACH=9.
 const SPIT_WARN=.95

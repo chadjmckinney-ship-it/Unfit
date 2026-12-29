@@ -53,7 +53,7 @@ func arrives():
   var secs=t.until(func(): return m.bull()!=null,40.,null,1500. if dark else 300.)
   assert(secs>=0.,"No Ambermaw came")
   var c=m.bull()
-  assert(c.hp==240. and c.wind==100. and c.state=="eat" and gap(c)>42. and s.field(c.position).x>.55,"Came at "+str(gap(c)))
+  assert(c.hp==m.HP and c.wind==100. and c.state=="eat" and gap(c)>42. and s.field(c.position).x>.55,"Came at "+str(gap(c)))
   var near=INF
   for tile in g.world.wilds.tiles.values():
    for item in tile.crops:
@@ -96,7 +96,7 @@ func temper():
  var c=put(t.along(9.),-t.way,"eat")
  c.t=99.
  t.act(6.)
- assert(c.state=="eat" and g.combat.health==60.,"Bothered at nine metres")
+ assert(c.state=="eat" and g.combat.health==t.FULL,"Bothered at nine metres")
  t.place(t.along(1.6),c.position)
  t.act(.1)
  assert(c.state=="alert")
@@ -182,15 +182,15 @@ func charges():
  await t.beat(1)
  assert(t.until(func(): return c.state=="scrape",2.)>=0.,"Wouldn't scrape")
  var tell=t.until(func(): return c.state=="charge",3.)
- assert(absf(tell-1.5)<.1 and g.combat.health==60.)
+ assert(absf(tell-1.5)<.1 and g.combat.health==t.FULL)
  t.until(func(): return c.state!="charge",3.)
- assert(c.state=="recover" and g.combat.health==32.,"Charge left "+str(g.combat.health))
+ assert(c.state=="recover" and g.combat.health==t.FULL-m.CHARGE,"Charge left "+str(g.combat.health))
  var lay=g.pos
  t.act(.6)
  assert(gap(c)>4.,"Still under it: %.2f m off, thrown %.2f, shove %s"%[gap(c),lay.distance_to(g.pos),g.combat.shove])
  # A perfect block is only a block
  c=await come(guard)
- assert(c.state=="recover" and g.combat.health==53. and g.stamina>54.5 and g.stamina<56.,"Block left %.1f, %.1f"%[g.combat.health,g.stamina])
+ assert(c.state=="recover" and g.combat.health==t.FULL-m.CHARGE*m.LEAK and g.stamina>54.5 and g.stamina<56.,"Block left %.1f, %.1f"%[g.combat.health,g.stamina])
  var from=g.pos
  t.act(.8)
  var ground=Vector2(from.x-g.pos.x,from.z-g.pos.z).length()
@@ -199,14 +199,14 @@ func charges():
  c=await come(func(o):
   g.stamina=12.
   guard(o))
- assert(g.combat.health==32.)
+ assert(g.combat.health==t.FULL-m.CHARGE)
  # Dodge through it, or walk out of its way
  c=await come(func(o):
   if o.state=="charge" and gap(o)<4.2: g.combat.dodge(t.way.cross(Vector3.UP))
   if g.combat.dodging>0.:
    var q=g.pos+g.combat.dodge_dir*g.combat.DODGE_SPEED*DT
    t.place(g.world.ground(q.x,q.z)))
- assert(g.combat.health==60.,"Dodge left "+str(g.combat.health))
+ assert(g.combat.health==t.FULL,"Dodge left "+str(g.combat.health))
  var path=[]
  c=await come(func(o):
   if o.state!="charge": return
@@ -214,7 +214,7 @@ func charges():
   if path.size()<18:
    var q=g.pos+t.way.cross(Vector3.UP)*4.5*DT
    t.place(g.world.ground(q.x,q.z)))
- assert(g.combat.health==60.,"Couldn't walk clear of it")
+ assert(g.combat.health==t.FULL,"Couldn't walk clear of it")
  # Straight as a road and no further than fourteen metres
  var line=b.flat(path[-1]-path[0])
  for p in path: assert((p-path[0]).slide(line).slide(Vector3.UP).length()<.05,"It steered")
@@ -230,7 +230,7 @@ func charges():
   var went:float=stood.distance_to(c.position)
   assert(went<pace+.03,"Sped up")
   pace=went
- assert(pace<.02 and began.distance_to(c.position)>1.8 and began.distance_to(c.position)<3.2 and g.combat.health==60.,"Slid %.2f"%began.distance_to(c.position))
+ assert(pace<.02 and began.distance_to(c.position)>1.8 and began.distance_to(c.position)<3.2 and g.combat.health==t.FULL,"Slid %.2f"%began.distance_to(c.position))
 
 # Three metres or more in front of a trunk, with a clear run at it
 func find_tree():
@@ -263,10 +263,10 @@ func rams():
  assert(find_tree(),"No tree to stand against")
  # Stay put and it hits you, not the tree
  var c=await to_tree(false)
- assert(c.state=="recover" and c.wind==100. and g.combat.health==32.)
+ assert(c.state=="recover" and c.wind==100. and g.combat.health==t.FULL-m.CHARGE)
  # Step aside
  c=await to_tree()
- assert(c.state=="stagger" and c.wind==0. and g.combat.health==60.,"%s, resin %d, health %.1f"%[c.state,c.wind,g.combat.health])
+ assert(c.state=="stagger" and c.wind==0. and g.combat.health==t.FULL,"%s, resin %d, health %.1f"%[c.state,c.wind,g.combat.health])
  var far=Vector2(c.position.x-trunk.x,c.position.z-trunk.z).length()-trunk.y
  assert(far>m.NOSE-.75,"Stopped %.2f from the bark"%far)
  # Nose on the bark, not in it and not short of it
@@ -288,9 +288,9 @@ func swipes():
  t.step(300.)
  assert(c.state=="swipe",c.state)
  t.act(.4)
- assert(g.combat.health==60.)
+ assert(g.combat.health==t.FULL)
  t.act(.4)
- assert(g.combat.health==42. and c.state=="recover","Swipe left "+str(g.combat.health))
+ assert(g.combat.health==t.FULL-m.SWIPE and c.state=="recover","Swipe left "+str(g.combat.health))
  # This one you can turn aside
  t.ready()
  c=put(t.along(3.1),-t.way)
@@ -301,14 +301,14 @@ func swipes():
    g.combat.blocking=true
    g.combat.was_blocking=false
    g.combat.guard(DT))
- assert(g.combat.health==60. and c.t>1.9)
+ assert(g.combat.health==t.FULL and c.t>1.9)
  # From behind it can't reach you, so it goes and makes itself room
  t.ready()
  c=put(t.along(3.),t.way)
  await t.beat(1)
  t.step(300.)
  assert(c.state=="room")
- var came=t.until(func(): return c.state=="scrape",9.,func(): g.combat.health=60.)
+ var came=t.until(func(): return c.state=="scrape",9.,func(): t.full())
  assert(came>=0.,"Never turned round")
 
 # Solid to walk into, and stopped by what you build

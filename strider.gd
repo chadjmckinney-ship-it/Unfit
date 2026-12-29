@@ -86,9 +86,10 @@ var rumbling=1.
 var pose_dead=0.
 var knock=0.
 
-const STOMP_DAMAGE=22.
+const STOMP_DAMAGE=42.
+const CHARGE_DAMAGE=52.
 const KICK_REACH=5.3
-const KICK_DAMAGE=18.
+const KICK_DAMAGE=34.
 const ROAR_TIME=1.65
 var furious=false
 var follow_up=false
@@ -547,7 +548,7 @@ func charge(dt):
  var q=Geometry3D.get_closest_point_to_segment(Vector3(g.pos.x,p.y,g.pos.z),from,p+dir)
  if not contact and Vector2(g.pos.x-q.x,g.pos.z-q.z).length()<2.3:
   contact=true
-  var result=g.combat.take(28.,p-dir*4.,true)
+  var result=g.combat.take(CHARGE_DAMAGE,p-dir*4.,true)
   if state!="charge" or g.fallen!="": return
   struck_player=result!="dodged"
   if struck_player:

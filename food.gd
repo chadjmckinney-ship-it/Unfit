@@ -15,7 +15,9 @@ const LAST_COFFEE="That was the last coffee on this planet. I've recorded the da
 
 const BASIC=["roast","seared","ribs"]
 const CINDERCAP=["cinder_steak","spore_ribs","glowcap_medley","stuffed_capfruit","hunter_stew","glowcap_nectar","spore_tonic","ember_rush"]
-const RECIPES={"heater":BASIC,"outpost_range":BASIC+["stew","broth","mash","ember_tea"]+CINDERCAP}
+# Not a meal: it takes up no plate and no cup, and does one thing
+const CURE="antivenom"
+const RECIPES={"heater":BASIC+[CURE],"outpost_range":BASIC+["stew","broth","mash","ember_tea"]+CINDERCAP+[CURE]}
 
 # Raw ingredients retain their old effects for timers already running in older saves.
 # "tag" picks MARA's first-taste line.
@@ -40,7 +42,8 @@ const FOODS=[
  {"id":"glowcap_nectar","name":"Glowcap nectar","short":"NECTAR","drink":true,"need":{"glowcap":3,"capfruit":2},"stamina":50,"stamina_recovery":.30,"secs":CINDER_DRINK,"tag":"nectar"},
  {"id":"spore_tonic","name":"Spore tonic","short":"TONIC","drink":true,"need":{"spore_powder":2,"glowcap":1,"emberroot":1},"stamina":25,"spore_resist":.40,"secs":CINDER_DRINK,"tag":"tonic"},
  {"id":"breakwater_roast","name":"Breakwater Roast","short":"FEAST","need":{"haunch":5,"glowcap":6,"spore_powder":4,"emberroot":3,"capfruit":3},"health":80,"stamina":50,"secs":1800.,"tag":"feast"},
- {"id":"ember_rush","name":"Ember rush","short":"RUSH","drink":true,"need":{"emberroot":2,"capfruit":2,"spore_powder":1},"stamina":35,"stamina_recovery":.60,"secs":CINDER_DRINK,"tag":"rush"}]
+ {"id":"ember_rush","name":"Ember rush","short":"RUSH","drink":true,"need":{"emberroot":2,"capfruit":2,"spore_powder":1},"stamina":35,"stamina_recovery":.60,"secs":CINDER_DRINK,"tag":"rush"},
+ {"id":CURE,"name":"Antivenom","short":"CURE","drink":true,"cures":true,"need":{"resin":3,"glowcap":2},"stamina":0,"secs":0.,"tag":""}]
 # Carried but never eaten as they are
 const PARTS={"haunch":"haunch"}
 const SEASONING="That substance is classified as a respiratory toxin. You’ve added it to the meat."
@@ -97,7 +100,10 @@ func is_ingredient(id):
 
 func cooked(station):
  var recipes=[]
- for id in RECIPES.get(station,[]): recipes.append(def(id))
+ for id in RECIPES.get(station,[]):
+  # Nobody plans for something they have never met
+  if id==CURE and not (inventory and inventory.g.creatures.life.drape.met()): continue
+  recipes.append(def(id))
  return recipes
 
 func is_drink(id):
@@ -220,7 +226,8 @@ func lasts(d):
 func eat(id,replace_index=-1):
  var d=def(id)
  if d.is_empty() or is_ingredient(id) or pantry.get(id,0)<1: return "none"
- if is_drink(id):
+ if d.get("cures",false): inventory.g.combat.cure()
+ elif is_drink(id):
   drinks={id:lasts(d)}
  else:
   var current=active.find_custom(func(m): return m.id==id)
@@ -285,6 +292,7 @@ func effects(d):
  return out
 
 func effect_text(d):
+ if d.get("cures",false): return "Stops Drape venom at once"
  return ", ".join(effects(d))+"  /  %d min"%roundi(lasts(d)/60.)
 func need_text(d):
  var out=[]
@@ -316,7 +324,7 @@ func deserialize(data,day_num):
   for k in data.get("seen",{}): seen[k]=true
   if data.get("coffee_left",0.)>0.: drinks.coffee=float(data.coffee_left)
   for id in data.get("drinks",{}):
-   if not is_drink(id) or data.drinks[id]<=0.: continue
+   if not is_drink(id) or def(id).get("cures",false) or data.drinks[id]<=0.: continue
    # Preserve finite crash rations when an old save stacked juice and coffee.
    if drinks.is_empty() or id=="coffee" or (not drinks.has("coffee") and data.drinks[id]>serving(SLOTS).left):
     drinks={id:float(data.drinks[id])}

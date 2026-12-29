@@ -15,7 +15,7 @@ const CALM=4.
 const CURL=.4
 const SPEED=9.
 const FAR=10.
-const HIT=8.
+const HIT=16.
 # Four rolls and it has to lie down
 const EFFORT=25.
 const FLIPPED=4.

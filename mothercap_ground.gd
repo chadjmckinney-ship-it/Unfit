@@ -10,10 +10,10 @@ const SINKS=.6
 # How near its middle a root catches you, and how high it reaches
 const WIDE=1.15
 const TALL=2.7
-const ROOT=16.
+const ROOT=34.
 const BOMB=2.1
 const FLIGHT=1.75
-const SHELL=12.
+const SHELL=26.
 # How long the split a root came through stays in the ground
 const HEALS=4.5
 static var forms=[]

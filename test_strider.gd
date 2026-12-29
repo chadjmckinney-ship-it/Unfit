@@ -150,7 +150,7 @@ func moves():
  b.tick(DT)
  assert(b.attack_label()=="DOUBLE STOMP")
  while b.t>DT: b.tick(DT)
- var hit=22.*(1.-f.damage_reduction()*.01)
+ var hit=b.STOMP_DAMAGE*(1.-f.damage_reduction()*.01)
  b.tick(DT)
  assert(is_equal_approx(f.health,100.-hit) and is_equal_approx(b.wind,60.-3.*b.TOLL) and b.attack_label()=="SECOND STOMP")
  var jolt=b.camera_shake()

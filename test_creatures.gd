@@ -155,7 +155,7 @@ func run(game,home):
   step()
   secs+=DT
  print("Grimmaw winded after ",snappedf(secs,.1)," s, health ",fight.health," stamina ",g.stamina)
- assert(c.state=="winded" and fight.health==41.25 and g.stamina==25.)
+ assert(c.state=="winded" and fight.health==60.-5.*beasts.BITE*.25 and g.stamina==25.)
  fight.blocking=false
  g.stamina=75.
  blows=0

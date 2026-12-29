@@ -53,7 +53,7 @@ func arrives():
   var secs=t.until(func(): return m.giant()!=null,60.,null,1500. if dark else 300.)
   assert(secs>=0.,"No Hushcap came")
   var c=m.giant()
-  assert(c.hp==120. and c.state=="stump" and gap(c)>38. and s.field(c.position).x>.55,"Came at "+str(gap(c)))
+  assert(c.hp==m.HP and c.state=="stump" and gap(c)>38. and s.field(c.position).x>.55,"Came at "+str(gap(c)))
   # In among the roots of a tree, not in it, with its front to open ground
   var near=INF
   for tile in g.world.wilds.tiles.values():
@@ -103,9 +103,9 @@ func rises():
  assert(b.interact(c) and c.state=="rise" and g.inventory.total(g.inventory.slots,"resin")==had)
  assert(b.prompt(c)=="" and s.menacing(c) and m.up())
  var secs=t.until(func(): return c.state!="rise",3.)
- assert(absf(secs-m.Body.RISE)<.2 and c.beast.shown>.97 and g.combat.health==60.,"Stood up in %.2f"%secs)
+ assert(absf(secs-m.Body.RISE)<.2 and c.beast.shown>.97 and g.combat.health==t.FULL,"Stood up in %.2f"%secs)
  # You get a second and more before anything can touch you
- secs=t.until(func(): return g.combat.health<60.,6.)
+ secs=t.until(func(): return g.combat.health<t.FULL,6.)
  assert(secs>.9,"Hit you after %.2f"%secs)
 
 func caught():
@@ -113,9 +113,9 @@ func caught():
  var c=put(t.along(3.),-t.way,"stump")
  await t.beat(1)
  b.hurt(c,15.,"spear")
- assert(c.hp==75. and c.state=="rise","First hit left "+str(c.hp))
+ assert(c.hp==m.HP-45. and c.state=="rise","First hit left "+str(c.hp))
  b.hurt(c,15.,"spear")
- assert(c.hp==60.)
+ assert(c.hp==m.HP-60.)
  # A stone does it too, and it comes for whoever threw it
  t.ready()
  c=put(t.along(12.),-t.way,"stump")
@@ -123,7 +123,7 @@ func caught():
  var from=g.pos+Vector3.UP*1.5
  assert(b.on_path(from,c.position+Vector3.UP*1.4)==c and b.on_path(from,c.position+Vector3.UP*4.6)==null)
  b.hurt(c,8.,"sling")
- assert(c.hp==96. and c.state=="rise" and c.sure)
+ assert(c.hp==m.HP-24. and c.state=="rise" and c.sure)
  # On its feet you can hit it anywhere from the knees to the chest
  t.act(1.6)
  for up in [2.2,2.9,3.6]: assert(b.on_path(from,c.position+Vector3.UP*up+c.dir*-.6)==c,"Stone at %.1f m missed"%up)
@@ -147,9 +147,9 @@ func swings():
  assert(c.state=="draw",c.state)
  var first=c.side
  var tell=t.until(func(): return c.state=="sweep",3.)
- assert(absf(tell-m.DRAW[0])<.1 and g.combat.health==60.)
+ assert(absf(tell-m.DRAW[0])<.1 and g.combat.health==t.FULL)
  t.until(func(): return c.struck,1.)
- assert(g.combat.health==40.,"Swing left "+str(g.combat.health))
+ assert(g.combat.health==t.FULL-m.SWING,"Swing left "+str(g.combat.health))
  var stood=g.pos
  t.act(.5)
  # Thrown the way the hand was going, and clear of the second one unless you walk back in
@@ -163,9 +163,9 @@ func swings():
  first=c.side
  t.place(t.along(-1.6),c.position)
  t.until(func(): return c.state=="draw" and c.slot==2,4.)
- assert(c.side==-first and g.combat.health==60.,"One arm twice")
+ assert(c.side==-first and g.combat.health==t.FULL,"One arm twice")
  t.until(func(): return c.state=="stalk",4.)
- assert(g.combat.health==60. and c.slot==0)
+ assert(g.combat.health==t.FULL and c.slot==0)
  # Behind it is a good place to be
  t.ready()
  c=put(t.along(2.6),-t.way,"draw")
@@ -173,7 +173,7 @@ func swings():
  c.t=.2
  t.place(t.along(4.6),c.position)
  t.act(1.)
- assert(g.combat.health==60.,"Hit you behind its back")
+ assert(g.combat.health==t.FULL,"Hit you behind its back")
  # Block, parry, dodge
  for how in ["block","parry","dodge"]:
   t.ready()
@@ -191,10 +191,10 @@ func swings():
     g.combat.was_blocking=false
     g.combat.guard(DT)
    if how=="dodge" and c.state=="sweep" and g.combat.dodging<=0.: g.combat.dodge(t.way.cross(Vector3.UP)))
-  if how=="block": assert(g.combat.health==55. and g.stamina<75.,"Block left %.1f"%g.combat.health)
-  if how=="dodge": assert(g.combat.health==60.,"Dodge left %.1f"%g.combat.health)
+  if how=="block": assert(g.combat.health==t.FULL-m.SWING*.25 and g.stamina<75.,"Block left %.1f"%g.combat.health)
+  if how=="dodge": assert(g.combat.health==t.FULL,"Dodge left %.1f"%g.combat.health)
   if how=="parry":
-   assert(g.combat.health==60. and c.state=="stagger","Parry left %.1f, %s"%[g.combat.health,c.state])
+   assert(g.combat.health==t.FULL and c.state=="stagger","Parry left %.1f, %s"%[g.combat.health,c.state])
    var was=c.hp
    b.hurt(c,15.,"spear")
    assert(was-c.hp==30.)
@@ -228,8 +228,8 @@ func stomps():
     g.combat.guard_age=9. if how=="block" else 0.)
   assert(absf(secs-m.LIFT)<.12,"%s: foot came down after %.2f"%[how,secs])
   assert(c.state=="stuck",how+": "+c.state)
-  var left={"stand":32.,"walk":60.,"near":50.,"jump":60.,"dodge":60.,"block":43.2,"parry":43.2}.get(how,0.)
-  if how=="behind": assert(g.combat.health in [32.,50.],"Behind it left %.1f"%g.combat.health)
+  var left={"stand":t.FULL-m.STOMP,"walk":t.FULL,"near":t.FULL-m.TREMOR,"jump":t.FULL,"dodge":t.FULL,"block":t.FULL-m.STOMP*.6,"parry":t.FULL-m.STOMP*.6}.get(how,0.)
+  if how=="behind": assert(g.combat.health in [t.FULL-m.STOMP,t.FULL-m.TREMOR],"Behind it left %.1f"%g.combat.health)
   else: assert(absf(g.combat.health-left)<.3,"%s left %.1f"%[how,g.combat.health])
   if how=="stand":
    # The foot you see is where the hurt is, flat on the ground
@@ -242,7 +242,7 @@ func stomps():
   var hp=c.hp
   b.hurt(c,15.,"spear")
   assert(hp-c.hp==15. and c.state=="stuck")
-  g.combat.health=60.
+  t.full()
   var held=t.until(func(): return c.state!="stuck",3.)
   assert(absf(held-m.STUCK)<.25 and c.state=="stalk","Held for %.2f"%held)
  # Two and a half metres off it is mostly arms, with the foot now and then, and never the foot twice running
@@ -252,7 +252,7 @@ func stomps():
  var seen=[]
  var was=""
  for i in 2400:
-  g.combat.health=60.
+  t.full()
   g.combat.dodging=9.
   c.bored=0.
   t.place(t.along(0.),c.position)
@@ -287,7 +287,7 @@ func trunks():
     c.t=.3
     await t.beat(1)
     t.until(func(): return c.state=="recover",2.)
-    assert(g.combat.health==60. and c.turned>0. and c.t>1.2,"Went through a tree: %.0f, %.2f"%[g.combat.health,c.turned])
+    assert(g.combat.health==t.FULL and c.turned>0. and c.t>1.2,"Went through a tree: %.0f, %.2f"%[g.combat.health,c.turned])
     # Left to itself it picks the arm with room
     c.state="stalk"
     c.slot=0
@@ -320,14 +320,14 @@ func leaves():
  t.until(func(): return c.state=="sink",20.,func():
   var q=g.pos-t.way*4.5*DT
   t.place(g.world.ground(q.x,q.z),c.position))
- assert(c.state=="sink" and g.combat.health==60.)
+ assert(c.state=="sink" and g.combat.health==t.FULL)
  # Home is home
  t.ready()
  c=put(t.along(6.),-t.way)
  g.builder.pieces.append({"id":"heater","pos":g.pos})
  t.until(func(): return c.state=="sink",4.)
  g.builder.pieces.pop_back()
- assert(c.state=="sink" and g.combat.health==60.)
+ assert(c.state=="sink" and g.combat.health==t.FULL)
 
 # Round trees and round what you build, whatever is in between
 func finds():

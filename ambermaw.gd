@@ -3,7 +3,7 @@ extends RefCounted
 # or take resin beside it. Then it charges in a straight line, and a tree will stop it when you can't.
 # capwood_life.gd (life) runs this with the rest of the forest; h is creatures.gd, g is landing.gd.
 
-const HP=240.
+const HP=340.
 # It lets you by outside CLOSE, and it minds its resin from further away than that
 const CLOSE=8.
 const MINDS=15.
@@ -13,7 +13,7 @@ const BACKED=11.
 # Whole resin stops this much of a hit. It breaks a third at a time, and this many hits break a third.
 const STOPS=.9
 const HITS=4
-const CHARGE=28.
+const CHARGE=62.
 const SPEED=8.
 const FAR=14.
 # It can't pull up on the spot: this hard, so the last few metres are a skid
@@ -24,7 +24,7 @@ const SET=.2
 # How much of a charge gets through a block, and how fast it shoves you back: about 3 m
 const LEAK=.25
 const SHOVED=12.
-const SWIPE=18.
+const SWIPE=42.
 const SWIPE_TELL=.6
 const SWIPE_REACH=3.8
 const STUNNED=3.5

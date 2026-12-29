@@ -582,7 +582,8 @@ func _input(event):
    scanner=8.
    if world.rescued and trip.powered(): trip.radio.listen()
   KEY_SPACE:
-   if combat.ready_to_dodge():
+   if creatures.life.drape.pull(): pass
+   elif combat.ready_to_dodge():
     if player.is_on_floor(): combat.dodge(walk_input())
    elif player.is_on_floor() and stamina>=8:
     player.velocity.y=5.9
@@ -630,7 +631,7 @@ func move_player(delta,move,sprint):
  stamina=min(stamina,food.max_stamina())
  var running=speed>4.5
  if inventory.weight>inventory.max_kg() and combat.dodging<=0.: speed*=.65
- speed*=world.wilds.cap.discoveries.traction(world.wilds,pos)
+ speed*=world.wilds.cap.discoveries.traction(world.wilds,pos)*creatures.life.drape.drag()
  var horiz=move.normalized()*speed if move.length()>.01 else Vector3.ZERO
  var prev_pos=player.position
  var was_on_floor=player.is_on_floor()
@@ -849,6 +850,7 @@ func rest():
  elapsed=(floor(elapsed/Clock.DAY)+1.)*Clock.DAY
  warmth=100.
  air.slept()
+ combat.venom=0.
  creatures.clear_wild()
  refresh_daily()
  say("Morning. Your shelter held through the cold. Reeds and capfruit have regrown in the basin.",5.)
@@ -865,6 +867,10 @@ func open_screen(which,box=null):
  if which=="cook": provisions.open(which)
 
 func eat_food(d,slot=-1,replace_index=-1):
+ # Nobody wastes the cure
+ if d.get("cures",false) and combat.venom<=0.:
+  say("You are not poisoned. Keep it for when you are.",3.,"SUIT   /   PACK")
+  return false
  var result=food.eat(d.id,replace_index)
  if result=="none": return false
  if result=="full":
@@ -1489,6 +1495,22 @@ func verify():
   DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
   get_tree().quit()
   return
+ if "--balance-only" in OS.get_cmdline_user_args():
+  begin()
+  assert(save_game())
+  await preload("res://test_balance.gd").new().run(self)
+  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+  get_tree().quit()
+  return
+ if "--drape-only" in OS.get_cmdline_user_args():
+  begin()
+  assert(save_game())
+  var forest=preload("res://test_capwood_life.gd").new()
+  forest.only_drapes=true
+  await forest.run(self)
+  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+  get_tree().quit()
+  return
  if "--residents-only" in OS.get_cmdline_user_args():
   begin()
   assert(save_game())
@@ -1747,6 +1769,7 @@ func verify():
  await preload("res://test_stormback.gd").new().run(self)
  await preload("res://test_living_filter.gd").new().run(self)
  await preload("res://test_yard.gd").new().run(self)
+ await preload("res://test_balance.gd").new().run(self)
  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
  print("PASS harvest trees/rocks, pickups, timber/stone build, workbench, gear, build tabs, snapping, dismantle, physics, shelter, heater, beacon, food, creatures, combat, save and reload")
  get_tree().quit()

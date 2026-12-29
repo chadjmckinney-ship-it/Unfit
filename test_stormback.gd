@@ -30,7 +30,10 @@ func run_(secs,where=null,until=null):
   put(here if where==null else where.call())
   m.tick(STEP)
  return until!=null and until.call()
-func whole(): g.combat.health=g.combat.max_health()
+# Fed, because one bolt is more than an empty stomach survives
+func whole():
+ g.food.active=[{"id":"breakwater_roast","left":1800.}]
+ g.combat.health=g.combat.max_health()
 func lost_health(): return g.combat.max_health()-g.combat.health
 func rod(at):
  return g.builder.place_piece(Rod.ID,m.floor_at(at.x,at.z),0.)

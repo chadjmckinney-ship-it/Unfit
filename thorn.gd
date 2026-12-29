@@ -43,7 +43,7 @@ static func caught(g,reach):
  for c in g.creatures.all:
   if c.pet or c.state in ["dead","gone"]: continue
   var to=g.creatures.nearest(c,g.pos)-g.pos
-  if absf(to.y)>2.2: continue
+  if absf(to.y)>2.2 or (c.kind=="drape" and c.high-g.pos.y>2.4): continue
   to.y=0.
   var far=to.length()-GIRTH.get(c.kind,.1)
   if far>reach or (far>.6 and g.aim.dot(to.normalized())<WIDE): continue
