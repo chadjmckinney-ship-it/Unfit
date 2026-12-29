@@ -42,7 +42,7 @@ func local_beds(c):
 # crossings of an eastward ray modulo two along each path from a vertex.
 # Two paths with different parity form a loop around the bed. This also
 # works for angled cabins, interior partitions and non-rectangular rooms.
-func enclosed(segments,p):
+static func enclosed(segments,p):
  var edges={}
  var vertices={}
  for wall in segments:
@@ -204,6 +204,8 @@ func count_stock(boxes):
 func work_problem():
  if not engineer: return "Assign engineering duty."
  if not g.builder.nearest_piece(bed.pos,station_id(),WALK+.001): return "Place a workbench within 12 m of her bed."
+ var need=recipe().get("bench",1)
+ if need>1 and g.builder.best_bench(bed.pos,WALK+.001).level<need: return "%ss need a %s within 12 m."%[g.inventory.defs[product].name,g.builder.bench_model.NAMES[need-1]]
  return ""
 
 # Trial changes on private copies. Commit only if the entire batch can fit.

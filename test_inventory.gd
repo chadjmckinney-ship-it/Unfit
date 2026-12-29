@@ -9,7 +9,7 @@ static func verify(g):
  var p=g.world.ground(7.,7.)
  g.set_player_pos(p)
  g.gear={}
- g.bag=[110,100,4,1,0,4]
+ g.bag=[110,100,16,4,0,16]
  for id in g.food.pantry: g.food.pantry[id]=0
  g.food.pantry.capfruit=7
  var inv=g.inventory
@@ -50,7 +50,7 @@ static func verify(g):
    "hide","silk_reed": assert(inv.transfer(chest,false,i))
  assert(pile.node.get_node("Contents").get_child_count()>0)
  assert(inv.insert(large.stock,"hide",20)==0)
- assert(inv.stock()==[10,0,0,1,0,0] and not g.food.can_cook(g.food.def("roast"),"heater"))
+ assert(inv.stock()==[10,0,0,4,0,0] and not g.food.can_cook(g.food.def("roast"),"heater"))
  b.place_piece("core",p,0.)
  var link=b.place_piece("core",p+Vector3.RIGHT*90.,0.)
  assert(inv.network().is_empty())
@@ -61,9 +61,9 @@ static func verify(g):
  b.place_piece("wall",bed+Vector3.LEFT,PI*.5)
  b.place_piece("heater",bed+Vector3.RIGHT*2.,0.)
  b.place_piece("workbench",bed+Vector3.RIGHT*4.,0.)
- assert(inv.stock()==[110,100,4,1,0,4] and link.active)
+ assert(inv.stock()==[110,100,16,4,0,16] and link.active)
  assert(not inv.spend([110,101,0,0,0,0]) and g.bag[0]==10)
- assert(not inv.spend([12,0,0,2,0,0]))
+ assert(not inv.spend([12,0,0,5,0,0]))
  assert(inv.spend(b.piece_def("chest").cost) and g.bag[0]==4)
  assert(inv.spend(b.piece_def("chest").cost) and g.bag[0]==0 and inv.total(rack.stock,"timber")==98)
  assert(not g.food.press_juice(-1) and g.food.pantry.capfruit==1 and inv.total(food.stock,"capfruit")==6)
@@ -302,8 +302,9 @@ static func verify_toolbar(g):
  assert(inv.transfer(cupboard,false,inv.slots.find(["juice",1])))
  assert(not inv.use("juice") and inv.transfer(cupboard,true,cupboard.stock.find(["juice",1])))
  for id in ["roast","stew"]: assert(inv.use(id))
- assert(not inv.use("broth") and g.pack.pending_food.id=="broth")
- g.pack.resolve_food(0)
+ # Out in the world a third food replaces the one nearest its end, and no menu opens
+ f.active[0].left=5.
+ assert(inv.use("broth") and g.pack.pending_food.is_empty())
  assert(g.mode=="play" and f.active[0].id=="broth" and f.active[1].id=="stew" and f.pantry.broth==0)
  var held=g.combat.held
  assert(inv.use(inv.hotbar[8]) and inv.hotbar[8]=="juice")

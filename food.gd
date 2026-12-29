@@ -17,7 +17,7 @@ const BASIC=["roast","seared","ribs"]
 const CINDERCAP=["cinder_steak","spore_ribs","glowcap_medley","stuffed_capfruit","hunter_stew","glowcap_nectar","spore_tonic","ember_rush"]
 # Not a meal: it takes up no plate and no cup, and does one thing
 const CURE="antivenom"
-const RECIPES={"heater":BASIC+[CURE],"outpost_range":BASIC+["stew","broth","mash","ember_tea"]+CINDERCAP+[CURE]}
+const RECIPES={"heater":BASIC+[CURE],"outpost_range":BASIC+["stew","broth","mash","ember_tea"]+CINDERCAP+["health_drink",CURE]}
 
 # Raw ingredients retain their old effects for timers already running in older saves.
 # "tag" picks MARA's first-taste line.
@@ -43,7 +43,10 @@ const FOODS=[
  {"id":"spore_tonic","name":"Spore tonic","short":"TONIC","drink":true,"need":{"spore_powder":2,"glowcap":1,"emberroot":1},"stamina":25,"spore_resist":.40,"secs":CINDER_DRINK,"tag":"tonic"},
  {"id":"breakwater_roast","name":"Breakwater Roast","short":"FEAST","need":{"haunch":5,"glowcap":6,"spore_powder":4,"emberroot":3,"capfruit":3},"health":80,"stamina":50,"secs":1800.,"tag":"feast"},
  {"id":"ember_rush","name":"Ember rush","short":"RUSH","drink":true,"need":{"emberroot":2,"capfruit":2,"spore_powder":1},"stamina":35,"stamina_recovery":.60,"secs":CINDER_DRINK,"tag":"rush"},
- {"id":CURE,"name":"Antivenom","short":"CURE","drink":true,"cures":true,"need":{"resin":3,"glowcap":2},"stamina":0,"secs":0.,"tag":""}]
+ {"id":CURE,"name":"Antivenom","short":"CURE","drink":true,"cures":true,"need":{"resin":3,"glowcap":2},"stamina":0,"secs":0.,"tag":""},
+ # Neither of these is a meal either. "heals" is how much, "over" how many seconds it takes, "wrap" how long to put on, "wait" how long before another
+ {"id":"bandage","name":"Bandage","short":"WRAP","need":{},"stamina":0,"secs":0.,"tag":"","heals":40.,"over":8.,"wrap":3.,"wait":60.,"stack":10},
+ {"id":"health_drink","name":"Health drink","short":"HEAL","drink":true,"need":{"glowcap":3,"resin":2,"spore_powder":1},"stamina":0,"secs":0.,"tag":"","heals":60.,"over":0.,"wrap":0.,"wait":120.,"stack":5}]
 # Carried but never eaten as they are
 const PARTS={"haunch":"haunch"}
 const SEASONING="That substance is classified as a respiratory toxin. You’ve added it to the meat."
@@ -226,6 +229,7 @@ func lasts(d):
 func eat(id,replace_index=-1):
  var d=def(id)
  if d.is_empty() or is_ingredient(id) or pantry.get(id,0)<1: return "none"
+ if d.has("heals"): return "none" # healing.gd uses these up
  if d.get("cures",false): inventory.g.combat.cure()
  elif is_drink(id):
   drinks={id:lasts(d)}
@@ -267,7 +271,7 @@ func total(stat):
  for id in drinks: t+=def(id).get(stat,0)
  return t
 func max_stamina(): return BASE_STAMINA+total("stamina")
-func recovery(): return 1.+total("recovery")
+func recovery(): return 1.+total("recovery")+(inventory.g.comfort.bonus() if inventory else 0.)
 func meal_healing(d):
  if d.id=="breakwater_roast": return .15
  return .10 if d.id in CINDERCAP and not d.get("drink",false) else 0.
@@ -293,6 +297,9 @@ func effects(d):
 
 func effect_text(d):
  if d.get("cures",false): return "Stops Drape venom at once"
+ if d.has("heals"):
+  if d.wrap>0.: return "Heals %d over %d seconds. Takes %d seconds to put on, at half speed"%[d.heals,d.over,d.wrap]
+  return "Heals %d at once. %d minutes before the next"%[d.heals,d.wait/60.]
  return ", ".join(effects(d))+"  /  %d min"%roundi(lasts(d)/60.)
 func need_text(d):
  var out=[]
@@ -324,7 +331,7 @@ func deserialize(data,day_num):
   for k in data.get("seen",{}): seen[k]=true
   if data.get("coffee_left",0.)>0.: drinks.coffee=float(data.coffee_left)
   for id in data.get("drinks",{}):
-   if not is_drink(id) or def(id).get("cures",false) or data.drinks[id]<=0.: continue
+   if not is_drink(id) or def(id).secs<=0. or data.drinks[id]<=0.: continue
    # Preserve finite crash rations when an old save stacked juice and coffee.
    if drinks.is_empty() or id=="coffee" or (not drinks.has("coffee") and data.drinks[id]>serving(SLOTS).left):
     drinks={id:float(data.drinks[id])}

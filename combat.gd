@@ -2,11 +2,16 @@ extends Node3D
 # The player's side of a fight: health, blocking, dodging, parrying, spear and sling. g is landing.gd.
 
 const BASE_HEALTH=60.
+# Health a second that comes back by itself, once nothing has hit you for a while
+const HEALING=.75
+# Sitting by a fire or a bed it comes back this many times faster
+const HOMELY=4.
 const WEAPONS=[{"id":"cutter","name":"Cutter"},{"id":"spear","name":"Spear"},{"id":"sling","name":"Sling"},{"id":"grader","name":"Grader"},
  {"id":"canopy_bow","name":"Canopy Bow"},{"id":"alloy_spear","name":"Alloy Spear"},
  {"id":"cinder_hatchet","name":"Cinder Hatchet"},{"id":"breaker_maul","name":"Breaker Maul"},
- {"id":"mothers_thorn","name":"Mother’s Thorn"}]
-enum { BOW=4, ALLOY_SPEAR, HATCHET, MAUL, THORN }
+ {"id":"mothers_thorn","name":"Mother’s Thorn"},{"id":"capwood_sling","name":"Capwood Sling"}]
+enum { BOW=4, ALLOY_SPEAR, HATCHET, MAUL, THORN, CAPWOOD_SLING }
+const SLINGS=[2,CAPWOOD_SLING]
 const Forge=preload("res://cinder_weapons.gd")
 const Thorn=preload("res://thorn.gd")
 const DRAW_TIME=.8
@@ -32,18 +37,42 @@ const MELEE={
 # follows Meshy's Heavy_Hammer_Swing on the Titan.
 # The head is turned about the handle in each so that hands locked on the handle
 # keep their forearms running back to the elbows without the wrists overreaching.
-const MAUL_CARRY=[Vector3(-.20,-.66,-.45),Vector3(.70,.30,-.65),Vector3(.71,-.39,.58)]
-const MAUL_RAISED=[Vector3(-.02,-.22,-.50),Vector3(.30,.80,.52),Vector3(0,-.74,.67)]
-const MAUL_STRUCK=[Vector3(-.05,-.50,-.50),Vector3(.12,-.20,-.98),Vector3(.20,.97,-.17)]
-const MAUL_GUARD=[Vector3(-.19,-.19,-.56),Vector3(.86,.38,-.34),Vector3(.51,-.57,.65)]
+# All three are as his chest sees them. The fourth is how far his body is turned to the
+# left under the view: square while he carries it or guards, 65 degrees to the right with
+# the maul up over his shoulder, just past square as it lands (the same clip).
+const MAUL_CARRY=[Vector3(-.20,-.66,-.45),Vector3(.70,.30,-.65),Vector3(.71,-.39,.58),0.]
+const MAUL_RAISED=[Vector3(-.02,-.22,-.50),Vector3(.30,.80,.52),Vector3(0,-.74,.67),-1.13]
+const MAUL_STRUCK=[Vector3(.05,-.50,-.50),Vector3(.29,-.20,-.94),Vector3(.23,.97,-.13),.17]
+const MAUL_GUARD=[Vector3(-.19,-.19,-.56),Vector3(.86,.38,-.34),Vector3(.51,-.57,.65),0.]
 # The Cinder Hatchet follows the arm instead of being posed for the view: where the
 # elbow is, which way the forearm runs from it and which way the edge faces. Carried
 # low at his side, drawn up beside his head, brought down in front, followed through.
-const HATCHET_CARRY=[Vector3(.40,-.80,-.08),Vector3(-.10,.30,-.95),Vector3(-.2,-.6,-.77)]
-const HATCHET_RAISED=[Vector3(.46,-.50,-.12),Vector3(-.12,.80,.58),Vector3(0,.6,-.8)]
-const HATCHET_STRUCK=[Vector3(.30,-.58,-.33),Vector3(-.33,-.02,-.94),Vector3(-.1,-.8,-.59)]
-const HATCHET_THROUGH=[Vector3(.24,-.62,-.36),Vector3(-.42,-.30,-.86),Vector3(-.2,-.9,-.4)]
-const HATCHET_GUARD=[Vector3(.44,-.66,-.16),Vector3(-.50,.52,-.69),Vector3(-.6,-.2,-.77)]
+# All three are as his chest sees them. The fourth is how far his body is turned to the
+# left under the view: square while he carries it or guards, to the right as he draws
+# back, past square as it lands and further on the way through.
+const HATCHET_CARRY=[Vector3(.40,-.80,-.08),Vector3(-.10,.30,-.95),Vector3(-.2,-.6,-.77),0.]
+const HATCHET_RAISED=[Vector3(.46,-.50,-.12),Vector3(-.12,.80,.58),Vector3(0,.6,-.8),-.61]
+const HATCHET_STRUCK=[Vector3(.38,-.58,-.33),Vector3(-.16,-.02,-.98),Vector3(0.,-.80,-.60),.17]
+const HATCHET_THROUGH=[Vector3(.46,-.62,-.32),Vector3(-.09,-.32,-.94),Vector3(.03,-.90,-.45),.52]
+const HATCHET_GUARD=[Vector3(.44,-.66,-.16),Vector3(-.50,.52,-.69),Vector3(-.6,-.2,-.77),0.]
+# Either spear follows the arm as the hatchet does: where the elbow is, which way the
+# forearm runs from it and which way the spear's underside faces, as the camera sees them,
+# then how far his body is turned to the left under the view. Carried low at his right
+# side with only its point showing, drawn back to his ribs as his body coils, driven
+# straight out to its point of impact, and held across his chest on guard.
+const SPEAR_CARRY=[Vector3(.461,-.680,.065),Vector3(-.096,-.388,-.917),Vector3(-.080,-.992,-.096),0.]
+const SPEAR_DRAWN=[Vector3(.499,-.554,.261),Vector3(-.133,-.256,-.957),Vector3(-.102,-.968,-.229),-.44]
+const SPEAR_THRUST=[Vector3(.372,-.399,-.417),Vector3(-.118,-.249,-.961),Vector3(-.099,-.966,-.238),.35]
+const SPEAR_GUARD=[Vector3(.334,-.485,-.403),Vector3(-.010,.821,-.571),Vector3(.071,.804,-.591),0.]
+# The Canopy Bow. Carried, it is where it was: out ahead on his left. At full draw the arrow on
+# it lies along the shot, which leaves straight out of his eyes, with its nock at his jaw under
+# his right eye, and his body has turned side-on to the shot as an archer stands (Mixamo's
+# Standing Draw Arrow). The bow leans further, top to his right, which takes the string
+# and the upper limb out of the middle of what he sees.
+const BOW_REST=[Vector3(-.30,-.21,-.64),Vector3(-.04,.53,-.27)]
+const BOW_ANCHOR=Vector3(.11,-.18,-.05)
+const BOW_LEAN=-.38
+const BOW_TURN=-1.40
 const BLOCK_COST=Gear.BASE["Block cost"]
 # Charges that allow shield protection read the equipped guard's leakage.
 var GUARD_LEAK:
@@ -63,8 +92,14 @@ var shots=[]
 var swing=0.
 # How far a chop has come down, from 0 to 1 and back
 var chop=0.
-# How far the hand has set a one-handed weapon for a blow, from 0 when it is only carried
+# How far the hands have set a weapon for a blow, from 0 when it is only carried
 var cocked=0.
+# How far his body has turned to the left under the view. It turns with a swing and is square otherwise.
+var turned=0.
+# How far the bow is drawn as the picture shows it. It follows the string back and eases home after a shot.
+var bent=0.
+# How far the weapon is lowered out of the way while he bandages himself
+var stowed=0.
 var view=Node3D.new()
 var models=[]
 var arms=preload("res://arms.gd").new()
@@ -99,16 +134,22 @@ func setup(game):
  g.cam.add_child(view)
  pose(0.)
 
+# Health a second, where you are standing now
+func recovering(): return HEALING*g.food.health_recovery()*(HOMELY if g.comfort.sitting else 1.)
 func max_health(): return BASE_HEALTH+g.food.total("health")
 func shield_id():
  return "" if g.inventory.off_hand_busy() else g.inventory.worn("Off hand")
 
 func guard_active(): return shield_id()!=""
-func guard_stats(): return Gear.STATS.get(shield_id(),Gear.BASE)
+func guard_stats():
+ var id=shield_id()
+ return Gear.BASE if id=="" else Gear.stats(id,g.inventory.level(id))
+# What the weapon in your hands does at its level
+func power(): return Gear.stat(WEAPONS[held].id,"Damage",g.inventory.level(WEAPONS[held].id))
 func block_cost(): return guard_stats()["Block cost"]
 func block_strength(): return guard_stats()["Block strength"]
 func parry_window(): return guard_stats()["Parry window"]
-func damage_reduction(): return Gear.protection(Gear.bonus(g.inventory,"Damage reduction"))
+func damage_reduction(): return Gear.protection(Gear.bonus(g.inventory,"Armor"))
 func shove_scale(): return 1.-Gear.bonus(g.inventory,"Knockback resist")*.01
 func has(id): return id=="cutter" or g.has_gear(id)
 
@@ -147,11 +188,13 @@ func tick(dt):
  since_hit+=dt
  if venom>0.: sicken(dt)
  health=min(health,max_health())
- if since_hit>8.: health=min(max_health(),health+dt*1.5*g.food.health_recovery())
+ if since_hit>8.: health=min(max_health(),health+dt*recovering())
+ g.healing.tick(dt)
+ g.comfort.tick(dt)
  if not g.diagnostic:
   # Both hands are busy while you work a carcass; Grader uses RMB to cycle modes
-  blocking=held!=3 and not g.building and not g.creatures.working and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-  if (held in MELEE or held==2) and not g.building and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): attack()
+  blocking=held!=3 and not g.healing.busy() and not g.building and not g.creatures.working and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+  if (held in MELEE or held in SLINGS) and not g.building and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): attack()
  if drawing:
   if blocking or g.building or g.creatures.working or held!=BOW: cancel_draw()
   else: tension=minf(1.,tension+dt/DRAW_TIME)
@@ -176,6 +219,7 @@ func dodge(way):
  dodge_dir=way.normalized() if way.length()>.01 else -g.aim
  g.stamina-=DODGE_COST
  dodging=DODGE_TIME
+ g.healing.cancel()
  dodge_wait=DODGE_TIME+.25
  g.creatures.sound("dodge")
  strike=-1.
@@ -226,32 +270,37 @@ static func heft(pose):
 func pose(dt):
  for i in WEAPONS.size(): models[i].visible=i==(0 if g.creatures.working else held) and not (g.building or g.mode in ["intro","menu"])
  var push=sin(swing*PI)
+ turned=0.
+ if held!=BOW: bent=0.
  view.position=Vector3(.33,-.3,-.52)
  view.rotation=Vector3(.04,.09,0)
  # How far the block is up. It only moves the picture: blocking and parrying count from the button.
  var up=arms.brace(dt)
  if held in [1,ALLOY_SPEAR]:
-  # Draw back, drive through the middle of the view, recover
+  # The arm leads and the spear follows it. Draw back, drive out to the point of impact, recover.
   var p=1.-swing if swing>0. else 0.
-  var out=-.22*sin(clampf(p/.18,0.,1.)*PI*.5) if p<.18 else lerpf(-.22,1.,smoothstep(.18,.33,p))*(1.-smoothstep(.5,1.,p))
-  var centre=clampf(out,0.,1.)
-  # Carry either spear low on the right. Angle upward into the original
-  # point of impact, leaving the butt below and beside the forearm.
-  view.rotation=Vector3(.155,.135,0.)
-  view.position=Vector3(.34,-.433,-.69)
+  var draw=sin(clampf(p/.18,0.,1.)*PI*.5)
+  var drive=smoothstep(.18,.33,p)
+  var back=smoothstep(.5,1.,p)
+  var arm=[]
+  for k in 3: arm.append(SPEAR_CARRY[k].lerp(SPEAR_DRAWN[k],draw).lerp(SPEAR_THRUST[k],drive).lerp(SPEAR_CARRY[k],back).lerp(SPEAR_GUARD[k],up))
+  # His body coils to the right as he draws back and comes round to the left behind the thrust
+  turned=lerpf(lerpf(lerpf(lerpf(SPEAR_CARRY[3],SPEAR_DRAWN[3],draw),SPEAR_THRUST[3],drive),SPEAR_CARRY[3],back),SPEAR_GUARD[3],up)
+  view.transform=arms.led(arm[0],arm[1],arm[2],arms.lance_grip(up),"lance",Vector3.DOWN)
+  # At full extension the tip is exactly on its usual point of impact, whichever spear it is
   var tip_length=1.43 if held==ALLOY_SPEAR else 1.415
-  var thrust=Vector3(.07,-.17,-.52)+(view.basis.z-Basis(Vector3.RIGHT,.05).z)*tip_length
-  view.position=view.position.lerp(thrust,centre)
-  view.position.z-=out*.5
-  view.position=view.position.lerp(Vector3(.12,-.12,-.75),up)
-  # The spear swings straight up, then tips over across the body
-  view.quaternion=view.quaternion.slerp(arms.UPRIGHT,arms.lift).slerp(arms.ACROSS,arms.tip)
-  # Pivot around the rear grip during the lift. At full extension the tip
-  # reaches its usual endpoint, and at full guard the shaft spans the chest.
-  models[held].position=-arms.REAR_GRIP*lerpf(1.-centre,1.,arms.lift)*(1.-arms.tip)
+  var full=arms.led(SPEAR_THRUST[0],SPEAR_THRUST[1],SPEAR_THRUST[2],arms.lance_grip(0.),"lance",Vector3.DOWN)
+  var impact=Vector3(.07,-.17,-1.02)+Basis(Vector3.RIGHT,.05)*(Vector3.FORWARD*tip_length)
+  view.position+=(impact-full*(Vector3.FORWARD*tip_length))*drive*(1.-back)*(1.-up)
+  models[held].position=Vector3.ZERO
  elif held==BOW:
-  view.position=Vector3(-.30,-.21,-.64).lerp(Vector3(-.15,-.162,-.86),tension)
-  view.rotation=Vector3(-.04,.53,-.27).lerp(Vector3(.016,.37,-.16),tension)
+  # He turns side-on as he draws: the bow arm goes out along the shot and the string comes back to his jaw
+  bent=tension if tension>bent else move_toward(bent,tension,dt*5.)
+  var ease=smoothstep(0.,1.,bent)
+  var lean=Basis(Vector3.BACK,BOW_LEAN)*Basis(Quaternion(Forge.aim(),Vector3.FORWARD))
+  var full=Transform3D(lean,BOW_ANCHOR-lean*Forge.nocked(1.))
+  view.transform=Transform3D(Basis.from_euler(BOW_REST[1]),BOW_REST[0]).interpolate_with(full,ease)
+  turned=BOW_TURN*ease
   view.rotation.z+=up*1.38
   view.position.y+=up*.09
  elif held in [HATCHET,MAUL]:
@@ -265,10 +314,12 @@ func pose(dt):
    var fall=pow(clampf((p-.31)/.19,0.,1.),1.7)
    var back=smoothstep(.62,1.,p)
    chop=fall*(1.-back)
-   view.position=MAUL_CARRY[0].lerp(MAUL_RAISED[0],rise).lerp(MAUL_STRUCK[0],fall).lerp(MAUL_CARRY[0],back)
-   view.quaternion=heft(MAUL_CARRY).slerp(heft(MAUL_RAISED),rise).slerp(heft(MAUL_STRUCK),fall).slerp(heft(MAUL_CARRY),back)
-   view.position=view.position.lerp(MAUL_GUARD[0],up)
-   view.quaternion=view.quaternion.slerp(heft(MAUL_GUARD),up)
+   var at=MAUL_CARRY[0].lerp(MAUL_RAISED[0],rise).lerp(MAUL_STRUCK[0],fall).lerp(MAUL_CARRY[0],back).lerp(MAUL_GUARD[0],up)
+   var way=heft(MAUL_CARRY).slerp(heft(MAUL_RAISED),rise).slerp(heft(MAUL_STRUCK),fall).slerp(heft(MAUL_CARRY),back).slerp(heft(MAUL_GUARD),up)
+   # His body turns under the view and carries the maul round with it
+   turned=lerpf(lerpf(lerpf(lerpf(MAUL_CARRY[3],MAUL_RAISED[3],rise),MAUL_STRUCK[3],fall),MAUL_CARRY[3],back),MAUL_GUARD[3],up)
+   view.position=arms.placed(at,turned)
+   view.quaternion=Quaternion(Vector3.UP,turned)*way
   else:
    # Up beside the head, down to land on the strike, on through, then back to his side
    var rise=sin(PI*.5*clampf(p/.30,0.,1.))
@@ -278,18 +329,26 @@ func pose(dt):
    var arm=[]
    for k in 3: arm.append(HATCHET_CARRY[k].lerp(HATCHET_RAISED[k],rise).lerp(HATCHET_STRUCK[k],fall).lerp(HATCHET_THROUGH[k],through).lerp(HATCHET_CARRY[k],back).lerp(HATCHET_GUARD[k],up))
    cocked=maxf(rise*(1.-back),up)
-   view.transform=arms.led(arm[0],arm[1],arm[2],cocked)
- elif held==THORN: Thorn.pose(view,swing,up)
- elif held==2:
+   # His body turns under the view and carries the arm round with it
+   turned=lerpf(lerpf(lerpf(lerpf(lerpf(HATCHET_CARRY[3],HATCHET_RAISED[3],rise),HATCHET_STRUCK[3],fall),HATCHET_THROUGH[3],through),HATCHET_CARRY[3],back),HATCHET_GUARD[3],up)
+   view.transform=arms.led(arms.placed(arm[0],turned),arms.spun(arm[1],turned),arms.spun(arm[2],turned),arms.helve_grip(cocked))
+ elif held==THORN:
+  var sweep=Thorn.pose(view,swing,up)
+  turned=sweep[0]
+  cocked=sweep[1]
+ elif held in SLINGS:
   view.position+=Vector3(-.08,.1,push*.18)
  elif held==3:
   view.rotation.x-=push*.58
   view.position.y-=push*.08
  else: view.position.y+=.1*up
  arms.follow(dt)
+ # Both hands are on the bandage, or held out to the fire: whatever he was holding drops out of the way
+ stowed=move_toward(stowed,1. if g.healing.busy() or g.comfort.sitting else 0.,dt*4.)
+ view.position.y-=smoothstep(0.,1.,stowed)*.75
 
 func attack():
- if cooldown>0. or blocking or g.creatures.working or dodging>0. or g.building: return false
+ if cooldown>0. or blocking or g.creatures.working or dodging>0. or g.building or g.healing.busy(): return false
  # With something over your face, every swing goes into getting it off
  if g.creatures.life.drape.rider():
   cooldown=.32
@@ -315,19 +374,19 @@ func attack():
   strike=MELEE[held].hit
   g.creatures.sound(g.creatures.weapon_voice.SWINGS[MELEE[held].by])
   return true
- if held==2:
+ if held in SLINGS:
   if g.bag[1]<1:
    cooldown=.9
    g.say("The sling needs stone. Mine a boulder with the cutter.",3.,"SUIT   /   TOOLS")
    return false
   g.trip.end_drive()
   g.bag[1]-=1
-  cooldown=Gear.STATS.sling["Attack delay"]
+  cooldown=Gear.STATS[WEAPONS[held].id]["Attack delay"]
   swing=1.
   var ball=g.world.orb(self,Vector3.ZERO,Vector3.ONE*.13,"9bb1bf")
   var dir=-g.cam.global_basis.z
   ball.position=to_local(g.cam.global_position)+dir*.5
-  shots.append({"node":ball,"by":"sling","damage":Gear.STATS.sling.Damage,"vel":dir*34.+Vector3.UP*.8,"life":2.5})
+  shots.append({"node":ball,"by":"sling","damage":power(),"vel":dir*34.+Vector3.UP*.8,"life":2.5})
   g.creatures.sound("sling")
   return true
  return false
@@ -340,7 +399,7 @@ func cancel_draw():
 
 func loose():
  if not drawing: return false
- var power=tension
+ var pull=tension
  cancel_draw()
  var stats=Gear.STATS.canopy_bow
  if held!=BOW or g.mode!="play" or blocking or g.building or g.creatures.working or dodging>0.: return false
@@ -349,6 +408,7 @@ func loose():
   return false
  var id=g.inventory.arrow_type()
  var ammo=Gear.ARROWS[id]
+ var step=g.inventory.level("canopy_bow")-1
  if not g.inventory.pay({id:1},"",0,true): return false
  g.stamina-=stats["Stamina cost"]
  cooldown=stats["Attack delay"]
@@ -356,8 +416,8 @@ func loose():
  var shaft=Forge.mount(self,id)
  shaft.position=to_local(g.cam.global_position)
  shaft.basis=Basis.looking_at(dir)*Basis(Vector3.RIGHT,-PI*.5)
- shots.append({"node":shaft,"by":"arrow","damage":roundi(lerpf(ammo.min,ammo.max,power)),
-  "vel":dir*lerpf(22.,54.,power)+Vector3.UP*.85,"life":3.})
+ shots.append({"node":shaft,"by":"arrow","damage":roundi(lerpf(ammo.min[step],ammo.max[step],pull)),
+  "vel":dir*lerpf(22.,54.,pull)+Vector3.UP*.85,"life":3.})
  g.creatures.sound("bow")
  return true
 
@@ -370,7 +430,7 @@ func land():
  strike=-1.
  if held not in MELEE: return null
  var hit=MELEE[held]
- var damage=Gear.STATS[WEAPONS[held].id].Damage
+ var damage=power()
  if held==THORN: return Thorn.land(self,hit,damage)
  var c=g.creatures.in_reach(hit.reach,.62)
  if c: g.creatures.hurt(c,damage,hit.by)
@@ -498,6 +558,8 @@ func down():
  g.elapsed=(floor(g.elapsed/g.Clock.DAY)+1.)*g.Clock.DAY
  g.warmth=80.
  health=30.
+ g.healing.fallen()
+ g.comfort.lost()
  g.stamina=g.food.max_stamina()
  since_hit=0.
  venom=0.

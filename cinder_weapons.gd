@@ -5,6 +5,10 @@ const Arms=preload("res://arms.gd")
 const TIP=Vector3(0,.627,.158)
 const LENGTH=.846
 
+# Where the string is held at this much of the draw, and which way the arrow lies on the bow
+static func nocked(power): return Vector3(.033,.093,TIP.z+.48*power)
+static func aim(): return Vector3(.017,.038,-1).normalized()
+
 static func mount(parent,id):
  var o=MeshInstance3D.new()
  o.mesh=PARTS.get_meta("parts")[id]
@@ -33,13 +37,13 @@ func setup(c):
  bend(0.,false)
 
 func bend(power,loaded,id="arrow"):
- var nock=Vector3(.033,.093,TIP.z+.48*power)
+ var nock=nocked(power)
  for i in 2:
   var arm=limbs[i]
   arm.basis=Basis(Vector3.BACK,PI if i==0 else 0.)*Basis(Vector3.RIGHT,.235*power)
   var d=arm.transform*TIP-nock
   strings[i].transform=Transform3D(Basis.looking_at(d.normalized(),Vector3.UP).scaled_local(Vector3(.49,.49,d.length())),nock)
- var direction=Vector3(.017,.038,-1).normalized()
+ var direction=aim()
  for key in arrows: arrows[key].visible=loaded and key==id
  arrows[id].transform=Transform3D(Basis.looking_at(direction)*Basis(Vector3.RIGHT,-PI*.5),nock+direction*LENGTH)
  return nock

@@ -113,7 +113,7 @@ static func verify(g):
  g.combat.tick(.5)
  assert(g.combat.health==40.)
  g.combat.tick(.5)
- assert(is_equal_approx(g.combat.health,40.9))
+ assert(is_equal_approx(g.combat.health,40.45))
  assert(inv.assign_key(9,"spore_tonic") and inv.use(inv.hotbar[9]))
  g.open_screen("pack")
  g.pack.tab=1

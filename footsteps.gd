@@ -76,6 +76,7 @@ func terrain(world,pos,wet):
   var water=tile.water[k]*(1.-maxf(f.x,f.y))+tile.water[k+wild.CELLS+2]*minf(f.x,f.y)+tile.water[side]*absf(f.x-f.y)
   if water>=.53: return "water"
   if water>.16 or wild.cap.discoveries.traction(wild,pos)<1.: return "mud"
+  if wild.index_at(p)==2: return "stone" if wild.flats.pan(p)>.5 else "dirt"
   var cover=tile.cover[roundi(uv.y)*(wild.CELLS+1)+roundi(uv.x)]
   return "grass" if cover.y>.55 else "dirt"
  var weights=world.land.weights(p)

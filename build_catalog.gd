@@ -25,7 +25,7 @@ const DETAILS={
  "slope_wall":"Left-hand sloped timber wall fill with outward rake overhang for gable ends.",
  "slope_wall_r":"Right-hand sloped timber wall fill with outward rake overhang for gable ends.",
  "stairs":"Connect two floors with a flight of timber steps.",
- "workbench":"Craft weapons, clothing and tool upgrades. Leave Build Mode and press E at the bench.",
+ "workbench":"Craft tools, simple weapons and hide clothing. Press E at the bench to use it, or to upgrade it for Capwood gear.",
  "heater":"Warm the area. Press E to cook roast capfruit, seared haunch or ember ribs.",
  "core":"Rescue Issa first. Place near a sheltered, heated bed and a workbench. Press E to manage.",
  "bed":"Lashed timber, a reed mattress and a hide cover. Rest after sunset or assign a resident at the Core.",

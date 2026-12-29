@@ -16,6 +16,13 @@ var filtered=[]
 var tabs=[]
 var action
 var close_button
+var upgrade_button
+# Looking at what the bench itself could become, in place of a recipe
+var improving=false
+# When the last piece of gear was made or raised. A double click must not also buy the next level
+var settled=-1000
+var made=""
+const SETTLE=600
 
 func setup(g):
  setup_grid(g,Rect2(99,205,592,315),Vector2(1152,664))
@@ -26,14 +33,24 @@ func setup(g):
  for i in groups.size():
   tabs.append(hit(99+i*width,147,width-7,44,browse.bind(groups[i])))
  close_button=hit(1050,69,125,45,game.resume_play)
+ upgrade_button=hit(842,69,196,45,improve)
  action=hit(751,516,396,53,craft)
 
 func open():
  show()
+ improving=false
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
  browse(category)
 
+func improve():
+ improving=not improving and not game.bench_upgrade().is_empty()
+ refresh()
+
+# The recipe on the right: the one picked, or the bench's own upgrade
+func shown(): return game.bench_upgrade() if improving else game.offer(game.RECIPES[selected])
+
 func browse(group):
+ improving=false
  category=group
  filtered.clear()
  for i in game.RECIPES.size():
@@ -47,6 +64,7 @@ func browse(group):
 func select(index):
  if index<0 or index>=game.RECIPES.size(): return
  selected=index
+ improving=false
  if index not in filtered: browse(game.RECIPES[index].get("group","Other"))
  reveal(filtered.find(index))
  refresh()
@@ -54,7 +72,8 @@ func select(index):
 func refresh():
  supply=game.inventory.stock()
  linked=not game.inventory.network().is_empty()
- action.disabled=not game.can_craft(game.RECIPES[selected])
+ upgrade_button.visible=not game.bench_upgrade().is_empty()
+ action.disabled=not game.can_craft(shown())
  action.mouse_default_cursor_shape=Control.CURSOR_ARROW if action.disabled else Control.CURSOR_POINTING_HAND
  sheet.queue_redraw()
  queue_redraw()
@@ -64,7 +83,13 @@ func pick(slot):
 
 func craft():
  if game.mode!="bench" or action.disabled: return false
- var result=game.craft_recipe(selected)
+ var id=shown().id
+ if id==made and shown().has("to") and Time.get_ticks_msec()-settled<SETTLE: return false
+ var result=game.upgrade_bench() if improving else game.craft_recipe(selected)
+ if improving and result: improving=false
+ if result:
+  made=id
+  settled=Time.get_ticks_msec()
  refresh()
  return result
 
@@ -99,8 +124,10 @@ func _draw():
  box(72,36,1136,648,Color("071925fb"))
  box(72,36,1136,2,LINE)
  box(72,36,146,3,ICE)
- tag(105,75,"FIELD GEAR    /    FABRICATION")
- text_at(102,117,"Workbench",37,WHITE,hud.bold)
+ var level=maxi(1,game.bench_level())
+ tag(105,75,"FABRICATION    /    LEVEL %d"%level)
+ text_at(102,117,game.builder.bench_model.NAMES[level-1],37,WHITE,hud.bold)
+ button(upgrade_button,"Upgrade bench",improving)
  button(close_button,"Close   ×")
  for i in tabs.size():
   var tab=tabs[i]
@@ -111,7 +138,7 @@ func _draw():
   text_at(tab.position.x,175,groups[i],18,ICE if active else WHITE,hud.bold,tab.size.x,HORIZONTAL_ALIGNMENT_CENTER)
  var keys="1–%d  SELECT     W / S  BROWSE     ENTER  CRAFT"%mini(9,game.RECIPES.size())
  tag(99,562,("WHEEL  SCROLL     " if bar.visible else "")+keys,DIM)
- details(game.RECIPES[selected])
+ details(shown())
  box(105,595,1070,1,LINE)
  if game.message_time>0. and (game.channel=="WORKBENCH" or game.channel=="MARA   /   SHIP AI"):
   tag(105,619,game.channel)
@@ -130,9 +157,8 @@ func draw_card(slot):
  var r=game.RECIPES[index]
  var x=b.position.x
  var y=b.position.y
- var active=index==selected
- var owned=not r.has("quantity") and game.inventory.has_item(r.id)
- var ready=game.can_craft(r)
+ var active=index==selected and not improving
+ var state=standing(r)
  var bg=Color("173e49" if active else "102735")
  canvas.draw_rect(b.get_rect(),Color("215062") if b.is_hovered() else bg)
  if active: canvas.draw_rect(b.get_rect().grow(-1),ICE,false,2.)
@@ -141,15 +167,23 @@ func draw_card(slot):
   canvas.draw_circle(Vector2(x+146,y+124),79,Color("081d2b"),true,-1,true)
   illustration(r.id,Vector2(x+146,y+124),1.52)
   text_at(x+5,y+246,r.name,22,WHITE,hud.bold,282,HORIZONTAL_ALIGNMENT_CENTER)
-  var state="Crafted" if owned else ("Ready to craft" if ready else ("Missing materials" if game.shut(r)=="" else game.shut(r)))
-  text_at(x+5,y+282,state,17,GOLD if owned else (ICE if ready else RED),hud.bold,282,HORIZONTAL_ALIGNMENT_CENTER)
+  text_at(x+5,y+282,state[0],17,state[1],hud.bold,282,HORIZONTAL_ALIGNMENT_CENTER)
   return
  canvas.draw_circle(Vector2(x+50,y+50),37,Color("081d2b"),true,-1,true)
  illustration(r.id,Vector2(x+50,y+50),.74)
  tag(x+99,y+25,"%d   /   %s"%[index+1,r.get("group","Other").to_upper()],DIM)
  text_at(x+98,y+54,r.name,18,WHITE,hud.bold,190)
- var status="Crafted" if owned else ("Ready to craft" if ready else ("Missing materials" if game.shut(r)=="" else game.shut(r)))
- text_at(x+99,y+80,status,15,GOLD if owned else (ICE if ready else RED),hud.bold)
+ text_at(x+99,y+80,state[0],15,state[1],hud.bold)
+ if game.owned(r): hud.pips(canvas,r.id,Vector2(x+50,y+87))
+
+# What a card says under the name, and its colour
+func standing(r):
+ var next=game.offer(r)
+ var ready=game.can_craft(next)
+ if next.has("to"): return ["Ready for level %d"%next.to if ready else "Level %d"%(next.to-1),ICE if ready else GOLD]
+ if game.owned(r): return ["Level %d"%game.inventory.level(r.id) if game.inventory.Gear.LEVELS.has(r.id) else "Crafted",GOLD]
+ if ready: return ["Ready to craft",ICE]
+ return ["Missing materials" if game.shut(r)=="" else game.shut(r),RED]
 
 func details(r):
  box(722,147,453,432,Color("0d2735"))
@@ -157,11 +191,25 @@ func details(r):
  draw_circle(Vector2(809,230),62,Color("081d2b"),true,-1,true)
  draw_arc(Vector2(809,230),62,0,TAU,64,LINE,1.5,true)
  illustration(r.id,Vector2(809,230),1.25)
- tag(891,190,r.get("group","Other").to_upper())
+ var Gear=game.inventory.Gear
+ var rising=r.has("to")
+ tag(891,190,r.get("group","Other").to_upper()+("   /   LEVEL %d TO %d"%[r.to-1,r.to] if rising else ""))
  text_at(890,222,r.name,24,WHITE,hud.bold,269)
- draw_multiline_string(hud.regular,Vector2(891,250),r.desc,HORIZONTAL_ALIGNMENT_LEFT,258,16,3,DIM)
+ if rising:
+  hud.pips(self,r.id,Vector2(809,281),1.3)
+  var gains=Gear.gains(r.id,r.to-1)
+  for i in gains.size():
+   var y=251+i*23
+   text_at(891,y,gains[i][0],16,DIM)
+   text_at(1000,y,Gear.value(gains[i][0],gains[i][1]),17,WHITE,hud.mono,66,HORIZONTAL_ALIGNMENT_RIGHT)
+   draw_colored_polygon(PackedVector2Array([Vector2(1080,y-11),Vector2(1088,y-6),Vector2(1080,y-1)]),GOLD)
+   text_at(1096,y,Gear.value(gains[i][0],gains[i][2]),17,ICE,hud.bold,60)
+ else:
+  if game.owned(r): hud.pips(self,r.id,Vector2(809,281),1.3)
+  draw_multiline_string(hud.regular,Vector2(891,250),game.inventory.info(r.id) if game.inventory.defs.has(r.id) else r.desc,HORIZONTAL_ALIGNMENT_LEFT,258,16,3,DIM)
  box(751,312,396,1,LINE)
- var owned=not r.has("quantity") and game.inventory.has_item(r.id)
+ var owned=game.owned(r) and not rising
+ var full=owned and Gear.LEVELS.has(r.id)
  tag(751,341,"MATERIALS USED" if owned else ("PACK + STORAGE" if linked else "MATERIALS"))
  if owned:
   text_at(1035,341,"COST",14,DIM,hud.mono,112,HORIZONTAL_ALIGNMENT_RIGHT)
@@ -188,11 +236,11 @@ func details(r):
     var value=[str(count),str(want),str(shortfall) if shortfall else "—"][i]
     text_at(921+i*79,y,value,18,RED if shortfall else (ICE if i==0 else WHITE),hud.mono,68,HORIZONTAL_ALIGNMENT_RIGHT)
   row+=1
- if owned: tag(751,495,"ALREADY CRAFTED",GOLD)
- elif game.shut(r)!="": tag(751,495,game.shut(r).to_upper()+" FIRST",RED)
+ if owned: tag(751,495,"HIGHEST LEVEL" if full else "ALREADY CRAFTED",GOLD)
+ elif game.shut(r)!="": tag(751,495,game.shut_text(r).to_upper(),RED)
  elif action.disabled: tag(751,495,"MISSING MATERIALS",RED)
  else: tag(751,495,"ALL MATERIALS AVAILABLE")
- button(action,"Crafted" if owned else "Craft",true)
+ button(action,("Level %d"%Gear.TOP if full else "Crafted") if owned else ("Upgrade to level %d"%r.to if rising else ("Upgrade" if improving else "Craft")),true)
 
 # Small vector equipment illustrations for the recipe list and inspection pane.
 func shape(coords,color):
@@ -206,6 +254,10 @@ func stroke(a,b,c,d,color,width=2.):
 const ItemIcons=preload("res://item_icons.gd")
 func illustration(id,p,s):
  if ItemIcons.draw(canvas,id,p,88.*s): return
+ if id in game.provisions.TONES:
+  game.provisions.icon(id,p,s*2.,canvas)
+  canvas.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+  return
  canvas.draw_set_transform(p,0,Vector2.ONE*s)
  match id:
   "filter_organ":

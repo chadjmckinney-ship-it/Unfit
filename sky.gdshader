@@ -1,4 +1,5 @@
 shader_type sky;
+uniform vec3 flats;
 uniform float day = 1.0;
 uniform float veil = 0.;
 uniform vec4 weather = vec4(0.0);
@@ -30,6 +31,7 @@ void sky(){
  vec3 col=mix(horizon,zenith,1.0-exp(-h*(4.0+clear*2.6)));
  vec2 p=d.xy*460.0;
  col+=smoothstep(.995,1.,hash(floor(p)))*(1.-smoothstep(.04,.25,length(fract(p)-.5)))*(.85-.78*day);
+ vec3 before_rings=col;
  vec3 axis=normalize(vec3(.30,.39,-1.));
  vec3 u=normalize(cross(axis,vec3(0,1,0)));
  vec3 v=cross(u,axis);
@@ -51,6 +53,7 @@ void sky(){
     if(abs(rr-1.79)>.033) col=mix(col,vec3(1.5,1.05,.73),dust*.84);
   }
  }
+ vec3 rings=col-before_rings;
  float moon=length(d-normalize(vec3(-.27,.29,-1.)));
  col+=vec3(.95,.76,.50)*(1.-smoothstep(.044,.046,moon));
  vec3 sun=normalize(vec3(-.75,.25,-1.));
@@ -107,6 +110,19 @@ void sky(){
   vec3 spores=mix(rim,vec3(.004,.009,.026),smoothstep(.0,.74,h)*(.62+.38*w));
   spores+=vec3(.075,.038,.011)*smoothstep(.48,.82,billow)*(1.-h);
   col=mix(col,spores,shadow);
+ }
+ if(flats.x>.001){
+  vec3 clear_sky=mix(vec3(1.33,.79,.53),vec3(.038,.196,.59),1.-exp(-h*9.));
+  clear_sky=mix(col,max(vec3(.0),mix(clear_sky,col,.13)+rings*.73),day);
+  float front=flats.y;
+  float mass=clamp(fb(cloud*.42+drift*.33)*1.45+thick*.37+w*.27-.48,0.,1.);
+  float shelf=smoothstep(.015,.088,h+.058*(mass-.5));
+  vec3 dark=mix(vec3(.006,.006,.021),vec3(.123,.102,.215),mass*mass);
+  dark+=.04*pow(wisps,3.)+flats.z*vec3(.028,.021,.061);
+  dark*=.22+1.14*fb(cloud*.49+drift*.6);
+  vec3 under=mix(vec3(.48,.22,.17),vec3(1.74,.71,.29),w)*(.2+.8*day);
+  vec3 storm_sky=mix(under,dark*(.37+.63*day),shelf);
+  col=mix(col,mix(clear_sky,storm_sky,front),flats.x);
  }
  COLOR=col;
 }

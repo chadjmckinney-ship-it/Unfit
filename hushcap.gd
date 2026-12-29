@@ -5,7 +5,7 @@ extends RefCounted
 
 const Body=preload("res://hushcap_body.gd")
 const HP=220.
-const SWING=48.
+const SWING=42.
 # The first hit on one that is still pretending
 const CAUGHT=3.
 const WALK=2.15
@@ -25,7 +25,7 @@ const OPENED=2.5
 # jump or dodge what comes along the ground. Then it has to pull that foot back out
 const LIFT=1.15
 const STUCK=1.5
-const STOMP=70.
+const STOMP=60.
 const CRUSH=1.0
 const TREMOR=25.
 const SHOCK=3.2

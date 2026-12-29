@@ -3,7 +3,6 @@ extends Node3D
 # The radio is a hint. Only physically bringing Issa to warmth releases the suit.
 enum { STRANDED, CARRYING, SAFE }
 const DISTRESS=Color("ffbb77")
-const TEAL=Color("74ffe1")
 const Pod=preload("res://escape_pod.gd")
 var game
 var w
@@ -165,47 +164,9 @@ func objective():
  if known(): return ["Rescue Issa","Reach the pod and press E to carry her"]
  return ["Follow the SOS "+w.layout.bearing(),"E to carry   /   Bring her to wreck heat"]
 
+# Only when the ground is running out. Where things are is the minimap's business
 func draw_navigation(h):
- var col=TEAL if w.rescued or remaining()>18. else DISTRESS
- h.panel(909,161,346,37,col)
- var t=game.trip
- var status="SUIT ONLINE" if w.rescued else "TETHER   %d / %d m"%[mini(int(w.TETHER),roundi(here().distance_to(w.WRECK))),int(w.TETHER)]
- if t.powered():
-  var fraction=1.
-  status="V   OVERDRIVE   READY"
-  if t.driving:
-   var left=t.active_until-game.elapsed
-   status="OVERDRIVE   "+h.clock(ceili(left))
-   fraction=left/t.DURATION
-   col=h.ORANGE if left<=15. else h.ICE
-  elif t.charge_left()>0.:
-   status="RECHARGING   "+h.clock(ceili(t.charge_left()))
-   fraction=1.-t.charge_left()/game.Clock.DAY
-   col=h.DIM
-  h.rect(926,191,215,3,Color("284857"))
-  h.rect(926,191,215*fraction,3,h.ICE if not t.driving else col)
- h.label(926,185,status,col)
- h.label(1168,185,"M  MAP",h.PALE)
  h.anchor_at(h.TOP,1.2)
  if w.rescued:
-  if w.margin(here())<12.: h.center(147,"World boundary   /   Turn inland",18,DISTRESS,h.bold)
- elif remaining()<18.:
-  h.center(147,"Crash tether   /   %d m remaining"%maxi(0,ceili(remaining())),18,DISTRESS,h.bold)
- var aim_at=pod.position
- var marker="ISSA" if known() else "SOS"
- if stage==CARRYING:
-  aim_at=warm_target()
-  marker="WRECK" if aim_at==game.WRECK_POS else "HEATER"
- elif stage==SAFE:
-  if chart.marks.compass(h,game.trip): return true
-  var route=game.trip.route()
-  if not route: return false
-  aim_at=Vector3(route.p.x,game.pos.y,route.p.y)
-  marker=route.label
- var diff=aim_at-game.pos
- var angle=atan2(game.aim.cross(Vector3.UP).dot(diff),game.aim.dot(diff))
- var x=clampf(640.+angle*270.,h.compass_min()+85,h.compass_max()-85)
- if diff.length()>3.5:
-  h.panel(x-85,72,170,32,DISTRESS)
-  h.txt(Vector2(x-85,94),("< " if angle<-.12 else "")+marker+" "+game.trip.distance_text(diff.length())+(" >" if angle>.12 else ""),16,DISTRESS,h.mono,HORIZONTAL_ALIGNMENT_CENTER,170)
- return true
+  if w.margin(here())<12.: h.outlined(Vector2(0,147),"World boundary   /   Turn inland",18,DISTRESS,h.bold,HORIZONTAL_ALIGNMENT_CENTER,1280)
+ elif remaining()<18.: h.outlined(Vector2(0,147),"Crash tether   /   %d m remaining"%maxi(0,ceili(remaining())),18,DISTRESS,h.bold,HORIZONTAL_ALIGNMENT_CENTER,1280)

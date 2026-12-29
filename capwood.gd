@@ -283,7 +283,7 @@ func nearby(g,reach:float,scan=false):
    var id=Vector2i(x,y)
    var tile=wild.tiles.get(id,wild.rim_tiles.get(id))
    if not tile: continue
-   var candidates=tile.crops+tile.get("deposits",[])+tile.get("blackstone",[])+tile.trees if scan else tile.crops
+   var candidates=tile.crops+tile.get("deposits",[])+tile.get("blackstone",[])+tile.trees+tile.get("minerals",[]) if scan else tile.crops
    for item in candidates:
     if item.taken: continue
     var diff=item.pos-g.pos

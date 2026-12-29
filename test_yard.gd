@@ -44,9 +44,9 @@ func locks():
  var recipe=g.RECIPES[g.RECIPES.find_custom(func(r): return r.id=="mothers_thorn")]
  empty_pack()
  g.inventory.give("heart_amber",2)
- g.inventory.give("cinderwood",6)
- g.inventory.give("mycelium_fiber",4)
- g.inventory.give("hull_alloy",3)
+ g.inventory.give("cinderwood",40)
+ g.inventory.give("mycelium_fiber",18)
+ g.inventory.give("hull_alloy",12)
  assert(not g.mother.won and g.shut(recipe)=="Beat Old Mother Cap" and not g.can_craft(recipe))
  var index=g.RECIPES.find(recipe)
  assert(not g.craft_recipe(index) and g.message.contains("Old Mother Cap") and g.inventory.stash("heart_amber")==2)

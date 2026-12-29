@@ -111,7 +111,8 @@ func mix(s,dt):
  targets.hiss=damp*pressure*(.22+.28*pressure)
  targets.creak=damp*(s.bloom.wind-.74*s.bloom.strength)*.53
  # The original storm wind still belongs to Cindercap.
- targets.wind=damp*s.bloom.wind*(.52+.14*sin(g.elapsed*1.71))
+ var flats=g.world.wilds.flats.weather
+ targets.wind=damp*(s.bloom.wind*(.52+.14*sin(g.elapsed*1.71))+flats.strength*(.17+flats.storm*.53))
  # Keep both recordings running. Crossfade through the porch mix without
  # restarting the drops or doubling their level. Allow a little rain through walls.
  var cover=1. if inside else (.57 if g.shelter.roof else 0.)
@@ -122,8 +123,9 @@ func mix(s,dt):
  targets.heater=s.zone*.54*(1.-smoothstep(1.,13.,g.pos.distance_to(heat.pos))) if heat else 0.
  targets.wreck=s.zone*damp*.55*(1.-smoothstep(3.,21.,wreck))
  if players.thunder.playing:
-  if s.zone<=0. or volume<=0.: players.thunder.stop()
-  targets.thunder=s.zone*(.23 if inside else .47)
+  var audible=maxf(s.zone,flats.strength)
+  if audible<=0. or volume<=0.: players.thunder.stop()
+  targets.thunder=audible*(.23 if inside else .47)
  else: targets.thunder=0.
 
 func quiet(muted):

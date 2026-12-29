@@ -15,7 +15,9 @@ float swell(vec2 p) {
  vec4 h=fract(sin(q)*43758.5);
  return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
 }
+#include "res://flats_ground.gdshaderinc"
 void vertex(){
+ actual=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
  local=(MODEL_MATRIX*vec4(VERTEX,1.)).xz+origin_offset;
 }
 void fragment(){
@@ -85,4 +87,7 @@ void fragment(){
   EMISSION=light*woodland*(1.-water)*(1.-smoothstep(12.,34.,length(VERTEX)));
  }
  ROUGHNESS=mix(1.,.24,water);
+ if(UV2.x>.015 && water<.45){
+  salt_ground(p,UV2,length(VERTEX),mat3(INV_VIEW_MATRIX)*(-VIEW),mat3(VIEW_MATRIX),ALBEDO,NORMAL,ROUGHNESS,EMISSION);
+ }
 }

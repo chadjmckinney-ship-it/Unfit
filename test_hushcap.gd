@@ -422,14 +422,14 @@ func luggage():
  var find=func(id): return g.RECIPES.find_custom(func(r): return r.id==id)
  var small=find.call("field_pack")
  var big=find.call("hushcap_pack")
- # The Basin's pack is what it always was, and needs nothing from here
- assert(g.RECIPES[small].cost==[0,0,4,1,0,4] and not g.RECIPES[small].has("parts"))
+ # The Basin's pack needs nothing from here
+ assert(g.RECIPES[small].cost==[0,0,16,4,0,16] and not g.RECIPES[small].has("parts"))
  assert(bag.worn("Pack")=="" and bag.max_kg()==300 and bag.slots.size()==24)
  var kept=[bag.slots.duplicate(true),g.bag.duplicate(),g.food.pantry.duplicate()]
  bag.slots=bag.empty(24)
  bag.publish()
  # One crown is not enough. Two are, and both go into it
- for x in [["hull_alloy",3],["hide",8],["silk_reed",4],["spore_leather",4],["hushcap_crown",1]]: bag.give(x[0],x[1])
+ for x in [["hull_alloy",12],["hide",34],["silk_reed",16],["spore_leather",12],["hushcap_crown",1]]: bag.give(x[0],x[1])
  assert(not g.can_craft(g.RECIPES[big]) and not g.craft_recipe(big))
  bag.give("hushcap_crown",1)
  assert(not bag.valid_slots([["hushcap_crown",21]],1,"pack") and not bag.valid_slots([["hushcap_crown",1]],1,"cupboard") and bag.valid_slots([["hushcap_crown",1]],1,"chest"))

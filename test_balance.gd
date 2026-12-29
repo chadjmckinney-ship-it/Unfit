@@ -6,11 +6,15 @@ const KITS={
  "spear and supper":[["seared","roast"],[]],
  "Basin gear":[["seared","ribs"],["hide_vest"]],
  "Scout":[["cinder_steak","hunter_stew"],["scout_hood","scout_vest","scout_legs","scout_boots"]],
- "Amberguard":[["cinder_steak","spore_ribs"],["amber_helm","amber_plate","amber_legs","amber_boots"]]}
+ "Amberguard":[["cinder_steak","spore_ribs"],["amber_helm","amber_plate","amber_legs","amber_boots"]],
+ "Amberguard at level 3":[["cinder_steak","spore_ribs"],["amber_helm","amber_plate","amber_legs","amber_boots"],3]}
 
 func survives(kit,amount):
  g.gear={}
- for id in KITS[kit][1]: g.gear[id]=true
+ g.inventory.levels={}
+ for id in KITS[kit][1]:
+  g.gear[id]=true
+  if KITS[kit].size()>2: g.inventory.levels[id]=KITS[kit][2]
  g.food.active=KITS[kit][0].map(func(id): return {"id":id,"left":900.})
  return ceili(g.combat.max_health()/(amount*(1.-g.combat.damage_reduction()*.01)))
 
@@ -54,13 +58,15 @@ func run(game,_home=null):
  var want=[
   ["spear and supper",b.BITE,3,5],["Basin gear",b.BITE,4,6],["unfed",b.BITE,2,2],
   ["Basin gear",g.strider.STOMP_DAMAGE,3,5],["Basin gear",g.strider.CHARGE_DAMAGE,3,4],
-  ["spear and supper",s.NIP,3,5],["Scout",s.NIP,7,10],["Amberguard",s.NIP,9,13],
-  ["spear and supper",s.maw.CHARGE,2,2],["Scout",s.maw.CHARGE,3,5],["Amberguard",s.maw.CHARGE,4,6],
+  ["spear and supper",s.NIP,3,5],["Scout",s.NIP,7,10],["Amberguard",s.NIP,7,10],
+  ["unfed",s.maw.CHARGE,1,1],["unfed",s.maw.SWIPE,1,1],["spear and supper",s.maw.CHARGE,2,2],["spear and supper",s.maw.SWIPE,2,2],["Amberguard",s.maw.SWIPE,4,6],["Scout",s.maw.CHARGE,3,5],["Amberguard",s.maw.CHARGE,4,6],
   ["spear and supper",s.hush.SWING,2,3],["Scout",s.hush.SWING,4,6],
   ["spear and supper",s.hush.STOMP,2,2],["Amberguard",s.hush.STOMP,3,5],
-  ["Scout",M.SLAM,3,5],["Amberguard",M.SLAM,4,6],["Amberguard",M.BLAST,3,5]]
+  ["Scout",M.SLAM,3,5],["Amberguard",M.SLAM,4,6],["Amberguard",M.BLAST,3,5],
+  ["Amberguard at level 3",s.NIP,8,12],["Amberguard at level 3",s.maw.CHARGE,4,6],["Amberguard at level 3",s.hush.STOMP,4,5],["Amberguard at level 3",M.SLAM,5,7]]
  for w in want:
   var n=survives(w[0],w[1])
+  print("%s  %d  ->  %d hits"%[w[0],w[1],n])
   assert(n>=w[2] and n<=w[3],"%s survives %d hits of %d, wanted %d to %d"%[w[0],n,w[1],w[2],w[3]])
  # Run from a Grimmaw in a straight line and it bites you. Keep dodging as it jumps and it doesn't
  g.gear={"spear":true}

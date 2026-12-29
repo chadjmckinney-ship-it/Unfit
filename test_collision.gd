@@ -552,6 +552,59 @@ static func verify_pads(g):
  assert(g.get_world_3d().direct_space_state.intersect_shape(stand).is_empty())
  b.remove_piece(disk)
 
+static func verify_flats(g):
+ var forms=load("res://flats_forms.gd").new()
+ forms.setup()
+ var row=Node3D.new()
+ g.world.add_child(row)
+ row.global_position=Vector3(0,500,0)
+ var keys=[0,1,2,3,"ironstone","iron_ore","clay","salt","seam0","seam1","seam2","seam3"]
+ for i in keys.size():
+  var body=StaticBody3D.new()
+  row.add_child(body)
+  body.transform=Transform3D(Basis(Vector3.UP,.29*i).scaled(Vector3.ONE*(.82+.045*i)),Vector3(i*13.,0.,0.))
+  g.world.SurfaceCollision.attach(body,g.world.surface_shape(forms.meshes[keys[i]]))
+ await g.get_tree().physics_frame
+ await g.get_tree().physics_frame
+ for i in keys.size():
+  var body=row.get_child(i)
+  var from=Vector3(0,2.,3.)
+  var miss=Vector3(2.2,2.2,3.)
+  var delta=Vector3.FORWARD*6.
+  if i<4:
+   # Both shoulders have solid tops. The lens sits in front of the hollow.
+   for x in [-2.68,2.68]:
+    var ground=Vector3(x,2.,0.)
+    var down=body.global_basis*Vector3.DOWN*4.
+    assert(ray(g,body.to_global(ground),down,1).get("collider")==body)
+    assert(ray(g,body.to_global(Vector3(x*1.78,2.,0.)),down,1).is_empty())
+   var mouth=body.to_global(Vector3(0,.76,3.))
+   var aim=body.global_basis*Vector3.FORWARD*6.
+   var stone_hit=ray(g,mouth,aim,1)
+   assert(stone_hit.get("collider")==body)
+   var lens=row.get_child(8+i)
+   var gem=ray(g,lens.to_global(Vector3(0,.76,3.)),lens.global_basis*Vector3.FORWARD*6.,1)
+   assert(gem.get("collider")==lens)
+   assert(lens.to_local(gem.position).z>body.to_local(stone_hit.position).z+.24)
+   var tip=forms.tip[i]
+   var high=Vector3(.39*tip.x,lerpf(1.21,tip.y,.83),3.)
+   var below=Vector3(tip.x,lerpf(1.21,tip.y,.54),3.)
+   assert(ray(g,body.to_global(high),body.global_basis*delta,1).get("collider")==body,str(i))
+   assert(ray(g,body.to_global(below),body.global_basis*delta,1).is_empty(),str(i))
+  if i>=8:
+   from.y=.72
+   miss=Vector3(0,1.5,3.)
+  elif i>=4:
+   from=Vector3(0,3,0)
+   miss=Vector3(2.9,3,0)
+   delta=Vector3.DOWN*5.
+  var hit=ray(g,body.to_global(from),body.global_basis*delta,1)
+  assert(hit.get("collider")==body,str(keys[i]))
+  assert(ray(g,body.to_global(miss),body.global_basis*delta,1).is_empty(),str(keys[i]))
+ row.queue_free()
+ await g.get_tree().physics_frame
+ print("PASS Glass Flats rotated swept blades, clear air below tips, four seams and ore, ironstone, clay and salt surfaces")
+
 static func verify_encounters(g):
  var row=g.world.group(g.world,Vector3(0,80,0))
  var fixtures=[]
@@ -719,6 +772,7 @@ static func verify(g):
  assert(g.diagnostic and g.builder.pieces.is_empty())
  var w=g.world
  var b=g.builder
+ await verify_flats(g)
  await verify_encounters(g)
  # Old wreck cylinders stopped the log at 5.58 m, above the right wing.
  var wing=ray(g,w.to_global(Vector3(-2.0674,8.,-5.00347)),Vector3.DOWN*10.,1)

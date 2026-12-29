@@ -3,8 +3,9 @@ extends SceneTree
 # Run:  godot --headless --path . -s art/bake_arms.gd
 func _init():
  # Weapon art uses the same vertex format and material indices as the gloves.
- var name_tag="cinder_weapons" if "--weapons" in OS.get_cmdline_user_args() else "arms"
- var source=OS.get_cmdline_user_args()[1] if name_tag=="cinder_weapons" else "res://art/arms.json"
+ var asked=OS.get_cmdline_user_args()
+ var name_tag="cinder_weapons" if "--weapons" in asked else ("capwood_sling" if "--sling" in asked else "arms")
+ var source="res://art/arms.json" if name_tag=="arms" else asked[1]
  var all=JSON.parse_string(FileAccess.get_file_as_string(source))
  var out=Resource.new()
  var parts={}

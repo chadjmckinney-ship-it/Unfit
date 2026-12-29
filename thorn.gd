@@ -5,12 +5,18 @@ const ID="mothers_thorn"
 # How far round to each side it bites, as the cosine of the angle
 const WIDE=.34
 const GIRTH={"hushcap":.55,"ambermaw":.55,"shardback":.25,"lanternback":.35}
-# Where the shaft points, which way the blade hooks off it, and where your right hand is, all in camera space
-const CARRY=[Vector3(.16,.80,-.58),Vector3(-.72,0.,-.70),Vector3(.30,-.62,-.50)]
-const WOUND=[Vector3(.60,.20,-.78),Vector3(-.76,.05,-.65),Vector3(.30,-.33,-.44)]
-const THROUGH=[Vector3(-.02,-.10,-1.),Vector3(-1.,.06,0.),Vector3(.10,-.26,-.55)]
-const PAST=[Vector3(-.86,-.02,-.52),Vector3(-.52,.05,.86),Vector3(.04,-.29,-.56)]
-const GUARD=[Vector3(-.90,.40,-.18),Vector3(-.10,.22,-.97),Vector3(.30,-.27,-.56)]
+# A right-hander's scythe: the left hand holds the end of the shaft and the right hand is
+# further up it, toward the blade. His body does the sweeping: it turns under a still head,
+# to the right to wind up and to the left to follow through, and the arms ride on it. While
+# he only carries it or holds it on guard he faces where he looks. Where the shaft points,
+# which way the blade hooks off it and where the left hand is, all in camera space, then how
+# far his body is turned to the left under the view. The hands were put where a body turned
+# that far carries them, and the scythe follows the hands.
+const CARRY=[Vector3(.49,.17,-.85),Vector3(-.81,-.25,-.52),Vector3(.05,-.72,-.15),0.]
+const WOUND=[Vector3(.94,.34,-.08),Vector3(-.09,0.,-1.),Vector3(.25,-.66,.07),-1.13]
+const THROUGH=[Vector3(.26,.09,-.96),Vector3(-.95,-.17,-.27),Vector3(.10,-.48,-.28),0.]
+const PAST=[Vector3(-.57,.09,-.82),Vector3(-.80,-.26,.54),Vector3(-.28,-.48,-.10),1.13]
+const GUARD=[Vector3(.56,.50,-.66),Vector3(-.82,.22,-.52),Vector3(.15,-.56,-.18),0.]
 
 static func mount(parent):
  var o=LF.show(ID)
@@ -22,20 +28,26 @@ static func way(key):
  var x=(-key[1]+y*key[1].dot(y)).normalized()
  return Basis(x,y,x.cross(y)).get_rotation_quaternion()
 
-# Wind up to the right, take it across, let it run out to the left, bring it home. swing runs from 1 to 0
+# Wind up to the right, take it across, let it run out to the left, bring it home. swing runs from 1 to 0.
+# Gives back how far the body has turned with it, and how far the hands have set for the cut.
 static func pose(view,swing,up):
  var p=1.-swing if swing>0. else 1.
  var turn=way(CARRY)
  var at=CARRY[2]
- for leg in [[WOUND,0.,.27],[THROUGH,.27,.42],[PAST,.42,.58],[CARRY,.64,1.]]:
+ var body=CARRY[3]
+ var cut=0.
+ for leg in [[WOUND,0.,.27,0.],[THROUGH,.27,.42,1.],[PAST,.42,.58,1.],[CARRY,.64,1.,0.]]:
   var t=clampf((p-leg[1])/(leg[2]-leg[1]),0.,1.)
   if leg[1]==.27: t*=t
   elif leg[1]==.42: t=1.-(1.-t)*(1.-t)
   else: t=smoothstep(0.,1.,t)
   turn=turn.slerp(way(leg[0]),t)
   at=at.lerp(leg[0][2],t)
+  body=lerpf(body,leg[0][3],t)
+  cut=lerpf(cut,leg[3],t)
  view.quaternion=turn.slerp(way(GUARD),up)
  view.position=at.lerp(GUARD[2],up)
+ return [lerpf(body,GUARD[3],up),cut*(1.-up)]
 
 # Everything within its arc, nearest first
 static func caught(g,reach):

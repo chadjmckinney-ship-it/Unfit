@@ -36,12 +36,14 @@ var peak=CylinderMesh.new()
 var leaf=SphereMesh.new()
 var indices=PackedInt32Array()
 var chunks_built=0 # Also invalidates cached navigation when a streamed obstacle changes.
+var flats=load("res://glass_flats.gd").new()
 var cap=preload("res://capwood.gd").new()
 
 func setup(basin):
  w=basin
  layout=w.layout
  cap.setup(w)
+ flats.setup(self)
  first_cell=cell(layout.station)
  site_seed=layout.stream(59731)
  scenery_seed=layout.stream(1091)
@@ -52,7 +54,8 @@ func setup(basin):
  detail.frequency=.008
  detail.fractal_octaves=2
  distress.generate(self)
- surface.shader=preload("res://wilds.gdshader")
+ surface.shader=load("res://wilds.gdshader")
+ surface.set_shader_parameter("ripple_angle",flats.wind)
  if DisplayServer.get_name()!="headless": surface.set_shader_parameter("hyphae",w.relief_texture())
  w.Surfaces.bind_material(surface,w.Surfaces.SOIL)
  surface.set_shader_parameter("coastal",layout.generator>=2)
@@ -99,7 +102,7 @@ func extend_horizon():
     if layout.terrain:
      var p=at+off
      var geo=layout.terrain.sample(p)
-     h=natural_height(p,maxf(absf(p.x),absf(p.y))-430.,geo.x)
+     h=natural_height(p,maxf(absf(p.x),absf(p.y))-430.,geo)
      var mix=layout.terrain.blend(p,geo)
      color=Geo.tint(mix,SOIL).lerp(Geo.tint(mix,CANOPY),.5)
      color.a=1.-geo.z
@@ -138,7 +141,9 @@ func index_at(p:Vector2)->int:
  return region
 
 func zone_at(p:Vector2)->int:
- if index_at(p)==1: return int(cap.field(self,p).y>=.5)
+ var region=index_at(p)
+ if region==2: return int(flats.pan(p)>=.5)
+ if region==1: return int(cap.field(self,p).y>=.5)
  return generic_zone(p)
 
 func generic_zone(p:Vector2)->int:
@@ -168,7 +173,7 @@ func wetness(p:Vector2,water:float)->float:
 func raw(p:Vector2)->float:
  var edge=maxf(absf(p.x),absf(p.y))-430.
  if edge<=0.: return 8.
- if layout.terrain: return natural_height(p,edge,layout.terrain.sample(p).x)
+ if layout.terrain: return natural_height(p,edge,layout.terrain.sample(p))
  var large=macro.get_noise_2d(p.x,p.y)
  var small=detail.get_noise_2d(p.x,p.y)
  var ridges=macro.get_noise_2d(p.x-4100.,p.y+7650.)
@@ -190,12 +195,18 @@ func raw(p:Vector2)->float:
  if along>720.: pass_width=maxf(pass_width,smoothstep(720.,840.,along))
  return 8.+h*smoothstep(0.,190.,edge)*pass_width
 
-func natural_height(p:Vector2,edge:float,h:float)->float:
+func natural_height(p:Vector2,edge:float,geo:Vector4)->float:
+ var h=geo.x
+ if geo.y>.03 and edge>1800.:
+  var amount=flats.weight(layout,p,geo)
+  if amount>.02: h+=flats.height(p,amount,flats.pan(p))
  var point=lookup(cell(p))
  if point:
   var d=p.distance_to(point.p)
   if d<50. and (layout.generator>=4 or point.p!=layout.station):
-   h=lerpf(layout.terrain.sample(point.p).x,h,smoothstep(24.,50.,d))
+   var plateau=smoothstep(24.,50.,d)
+   if point.get("keeper",false) and point.get("region",0)==2: plateau=smoothstep(36.,50.,d)
+   h=lerpf(layout.terrain.sample(point.p).x,h,plateau)
  if layout.generator>=4: return lerpf(8.,h,smoothstep(0.,190.,edge))
  var along=p.dot(layout.pass_axis)
  var pass_blend=1.-smoothstep(10.,82.,absf(p.cross(layout.pass_axis)))
@@ -302,6 +313,8 @@ func generate(id):
  chunks_built+=1
  var verts=PackedVector3Array()
  var colors=PackedColorArray()
+ var desert=PackedVector2Array()
+ var has_flats=false
  var cover=PackedVector2Array()
  var water_mask=PackedFloat32Array()
  var normals=PackedVector3Array()
@@ -311,24 +324,29 @@ func generate(id):
    var offset=Vector2(i,j)*STEP-Vector2.ONE*HALF
    var p=at+offset
    var geo=layout.terrain.sample(p) if layout.terrain else Vector4.ZERO
-   var h=natural_height(p,maxf(absf(p.x),absf(p.y))-430.,geo.x) if layout.terrain else raw(p)
+   var h=natural_height(p,maxf(absf(p.x),absf(p.y))-430.,geo) if layout.terrain else raw(p)
    var tone=clampf(.5+macro.get_noise_2d(p.x+3210.,p.y-7410.)*2.+.4*detail.get_noise_2d(p.x,p.y),0.,1.)
    var tint:Color
    var forest=0.
+   var arid=0.
    if layout.terrain:
     var weights=layout.terrain.blend(p,geo)
     forest=weights.x
+    arid=weights.y*(1.-smoothstep(.02,.24,geo.z))
     tint=Geo.tint(weights,SOIL).lerp(Geo.tint(weights,CANOPY),tone)
     tint=tint.lerp(Color("e3edf7"),smoothstep(185.,304.,h)*.86*(weights.w if layout.generator>=3 else 1.))
    else:
     var b=index_at(p)
     forest=float(b==1)
+    arid=float(b==2)
     geo=Vector4(64.,0.,layout.water(p),0.)
     tint=Color(COLORS[b][0]).lerp(Color(COLORS[b][1]),tone)
    tint=tint.lerp(Color("72576a"),1.-smoothstep(0.,65.,maxf(absf(p.x),absf(p.y))-430.))
    var garden=cap.habitat.garden(p,geo) if forest>0. else 0.
    var pool=pool_at(p,forest,garden)
    var water=wetness(p,maxf(geo.z,pool))
+   has_flats=has_flats or arid>.34
+   desert.append(Vector2(arid,flats.pan(p) if arid>.001 else 0.))
    cover.append(Vector2(forest,garden))
    water_mask.append(water)
    tint=tint.lerp(Color("2096af"),water)
@@ -347,6 +365,7 @@ func generate(id):
  arr[Mesh.ARRAY_NORMAL]=normals
  arr[Mesh.ARRAY_COLOR]=colors
  arr[Mesh.ARRAY_TEX_UV]=cover
+ arr[Mesh.ARRAY_TEX_UV2]=desert
  arr[Mesh.ARRAY_INDEX]=indices
  var mesh=ArrayMesh.new()
  mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
@@ -369,6 +388,7 @@ func generate(id):
  cap.understory(self,id,at,data)
  cap.discoveries.scatter(self,id,data)
  cap.apply_harvest(self,data)
+ if has_flats: flats.scatter(self,id,at,data)
  if distress.cells.has(id):
   preload("res://distress_sites.gd").build(self,data,at,distress.cells[id])
 
@@ -487,12 +507,12 @@ func scenery(id,at,data,body,verts):
    instance(batch,leaf,"58cbcc",.32,loc+Vector3.UP*h*.44,Vector3(2.5,.55,2.5))
    obstacle(data,body,loc,h*.56,1.)
   else:
-   var ice=b==4
    var scale=r.randf_range(.8,2.8)
-   var tint="a3c7ec" if ice else "54bdcc"
-   if ice: h*=1.65
+   if b==2: continue # Keep the old scenery random stream intact.
+   var tint="a3c7ec"
+   h*=1.65
    instance(batch,peak,tint,.13,loc+Vector3.UP*(h*.5-1.),Vector3(scale,h+3.,scale*.79),a)
-   instance(batch,peak,"f6e4b4" if not ice else "aaa5e7",.36,loc+Vector3.UP*h*.7,Vector3(scale*.64,h*.08,scale*.57),a)
+   instance(batch,peak,"aaa5e7",.36,loc+Vector3.UP*h*.7,Vector3(scale*.64,h*.08,scale*.57),a)
    obstacle(data,body,loc,h,scale*.9)
  for i in 165:
   var q=Vector2(r.randf_range(-85.,85.),r.randf_range(-85.,85.))
@@ -504,7 +524,7 @@ func scenery(id,at,data,body,verts):
   var a=r.randf()*TAU
   var scale=r.randf_range(.35,1.55)
   var kind=layout.terrain.cover(layout.terrain.blend(p,geo),r.randf()) if layout.terrain else region
-  if kind==1: continue
+  if kind in [1,2]: continue
   var tint=tint_for_brush(kind)
   for j in 3:
    var side=Vector3.RIGHT.rotated(Vector3.UP,a+j*TAU/3.)

@@ -441,6 +441,7 @@ func apply_prefs():
   var audio=game.weather.audio
   audio.volume=clampf(float(prefs.get_value("audio","ambience",.72)),0.,1.)
   audio.score.volume=clampf(float(prefs.get_value("audio","music",audio.score.DEFAULT_VOLUME)),0.,1.)
+ game.hud.minimap.shown=bool(prefs.get_value("video","minimap",true))
  sensitivity=clampf(float(prefs.get_value("controls","sensitivity",1.)),.25,3.)
  inverted=bool(prefs.get_value("controls","invert",false))
  var full=prefs.get_value("video","fullscreen",false)
@@ -456,6 +457,11 @@ func change(section,key,value):
  var saved=prefs.save(store.CONFIG)==OK
  if not saved and is_instance_valid(notice): notice.text="Could not save settings to disk."
  return saved
+
+func show_minimap(on):
+ game.hud.minimap.shown=on
+ prefs.set_value("video","minimap",on)
+ prefs.save(store.CONFIG)
 
 func fullscreen():
  var full=not prefs.get_value("video","fullscreen",false)
@@ -550,11 +556,11 @@ func toggle_y():
 func controls():
  start_page("controls")
  heading("SYSTEM   /   KEYBOARD & MOUSE","Controls")
- var keys=["WASD  /  Mouse","Shift  /  Space  /  V","Left mouse","E  /  R","Tab  /  Shift-click","1–9, 0  /  Right mouse  + Space","Q  /  F  /  M","B  /  Tab  /  1–8","R or scroll  /  Alt","Left  /  Right mouse","F5  /  F11","Esc"]
- var desc=["Move and look","Sprint  /  Jump  /  Emergency overdrive","Hold to cut or mine  /  Attack","Gather, use or cook  /  Rest","Open pack  /  Transfer stack","Use toolbar  /  Hold to block  + Dodge","Scan  /  Lamp  /  Map and pins","Build mode  /  Catalog  /  Piece","Rotate  /  Free placement","Place  /  Dismantle while building","Save game  /  Toggle fullscreen","Close current screen or pause"]
+ var keys=["WASD  /  Mouse","Shift  /  Space  /  V","Left mouse","E  /  R  /  X","Tab  /  Shift, Ctrl-click","Z  /  C  /  T","1–9, 0  /  Right mouse  + Space","Q  /  F  /  M  /  N","B  /  Tab  /  1–8","R or scroll  /  Alt","Left  /  Right mouse","F5  /  F11","Esc"]
+ var desc=["Move and look","Sprint  /  Jump  /  Emergency overdrive","Hold to cut or mine  /  Attack","Gather, use or cook  /  Rest  /  Sit by a fire","Open pack  /  Transfer, split stack","Eat and drink  /  Bandage  /  Health drink","Use toolbar  /  Hold to block  + Dodge","Scan  /  Lamp  /  Map and pins  /  Minimap","Build mode  /  Catalog  /  Piece","Rotate  /  Free placement","Place  /  Dismantle while building","Save game  /  Toggle fullscreen","Close current screen or pause"]
  for i in keys.size():
-  words(keys[i],292,197+i*29,251,17,ICE,game.hud.mono)
-  words(desc[i],572,194+i*29,417,18)
+  words(keys[i],292,197+i*27,251,17,ICE,game.hud.mono)
+  words(desc[i],572,194+i*27,417,18)
  button("Back",292,562,148,48,back)
 
 func _process(dt):

@@ -13,6 +13,7 @@ const BACKED=11.
 # Whole resin stops this much of a hit. It breaks a third at a time, and this many hits break a third.
 const STOPS=.9
 const HITS=4
+# Either of these kills you on an empty stomach with no armor (60 health). A meal gets you through one.
 const CHARGE=62.
 const SPEED=8.
 const FAR=14.
@@ -24,7 +25,7 @@ const SET=.2
 # How much of a charge gets through a block, and how fast it shoves you back: about 3 m
 const LEAK=.25
 const SHOVED=12.
-const SWIPE=42.
+const SWIPE=60.
 const SWIPE_TELL=.6
 const SWIPE_REACH=3.8
 const STUNNED=3.5

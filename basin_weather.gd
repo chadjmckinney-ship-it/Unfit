@@ -152,6 +152,8 @@ func tick(dt):
  var cap=w.wilds.cap
  veil.tick(g,dt)
  cap.tick(g,dt,self)
+ var flats=w.wilds.flats.weather
+ flats.tick(self,dt)
  if DisplayServer.get_name()=="headless": return
  # A retreat can end the encounter outside the streamed forest.
  audio.score.tick(g.get("mother"),dt)
@@ -161,10 +163,10 @@ func tick(dt):
  w.sync_landscape_origin()
  # His storm reaches past the Basin and the Capwood, so it keeps this running out on the Flats
  var squall=g.stormback.gloom
- if zone==0. and previous_zone==0. and cap.density==0. and squall<=0.: return
+ if zone==0. and previous_zone==0. and cap.density==0. and squall<=0. and flats.strength<=0.: return
  var basin_update=zone>0. or previous_zone<0. or w.inside_basin
  if (zone>0.)!=w.inside_basin: w.apply_lighting(w.quality,zone>0.)
- previous_zone=zone+cap.density+squall
+ previous_zone=zone+cap.density+squall+flats.strength
  var t=g.elapsed
  var sun=g.day
  var shade=maxf((cloud-.08)*zone,squall*.92)
@@ -215,6 +217,7 @@ func tick(dt):
   cap.material.set_shader_parameter("daylight",sun)
  bloom.apply(self)
  veil.apply(w,sun,t)
+ flats.apply(self)
  var sky=w.sky_mat
  sky.set_shader_parameter("weather",Vector4(shade,maxf(flash,g.stormback.glare),aurora,meteors))
  sky.set_shader_parameter("clock",fposmod(t,86400.))

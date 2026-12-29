@@ -8,7 +8,7 @@ const DIM=Color("abc4cd")
 const RED=Color("ff947c")
 const DARK=Color("071c25")
 const LINE=Color("284854")
-const TONES={"capfruit":"ffac53","reed_heart":"c1ef80","emberroot":"ff7554","coffee":"f4ca98","juice":"ffad49","roast":"ffb866","broth":"d7e589","mash":"ff8b52","stew":"ffc574","seared":"ed9176","ribs":"ff966b","haunch":"ee9a86","antivenom":"c6e04f"}
+const TONES={"capfruit":"ffac53","reed_heart":"c1ef80","emberroot":"ff7554","coffee":"f4ca98","juice":"ffad49","roast":"ffb866","broth":"d7e589","mash":"ff8b52","stew":"ffc574","seared":"ed9176","ribs":"ff966b","haunch":"ee9a86","antivenom":"c6e04f","bandage":"f0dfc4","health_drink":"ff6a4d"}
 var pantry
 var cooking=false
 var linked=false
@@ -175,8 +175,8 @@ func draw_details(d):
     text_at(733,y,recipe.name,19,WHITE,hud.bold)
     y+=32
  else:
-  tag(733,285,"EFFECTS    /    %d MIN"%roundi(pantry.lasts(d)/60.))
-  var effects=pantry.effects(d)
+  tag(733,285,"EFFECTS    /    %d MIN"%roundi(pantry.lasts(d)/60.) if d.secs>0. else "EFFECTS")
+  var effects=pantry.effects(d) if d.secs>0. else [pantry.effect_text(d)]
   if pantry.meal_healing(d)>0.:
    text_at(733,313,", ".join(effects.slice(0,2)),18)
    text_at(733,338,effects[2],17,ICE)
@@ -186,7 +186,8 @@ func draw_details(d):
   else:
    tag(733,376,"MEAL STATUS")
    var description="Either food slot accepts any dish."
-   if pantry.is_drink(d.id): description="Replaces your current drink."
+   if d.secs<=0.: description="Takes no food or drink slot."
+   elif pantry.is_drink(d.id): description="Replaces your current drink."
    elif pantry.active.any(func(m): return m.id==d.id): description="Eating again refreshes the timer."
    draw_multiline_string(hud.regular,Vector2(733,405),description,HORIZONTAL_ALIGNMENT_LEFT,369,18,2,WHITE)
  var reason=blocked(d)
@@ -269,6 +270,29 @@ func icon(id,p,s,target=self):
    target.draw_colored_polygon(PackedVector2Array([Vector2(-6.5,-1),Vector2(6.5,-1),Vector2(6.5,10.5),Vector2(4.2,13.4),Vector2(-4.2,13.4),Vector2(-6.5,10.5)]),edge)
    target.draw_colored_polygon(PackedVector2Array([Vector2(-6.5,-1),Vector2(3,-1),Vector2(3,12),Vector2(-4.2,13.4),Vector2(-6.5,10.5)]),tint)
    target.draw_line(Vector2(-4,1),Vector2(-4,9),lit,1.8,true)
+  "bandage":
+   # A roll of woven reed with its end hanging loose, until it has a painting of its own
+   target.draw_colored_polygon(PackedVector2Array([Vector2(-3,8),Vector2(14,8),Vector2(16,14),Vector2(0,14.5)]),edge)
+   target.draw_colored_polygon(PackedVector2Array([Vector2(-4,-12),Vector2(8,-12),Vector2(8,11),Vector2(-4,11)]),tint)
+   target.draw_set_transform(p+Vector2(8,-.5)*s,0,Vector2(s*.5,s))
+   target.draw_circle(Vector2.ZERO,11.5,tint.darkened(.16),true,-1,true)
+   target.draw_set_transform(p+Vector2(-4,-.5)*s,0,Vector2(s*.5,s))
+   target.draw_circle(Vector2.ZERO,11.5,lit,true,-1,true)
+   for r in [8.5,5.5,2.5]: target.draw_arc(Vector2.ZERO,r,0,TAU,24,edge,1.5,true)
+   target.draw_set_transform(p,0,Vector2.ONE*s)
+   for y in [-6.,0.,6.]: target.draw_line(Vector2(3,y),Vector2(12,y),tint.darkened(.22),1.1,true)
+   target.draw_rect(Rect2(5,-3,3.4,6),Color("e0503f"))
+   target.draw_rect(Rect2(3.7,-1.7,6,3.4),Color("e0503f"))
+  "health_drink":
+   # A round flask of red amber
+   target.draw_rect(Rect2(-4,-18,8,5),Color("8a5a3c"))
+   target.draw_rect(Rect2(-3.4,-13,6.8,8),Color("a9cfcf"))
+   target.draw_circle(Vector2(0,4),11.5,Color("a9cfcf"),true,-1,true)
+   target.draw_circle(Vector2(0,4),10,edge,true,-1,true)
+   target.draw_circle(Vector2(-1,3.4),8.6,tint,true,-1,true)
+   target.draw_rect(Rect2(-1.8,-1.5,3.6,11),Color("fff0dc"))
+   target.draw_rect(Rect2(-5.5,2.2,11,3.6),Color("fff0dc"))
+   target.draw_arc(Vector2(0,4),8.6,PI*.95,PI*1.3,10,lit,1.8,true)
   "juice":
    target.draw_rect(Rect2(-5,-16,10,4),Color("65cdb4"))
    target.draw_colored_polygon(PackedVector2Array([Vector2(-4,-12),Vector2(4,-12),Vector2(4,-8),Vector2(10,-3),Vector2(10,11),Vector2(7,14),Vector2(-7,14),Vector2(-10,11),Vector2(-10,-3),Vector2(-4,-8)]),Color("b5dde0"))

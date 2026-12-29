@@ -57,7 +57,7 @@ func run(game,home):
  beasts.met=true
 
  # Crafting spends materials and nothing else
- g.bag=[3,6,3,4,2,0]
+ g.bag=[20,13,12,4,2,0]
  assert(not fight.has("spear"))
  fight.select(1)
  assert(fight.held==0)
@@ -69,7 +69,7 @@ func run(game,home):
  g.gear.hide_vest=true
  fight.health=60.
  fight.take(20.,g.pos+Vector3.FORWARD)
- assert(fight.health==44.)
+ assert(fight.health==41.)
  g.gear.erase("hide_vest")
 
  # Fleetling: a walking human runs it down, spear finishes it

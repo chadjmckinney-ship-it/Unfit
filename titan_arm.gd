@@ -17,7 +17,12 @@ const FOLDS=[90.,110.,80.]
 # in the hands at rest (haft) than as the blow lands (haft_blow). A one-handed helve
 # hangs square to the forearm while it is only carried (helve). Set for a blow it lies
 # so that, with the wrist straight, its head sits 30 degrees above the forearm (helve_blow).
-const WRAPS={"carry":[POLE,SLANT],"haft":[.034,.6],"haft_blow":[.034,1.],"helve":[.036,-.12],"helve_blow":[.036,.87]}
+# A scythe's snath is thin. The right hand, up the shaft, holds it squarer carried (snath)
+# than through the cut (snath_blow). The left hand, on its end, is the other way about (butt).
+# A spear held in one hand lies in the fist as a helve set for a blow does, its point 30
+# degrees above the forearm (lance). Across the body on guard it lies square (lance_blow).
+# The rear hand on a pole holds it the same way (rear).
+const WRAPS={"carry":[POLE,SLANT],"haft":[.034,.6],"haft_blow":[.034,1.],"helve":[.036,-.12],"helve_blow":[.036,.87],"snath":[.022,.5],"snath_blow":[.022,.65],"butt":[.022,.8],"butt_blow":[.022,.65],"lance":[.027,.87],"lance_blow":[.027,-.12],"rear":[POLE,.87]}
 static var skin_material
 var surface=MeshInstance3D.new()
 var rest
@@ -66,7 +71,7 @@ func _init(side):
  surface.skeleton=NodePath("..")
  surface.extra_cull_margin=1.1
  add_child(surface)
- for key in ["shaft","spear","narrow","wide","trigger","string","pouch","guard","support","carry","haft","haft_blow","helve","helve_blow"]:
+ for key in ["shaft","spear","narrow","wide","trigger","string","pouch","guard","support","carry","haft","haft_blow","helve","helve_blow","snath","snath_blow","butt","butt_blow","lance","lance_blow","rear"]:
   poses[key]=pose_for(key)
 
 func pose_for(key):
@@ -98,9 +103,16 @@ func pose_for(key):
    radius=.012 if key=="pouch" else .006
    angles=[68.,151.,231.]
    thumb=[Vector3(-31,25,30),Vector3(-6,32,23),Vector3(22,22,-3)]
-  "carry","haft","haft_blow","helve","helve_blow":
+  "carry","haft","haft_blow","helve","helve_blow","snath","snath_blow","butt","butt_blow","lance_blow":
    # Up the near side of the handle and over the top, ahead of the forefinger.
    thumb=[Vector3(-78,58,24),Vector3(-15,85,53),Vector3(0,91,-42)]
+  "lance","rear":
+   # Over the top, then forward along the inside of the shaft, however far the shaft
+   # lies across the palm. Each joint's direction is given as the shaft sees it.
+   var lie=WRAPS[key][1]
+   thumb=[]
+   for along in [Vector3(-.20,-.22,-.955),Vector3(-.12,-.18,-.976),Vector3(.05,-.08,-.995)]:
+    thumb.append(Vector3(-along.y*sin(lie)+along.z*cos(lie),-along.y*cos(lie)-along.z*sin(lie),-along.x))
  var offset=Vector3(sign_x*(radius+.037),.124,.042)
  if key=="support": offset.y=.112
  if key in ["string","pouch"]: offset=Vector3(sign_x*.066,.143,.097)

@@ -26,7 +26,7 @@ const EQUIP=Gear.SLOT
 const GEAR_KG={
  "scout_hood":0.8,"scout_vest":2.4,"scout_legs":1.6,"scout_boots":1.1,"canopy_buckler":1.5,
  "amber_helm":1.8,"amber_plate":5.8,"amber_legs":3.4,"amber_boots":2.1,"amber_shield":4.5,
- "canopy_bow":1.2,"alloy_spear":2.,"cinder_hatchet":1.4,"breaker_maul":5.,"mothers_thorn":3.5,"cutter_mk2":.8,"scanner_mk2":.3,"hide_vest":3.,"hide_cloak":2.,"field_pack":1.,"hushcap_pack":2.,"shell_guard":2.5,"spear":1.5,"sling":.4,"grader":3.}
+ "canopy_bow":1.2,"alloy_spear":2.,"capwood_sling":.6,"cinder_hatchet":1.4,"breaker_maul":5.,"mothers_thorn":3.5,"cutter_mk2":.8,"scanner_mk2":.3,"hide_vest":3.,"hide_cloak":2.,"field_pack":1.,"hushcap_pack":2.,"shell_guard":2.5,"spear":1.5,"sling":.4,"grader":3.}
 var g
 var defs={}
 var slots=[]
@@ -74,6 +74,7 @@ func setup(game):
  define("iron","Iron","Materials",1.5,20,"Smelted at a Brick Forge. Door straps, window frames, pier shoes and lightning rods.")
  define("haunch","Raw haunch","Food",1.,20,"Cook at a heater or range, or offer to a winded Grimmaw.")
  for r in g.RECIPES:
+  if defs.has(r.id): continue # a bandage is described with the food
   if r.id=="respirator":
    define(r.id,r.name,"Special",0.,1,r.desc)
   elif r.id in Gear.ARROWS:
@@ -89,11 +90,15 @@ func describe():
   var desc=g.food.effect_text(f)
   if f.id=="reed_heart": desc="Cooking ingredient. Use in broth, Deathworld stew or Glowcap medley at the Outpost stove."
   elif f.id=="emberroot": desc="Cooking ingredient. Make ember ribs at a heater or stove. Also used in Cindercap meals and drinks at the Outpost stove."
+  elif f.has("heals"): desc+=". Press %s to use one."%("C" if f.wrap>0. else "T")
   elif f.get("cures",false): desc+=". Cut from a Drape, or cooked from amber resin and Glowcaps at a heater. Keep one on a number key."
   elif f.get("drink",false): desc+=". Replaces the current drink."
   elif f.need.is_empty(): desc+=". Eat raw or cook at a heater or range."
   if f.id=="capfruit": desc+=" Juice requires 2 capfruits."
-  define(f.id,f.name,"Drinks" if f.get("drink",false) else "Food",.25 if f.need.is_empty() else .5,20 if f.need.is_empty() else 10,desc)
+  define(f.id,f.name,"Drinks" if f.get("drink",false) else ("Gear" if f.has("heals") else "Food"),.25 if f.need.is_empty() else .5,most(f),desc)
+
+# How many of a food make a stack
+static func most(f): return f.get("stack",20 if f.need.is_empty() else 10)
 
 func define(id,title,group,kg,limit,desc):
  defs[id]={"id":id,"name":title,"group":group,"kg":kg,"limit":limit,"desc":desc,"icon":id}
@@ -146,6 +151,29 @@ func equipped():
  for id in EQUIP:
   if g.has_gear(id): ids.append(id)
  return ids
+
+# Gear goes up at the bench that makes it. The level belongs to the item, wherever it is kept.
+var levels={}
+func level(id): return levels.get(id,1)
+func owned_level(id): return level(id) if Gear.LEVELS.has(id) else 0
+
+# Its description, with the numbers it has now
+func info(id):
+ var row={}
+ if id in Gear.ARROWS: row.Damage=Gear.ARROWS[id].max[level("canopy_bow")-1]
+ elif id in EQUIP: row=Gear.stats(id,level(id))
+ return defs[id].desc.format(row)
+
+func raise_gear(r):
+ if not pay(bill(r)): return false
+ levels[r.id]=r.to
+ return true
+
+func bill(r):
+ var need=r.get("parts",{}).duplicate()
+ for i in r.cost.size():
+  if r.cost[i]>0: need[MATERIALS[i]]=r.cost[i]
+ return need
 
 func accepts(kind,id):
  if not defs.has(id) or defs[id].group=="Special" or id=="cutter": return false
@@ -238,6 +266,9 @@ func has_item(id):
  if id=="respirator": return g.rescue.cook.stage>=g.rescue.cook.READY
  return id=="cutter" or g.has_gear(id) or total(slots,id)>0
 
+# In your hand, in the pack or in linked storage
+func at_hand(id): return g.has_gear(id) or stash(id)>0
+
 func arrow_type():
  return chosen_arrow if chosen_arrow!="" else "wooden_arrow"
 
@@ -251,7 +282,7 @@ func worn(slot):
  if slot=="Ammo":
   match worn("Main hand"):
    "canopy_bow": return arrow_type()
-   "sling": return "stone"
+   "sling","capwood_sling": return "stone"
    _: return ""
  if slot=="Relay": return "relay" if g.strider.relay else ""
  for id in EQUIP:
@@ -309,14 +340,12 @@ func unwear(id,destination=-1):
 # Workbench output can replace the held item even when crafting from linked
 # storage. Check space for the displaced item in the same payment transaction.
 func craft_gear(r):
- var need=r.get("parts",{}).duplicate()
- for i in r.cost.size():
-  if r.cost[i]>0: need[MATERIALS[i]]=r.cost[i]
+ var need=bill(r)
  if r.id=="respirator":
   return g.rescue.cook.fabricate(need)
  if r.has("quantity"):
   if pay(need,r.id,r.quantity): return true
-  g.say("Make room in your pack for the arrows.",3.,"WORKBENCH")
+  g.say("Make room in your pack for %s."%("the arrows" if r.id in Gear.ARROWS else "them"),3.,"WORKBENCH")
   return false
  var slot=EQUIP[r.id]
  var old=worn(slot)
@@ -327,6 +356,8 @@ func craft_gear(r):
  if not pay(need,output,1 if output!="" else 0,false,-1,shield):
   g.say("Make room in your pack for the gear swap.",3.,"WORKBENCH")
   return false
+ # A new one starts over, unless the last one is still lying around somewhere
+ if not stored_anywhere(r.id): levels.erase(r.id)
  if not stow:
   if shield!="": g.gear.erase(shield)
   g.gear.erase(old)
@@ -589,7 +620,7 @@ func serialize():
  var loose=[]
  for box in drops:
   if used(box.stock)>0: loose.append({"p":[box.pos.x,box.pos.y,box.pos.z],"stock":box.stock})
- return {"slots":slots,"hotbar":hotbar,"drops":loose,"chosen_arrow":chosen_arrow}
+ return {"slots":slots,"hotbar":hotbar,"drops":loose,"chosen_arrow":chosen_arrow,"levels":levels}
 
 # True when something had to be left in a cargo bag
 func restore(data):
@@ -598,6 +629,7 @@ func restore(data):
  hotbar=DEFAULT_BAR.duplicate()
  slots=empty(capacity())
  snapshot=[]
+ levels={}
  if data:
   # Keep old stacks and timers, clearing only shortcuts to ingredients.
   for i in data.hotbar.size():
@@ -618,6 +650,12 @@ func restore(data):
     spilled=true
   publish()
  else: sync()
+ if data and data.has("levels"):
+  for id in data.levels: levels[id]=int(data.levels[id])
+ else:
+  # Made before there were levels. Capwood weapons hit then as they do at level 2 now
+  for id in ["canopy_bow","alloy_spear","capwood_sling","cinder_hatchet","breaker_maul"]:
+   if has_item(id) or stored_anywhere(id): levels[id]=2
  return spilled
 
 static func decode(list):
@@ -653,7 +691,8 @@ static func valid_slots(list,n,kind):
    if s[1]>20 or (kind in CABINETS and id!="haunch"): return false
   else:
    var row=Food.FOODS.find_custom(func(d): return d.id==id)
-   if row<0 or s[1]>(20 if Food.FOODS[row].need.is_empty() else 10): return false
+   if row<0 or s[1]>most(Food.FOODS[row]): return false
+   if kind in CABINETS and id=="bandage": return false
  return true
 
 static func valid_save(d):
@@ -662,6 +701,10 @@ static func valid_save(d):
  if not v is Dictionary or not v.get("hotbar") is Array or v.hotbar.size() not in [8,BAR_KEYS.size()]: return false
  var choice=v.get("chosen_arrow","")
  if not choice is String or (choice!="" and choice not in Gear.ARROWS): return false
+ var steps=v.get("levels",{})
+ if not steps is Dictionary: return false
+ for id in steps:
+  if not Gear.LEVELS.has(id) or not (steps[id] is int or steps[id] is float) or steps[id]!=floor(steps[id]) or steps[id]<1 or steps[id]>Gear.TOP: return false
  for id in v.hotbar:
   if not id is String: return false
   if id not in ["","cutter"] and id not in EQUIP and not Food.FOODS.any(func(f): return f.id==id): return false

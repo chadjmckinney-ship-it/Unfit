@@ -5,7 +5,7 @@ func verify(g):
  var inv=g.inventory
  var bench=g.workbench
  var ids=g.RECIPES.map(func(r): return r.id)
- for id in ["hide","blackstone","mycelium_fiber","cinderwood"]: inv.give(id,26)
+ for x in [["hide",30],["blackstone",30],["mycelium_fiber",40],["cinderwood",100],["timber",30],["hull_alloy",36],["resin",2],["spear",1]]: inv.give(x[0],x[1])
  g.gear.shell_guard=true
  g.open_bench()
  bench.browse("Weapons")
@@ -25,14 +25,14 @@ func verify(g):
  var fiber=inv.stash("mycelium_fiber")
  var stock=g.bag.duplicate()
  assert(bench.craft() and bench.craft() and f.arrows()==36)
- assert(g.bag[0]==stock[0]-4 and g.bag[3]==stock[3]-2)
- assert(inv.stash("cinderwood")==wood-2 and inv.stash("mycelium_fiber")==fiber-2)
+ assert(g.bag[0]==stock[0]-20 and g.bag[3]==stock[3]-4)
+ assert(inv.stash("cinderwood")==wood-8 and inv.stash("mycelium_fiber")==fiber-8)
  inv.give("timber",6)
  var timber=g.bag[0]
  var alloy=g.bag[3]
  bench.select(ids.find("wooden_arrow"))
  assert(bench.craft() and inv.total(inv.slots,"wooden_arrow")==12)
- assert(g.bag[0]==timber-2 and g.bag[3]==alloy and f.arrows()==36)
+ assert(g.bag[0]==timber-10 and g.bag[3]==alloy and f.arrows()==36)
  assert(inv.valid_slots([["wooden_arrow",50]],1,"chest"))
  assert(not inv.valid_slots([["wooden_arrow",51]],1,"pack"))
  for id in inv.Gear.ARROWS: assert(preload("res://item_icons.gd").has(id))
@@ -71,7 +71,7 @@ func verify(g):
  assert(g.save_game())
  assert(inv.use("breaker_maul") and g.load_game())
  assert(g.inventory.worn("Ammo")=="wooden_arrow" and g.combat.arrows()==12)
- assert(g.inventory.Gear.compare(g.inventory,"canopy_bow","alloy_spear").has(["Damage",22,28]))
+ assert(g.inventory.Gear.compare(g.inventory,"canopy_bow","alloy_spear").has(["Damage",17,22]))
  g.open_screen("pack")
  g.pack.finish_drag(["pack",g.inventory.slots.find(["arrow",36])],["ammo","wooden_arrow"])
  g.resume_play()
@@ -134,16 +134,16 @@ func verify(g):
  assert(f.shots.size()==1 and not f.loose())
  assert(f.arrows()==35 and g.stamina==53.)
  for i in 20: f.fly(1./60.)
- assert(f.shots.is_empty() and c.hp==168.,str([c.hp,c.position,g.pos]))
+ assert(f.shots.is_empty() and c.hp==175.,str([c.hp,c.position,g.pos]))
  f.cooldown=0.
  assert(inv.pay({"arrow":35},"",0,true))
  assert(not f.attack() and not f.loose())
  assert(inv.total(inv.slots,"wooden_arrow")==12 and g.message.contains("Ammo"))
  assert(inv.select_arrow("wooden_arrow") and f.attack())
  f.tension=1.
- assert(f.loose() and f.arrows()==11 and f.shots[0].damage==22)
+ assert(f.loose() and f.arrows()==11 and f.shots[0].damage==17)
  for i in 20: f.fly(1./60.)
- assert(f.shots.is_empty() and c.hp==146.,str(c.hp))
+ assert(f.shots.is_empty() and c.hp==158.,str(c.hp))
  inv.give("arrow",12)
  assert(inv.pay({"wooden_arrow":11},"",0,true))
  f.cooldown=0.

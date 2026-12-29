@@ -385,14 +385,14 @@ func loot():
  g.inventory.slots.fill(null)
  g.inventory.publish()
 
-# Four plates make a guard, and a guard makes a better block
+# Twelve plates make a guard, and a guard makes a better block
 func shell():
  b.clear_wild()
  g.gear.erase("shell_guard")
  var i=g.RECIPES.find_custom(func(r): return r.id=="shell_guard")
- g.bag=[0,0,2,0,0,1]
+ g.bag=[0,0,8,0,0,6]
  g.inventory.sync()
- g.inventory.give("shell_plate",3)
+ g.inventory.give("shell_plate",11)
  assert(not g.can_craft(g.RECIPES[i]) and not g.craft_recipe(i))
  g.inventory.give("shell_plate",1)
  assert(g.craft_recipe(i),"%s %s"%[g.message,g.inventory.stash("shell_plate")])

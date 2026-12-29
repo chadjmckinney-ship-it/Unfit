@@ -136,8 +136,10 @@ static func verify_refunds(g):
  var checks=0
  for d in b.PIECES:
   if not d.has("old_cost"): continue
-  assert(d.cost.max()>0 and not d.parts.is_empty())
-  for key in d.parts: assert(g.inventory.defs.has(key) and d.parts[key]>0)
+  # A workbench only takes other materials when it is upgraded: test_bench.gd
+  var extra=d.get("parts",{})
+  assert(d.cost.max()>0 and (d.id=="workbench" or not extra.is_empty()))
+  for key in extra: assert(g.inventory.defs.has(key) and extra[key]>0)
   b.place_piece(d.id,Vector3(0,10,0),0.)
   b.place_piece(d.id,Vector3(10,10,0),0.)
   var both=b.serialize()
@@ -148,7 +150,7 @@ static func verify_refunds(g):
   var old=b.pieces[0]
   var current=b.pieces[1]
   assert(b.refund_parts(old)==d.get("old_parts",{}) and b.remove_piece(old)==d.old_cost,d.id)
-  assert(b.refund_parts(current)==d.parts and b.remove_piece(current)==d.cost,d.id)
+  assert(b.refund_parts(current)==extra and b.remove_piece(current)==d.cost,d.id)
   checks+=1
   await g.get_tree().process_frame
  assert(checks>=31)

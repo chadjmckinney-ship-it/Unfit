@@ -1,5 +1,11 @@
 extends Control
-var game
+var game:
+ set(value):
+  game=value
+  gauges.setup(value)
+  minimap.setup(value)
+var gauges=preload("res://gauges.gd").new()
+var minimap=preload("res://minimap.gd").new()
 # Each screen uses the same 1280 x 720 coordinates. Limit growth by the
 # visible panel, not the unused margins of its design canvas.
 const DESIGN=Vector2(1280,720)
@@ -106,11 +112,38 @@ func map_layout():
  factor=fit(area,Vector2(1240,704))
  offset_hud=(area-DESIGN*factor)*.5
 
-# The compass occupies the gap between the two corner panels.
-func compass_min():
- return 640.+(350.*interface_scale-640.)/minf(interface_scale,1.2)
-func compass_max():
- return 640.+(640.-380.*interface_scale)/minf(interface_scale,1.2)
+# Pin a group to a corner or edge of the whole screen, whatever its shape. One unit is one pixel
+# on a 1080 line screen at the smallest interface size.
+func unit(): return base_scale*interface_scale/1.05
+func corner(x,y,shift=Vector2.ZERO):
+ factor=unit()
+ offset_hud=get_viewport_rect().size*Vector2(x,y)+shift*factor
+ draw_set_transform(offset_hud,0,Vector2.ONE*factor)
+# How wide the screen is in those units
+func span(): return get_viewport_rect().size.x/unit()
+
+# Words with nothing behind them have to be readable over snow and over a night sky
+func outlined(p,s,px=20,color=PALE,font=null,align=HORIZONTAL_ALIGNMENT_LEFT,width=-1):
+ var f=font if font else regular
+ draw_string_outline(f,p,s,align,width,px,maxi(4,roundi(px*.24)),Color(.012,.05,.075,.8*color.a))
+ draw_string(f,p,s,align,width,px,color)
+# Three pips for the level of something you own, lit from the left
+func pips(target,id,p,s=1.):
+ var inv=game.inventory
+ if not inv.Gear.LEVELS.has(id): return
+ for i in inv.Gear.TOP:
+  var at=p+Vector2((i-(inv.Gear.TOP-1)*.5)*9.*s,0)
+  var lit=i<inv.level(id)
+  target.draw_circle(at,3.9*s,Color("04121acc"),true,-1,true)
+  target.draw_circle(at,2.7*s,Color("ffcf7d") if lit else Color("4b6470"),true,-1,true)
+
+func item(id,p,s):
+ draw_item(self,id,offset_hud+p*factor,s*factor)
+ draw_set_transform(offset_hud,0,Vector2.ONE*factor)
+
+# The building bar sits on the bottom edge, and this is how much of it there is above that
+func below(): return maxf(0.,(get_viewport_rect().size.y/base_scale-DESIGN.y)*.5)
+func build_height(): return 135.*minf(interface_scale,1.025)*base_scale/unit()
 
 func _draw():
  if not game: return
@@ -166,77 +199,12 @@ func _draw():
   return
  anchor_at(CENTER)
  creature_bars(g)
- anchor_at(Vector2.ZERO)
- var t=fmod(g.elapsed,g.Clock.DAY)
- var cold=t>=g.Clock.SUNSET
- panel(26,24,315,118)
  var cap=g.world.wilds.cap
- var forecast=g.weather.label.to_upper() if g.weather.label!="" else "KHEPRI IX"
- if g.weather.bloom.strength>.12: forecast="SPORE STORM"
- elif g.weather.bloom.wind>.18: forecast="RISING WINDS"
- elif cap.density>.48: forecast=g.world.Wilds.ZONES[1][int(cap.garden>=.5)].to_upper()
- label(44,49,"DAY %02d   /   "%(1+int(g.elapsed/g.Clock.DAY))+forecast,ORANGE if g.weather.rain>.06 and not g.weather.dry else ICE)
- label(44,75,("DARK   /   "+clock(ceili(g.Clock.DAY-t))+" to dawn" if cold else clock(ceili(g.Clock.SUNSET-t))+" to sunset"),ORANGE)
- for i in 3:
-  var yy=96+i*19
-  label(44,yy,["HEALTH","HEAT","STAMINA"][i],DIM)
-  # Reserve room for two dishes and a drink, even with later tiers of food.
-  var full=196.*minf(1.,[g.combat.max_health()/125.,1.,g.food.max_stamina()/175.][i])
-  rect(125,yy-9,full,7,Color("294151"))
-  rect(125,yy-9,full*clampf([g.combat.health/g.combat.max_health(),g.warmth/100.,g.stamina/g.food.max_stamina()][i],0.,1.),7,[Color("ff6f61") if g.combat.venom<=0. else VENOM,ORANGE,ICE][i])
- meal_slots(26,148)
- if cap.concentration>.48 or cap.exposure>.015:
-  rect(26,189,315,27,PANEL)
-  var warning="GOLD SPORES" if cap.concentration>.48 else "CLEARING"
-  var penalty=roundi(100.*(1.-cap.recovery()))
-  var hint="Stamina regen -%d%%"%penalty if penalty>0 else "Seek clear air" if cap.concentration>.48 else "Breathing clear"
-  label(38,208,warning+" / "+hint,ORANGE if cap.concentration>.48 else ICE)
- var air=g.air.hud_line()
- if air!="":
-  var y=189 if cap.concentration<=.48 and cap.exposure<=.015 else 220
-  rect(26,y,315,27,PANEL)
-  label(38,y+19,air,ICE)
-  if g.air.fresh>0.: rect(26,y+25,315.*g.air.fresh/g.air.LASTS,2,ICE)
- if g.combat.venom>0.:
-  var y=189+31*(int(cap.concentration>.48 or cap.exposure>.015)+int(air!=""))
-  rect(26,y,315,27,PANEL)
-  var key=g.inventory.hotbar.find("antivenom")
-  var cure="No healing" if g.food.pantry.antivenom<1 else "Press %s to cure"%g.inventory.key_label(key) if key>=0 else "Cure in your pack"
-  label(38,y+19,"VENOM %s / %s"%[clock(ceili(g.combat.venom)),cure],VENOM)
-  rect(26,y+25,315.*g.combat.venom/g.creatures.life.Drape.LASTS,2,VENOM)
- anchor_at(Vector2(1280,0))
- panel(909,24,346,130)
- var env_tag="SHELTERED" if g.shelter.sheltered else ("ROOF ONLY" if g.shelter.roof else "OUTSIDE")
- if g.shelter.warm_heater: env_tag+="  •  WARM"
- label(928,49,"FIELD LOG   /   "+env_tag,ICE if g.shelter.sheltered else (ORANGE if cold else PALE))
- var has_beacon=g.builder.count_of("beacon")>0
- var has_bench=g.builder.count_of("workbench")>0
- var task="Harvest & build shelter"
- var step="Harvest with LMB, then B to build"
- var mission=g.rescue.objective()
- if not mission.is_empty():
-  task=mission[0]
-  step=mission[1]
- elif has_beacon:
-  task="Answer the signal"
-  step="Press E at your Distress Beacon"
- elif has_bench:
-  task="Craft gear & power beacon"
-  step="E at Workbench, build Heater & Beacon"
- elif g.builder.pieces.size()>0:
-  task="Build a Workbench & roof"
-  step="B to build, then Tab and Stations"
- txt(Vector2(927,82),task,22,PALE,bold)
- txt(Vector2(928,109),step,15,PALE)
- var prog=0
- if g.builder.pieces.size()>0: prog+=1
- if has_bench: prog+=1
- if has_beacon or g.rescue.known(): prog+=1
- if g.world.rescued: prog=4
- for i in 4:
-  rect(929+i*78,127,72,4,ICE if i<prog else Color("405764"))
+ if g.combat.flash>0. or g.strider.engaged(): minimap.fighting=g.elapsed+6.
+ minimap.draw(self)
+ gauges.draw(self)
  if g.building:
-  anchor_at(BOTTOM,1.025)
+  anchor_at(BOTTOM,1.025,below())
   var supply=g.inventory.stock()
   for i in supply.size():
    var x=26+i*104
@@ -255,7 +223,7 @@ func _draw():
      break
    rect(368,392,544,34,PANEL)
    txt(Vector2(368,414),hint,16,ICE,mono,HORIZONTAL_ALIGNMENT_CENTER,544)
-  anchor_at(BOTTOM,1.025)
+  anchor_at(BOTTOM,1.025,below())
   rect(660,585,595,44,PANEL)
   rect(660,585,156,44,ICE)
   txt(Vector2(674,613),"TAB   Catalog",18,Color("071c25"),bold)
@@ -286,8 +254,6 @@ func _draw():
    var dw=mono.get_string_size(dtxt,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+30
    rect(640-dw*.5,488,dw,32,PANEL)
    txt(Vector2(0,509),dtxt,15,ORANGE,mono,HORIZONTAL_ALIGNMENT_CENTER,1280)
- else:
-  toolbar(g)
  anchor_at(CENTER)
  if g.scanner>0.:
   var srange=g.scan_range()
@@ -307,9 +273,8 @@ func _draw():
    if drawn.any(func(pt):return abs(xy.y-pt.y)<29 and abs(xy.x-pt.x)<154): continue
    drawn.append(xy)
    amounts[n.type]+=1
-   rect(xy.x-71,xy.y-37,142,25,PANEL)
    var tint=g.food.KINDS[n.type].tint if n.type>2 else g.TINT[g.NODE_TO_BAG[n.type]]
-   label(xy.x-65,xy.y-19,["Alloy","Silk reed","Crystal","Capfruit","Emberroot","Coffee"][n.type]+"  %dm"%ceili(row[0]),Color(tint))
+   outlined(Vector2(xy.x-100,xy.y-19),["Alloy","Silk reed","Crystal","Capfruit","Emberroot","Coffee"][n.type]+"  %d m"%ceili(row[0]),16,Color(tint),bold,HORIZONTAL_ALIGNMENT_CENTER,200)
   var listed={}
   for row in cap.nearby(g,srange,true):
    var crop=row[1]
@@ -319,33 +284,9 @@ func _draw():
    if drawn.any(func(pt):return abs(xy.y-pt.y)<29 and abs(xy.x-pt.x)<202): continue
    listed[crop.id]=listed.get(crop.id,0)+1
    drawn.append(xy)
-   rect(xy.x-98,xy.y-37,196,25,PANEL)
    var tint=Color(cap.Forage.COLOR[crop.id]) if cap.Forage.COLOR.has(crop.id) else ORANGE
-   label(xy.x-90,xy.y-19,g.inventory.defs[crop.id].name+"  %dm"%ceili(row[0]),tint)
-  anchor_at(TOP,1.2)
-  rect(504,24,272,34,PANEL)
-  label(521,46,"SCANNING   /   %d s   •   %d m"%[ceili(g.scanner),int(srange)])
- if g.trip.radio.listening>g.elapsed and g.trip.radio.bearing!="":
-  anchor_at(TOP,1.0)
-  var line="SOS   /   "+g.trip.radio.layout().BAND[g.trip.radio.received].to_upper()+"    "+g.trip.radio.bearing
-  var heading=g.trip.radio.layout().bearing(Vector2(g.aim.x,g.aim.z)).to_upper()
-  rect(498,109,284,48,PANEL)
-  txt(Vector2(498,129),line,16,ORANGE,mono,HORIZONTAL_ALIGNMENT_CENTER,284)
-  txt(Vector2(498,149),"FACING   "+heading,14,PALE,mono,HORIZONTAL_ALIGNMENT_CENTER,284)
- # Compass marker to nearest beacon, workbench, or foundation
- var anchor=g.builder.nearest_piece(g.pos,"core",999.)
- if not anchor: anchor=g.builder.nearest_piece(g.pos,"beacon",999.0)
- if not anchor: anchor=g.builder.nearest_piece(g.pos,"workbench",999.0)
- if not anchor: anchor=g.builder.nearest_piece(g.pos,"foundation",999.0)
- anchor_at(Vector2(1280,0))
- var tracking=g.rescue.draw_navigation(self)
- if anchor and not tracking:
-  var diff=anchor.pos-g.pos
-  var heading=atan2(g.aim.cross(Vector3.UP).dot(diff),g.aim.dot(diff))
-  if diff.length()>5.5:
-   var x=clampf(640+heading*310,compass_min()+55,compass_max()-55)
-   rect(x-55,72,110,28,PANEL)
-   label(x-47,91,("< " if heading<-.62 else "")+"BASE %dm"%ceili(diff.length())+(" >" if heading>.62 else ""))
+   outlined(Vector2(xy.x-120,xy.y-19),g.inventory.defs[crop.id].name+"  %d m"%ceili(row[0]),16,tint,bold,HORIZONTAL_ALIGNMENT_CENTER,240)
+ g.rescue.draw_navigation(self)
  anchor_at(CENTER)
  draw_circle(Vector2(640,360),4,Color("082331"))
  draw_circle(Vector2(640,360),2.45,ICE if (g.container_target or g.target or g.harvest_target or (g.building and g.valid_site)) else PALE)
@@ -356,96 +297,21 @@ func _draw():
  if g.prompt!="":
   var w=bold.get_string_size(g.prompt,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x+40
   anchor_at(CENTER,minf(1.04,1250./w))
-  rect(640-w*.5,435,w,44,PANEL)
-  center(464,g.prompt,19,ORANGE if g.building and not g.valid_site else ICE,bold)
- # Keep comms just above the toolbar, even when the ten slots grow taller.
- var carrying=g.rescue.stage==g.rescue.CARRYING and g.message_time>0
- anchor_at(DESIGN if carrying else Vector2(0,720),1.,-84.*maxf(0.,interface_scale-1.))
- if g.message_time>0:
-  if g.building:
-   var top=(192.+30.*(int(cap.concentration>.48 or cap.exposure>.015)+int(g.air.hud_line()!="")+int(g.combat.venom>0.)))*interface_scale
-   anchor_at(Vector2(0,211),1.,maxf(0.,top-211.))
-   panel(26,211,440,135)
-   label(44,238,g.channel)
-   draw_multiline_string(regular,Vector2(44,264),g.message,HORIZONTAL_ALIGNMENT_LEFT,403,17,4,PALE)
-  elif carrying:
-   comms(Vector2(579,510),g.channel,g.message,675)
-  else: comms(Vector2(26,510),g.channel,g.message,675)
- elif not cold and g.weather.rain>.06 and not g.weather.dry and g.warmth<97.:
-  rect(26,520 if g.building else 581,420,45,PANEL)
-  label(44,548 if g.building else 609,"RAIN   /   A roof keeps your suit dry",ORANGE)
- elif cold and not g.shelter.sheltered and not g.shelter.warm_heater:
-  rect(26,520 if g.building else 581,420,45,PANEL)
-  label(44,548 if g.building else 609,"COLD   /   Seek shelter, heater, or wreck heat",ORANGE)
+  outlined(Vector2(0,464),g.prompt,19,ORANGE if g.building and not g.valid_site else ICE,bold,HORIZONTAL_ALIGNMENT_CENTER,1280)
+
+# What to do next, for the goal under the map: [the thing, the how of it]
+func objective():
+ var g=game
+ var mission=g.rescue.objective()
+ if not mission.is_empty(): return mission
+ if g.builder.count_of("beacon")>0: return ["Answer the signal","Press E at your Distress Beacon"]
+ if g.builder.count_of("workbench")>0: return ["Craft gear & power beacon","E at Workbench, build Heater & Beacon"]
+ if g.builder.pieces.size()>0: return ["Build a Workbench & roof","B to build, then Tab and Stations"]
+ return ["Harvest & build shelter","Harvest with LMB, then B to build"]
 
 func clock(secs):
  return "%d:%02d"%[int(secs)/60,int(secs)%60]
-func meal_slots(x,y):
- var f=game.food
- for i in f.SLOTS+1:
-  var sx=x+i*106
-  var drink=i==f.SLOTS
-  var tone=ORANGE if drink else ICE
-  var m=f.serving(i)
-  rect(sx,y,103,38,PANEL)
-  if m:
-   var d=f.def(m.id)
-   txt(Vector2(sx+8,y+16),d.short,12,tone,mono)
-   txt(Vector2(sx+57,y+16),clock(ceili(m.left)),12,ORANGE if m.left<30. else PALE,mono)
-   rect(sx+8,y+26,87,4,Color("294151"))
-   rect(sx+8,y+26,87.*clampf(m.left/f.lasts(d),0.,1.),4,tone)
-  else:
-   txt(Vector2(sx+8,y+23),"DRINK" if drink else "FOOD %d"%(i+1),13,DIM,mono)
-   rect(sx+8,y+29,87,2,Color(tone,.35))
-
 const RESOURCES=["TIMBER","STONE","REED","ALLOY","CRYS","HIDE"]
-func toolbar(g):
- var inv=g.inventory
- var held=g.combat.WEAPONS[g.combat.held].id
- var start=640.-(inv.hotbar.size()*68-5)*.5
- # Switch to narrower side columns when enlarged slots need the space.
- anchor_at(Vector2(0,720))
- var compact=interface_scale>1.
- var columns=2 if compact else 3
- var side_width=152 if compact else 263
- var margin=14 if compact else 26
- rect(margin,636,side_width,63,PANEL)
- for i in g.bag.size():
-  var x=margin+6+i%columns*(73 if compact else 86)
-  var y=(652 if compact else 659)+i/columns*(20 if compact else 27)
-  txt(Vector2(x,y),RESOURCES[i],10 if compact else 11,DIM,mono)
-  txt(Vector2(x+(36 if compact else 40),y),str(g.bag[i]),13 if compact else 14,Color(g.TINT[i]),bold,HORIZONTAL_ALIGNMENT_RIGHT,34 if compact else 39)
- anchor_at(DESIGN)
- var right=1280-margin-side_width
- var verb={"cutter":"Cut","grader":"Grade","canopy_bow":"Draw","sling":"Fire"}.get(held,"Hit")
- rect(right,636,side_width,63,PANEL)
- if compact:
-  for i in 3:
-   txt(Vector2(right+7,652+i*20),["LMB "+verb+"   E Use","TAB Pack   Q Scan","B Build    F Light"][i],13,PALE,mono)
- else:
-  txt(Vector2(1003,659),"LMB "+verb+"   E Use   TAB Pack",14,PALE,mono)
-  txt(Vector2(1003,685),"Q Scan   B Build   F Light",14,PALE,mono)
- if inv.weight>inv.max_kg():
-  rect(right,603,side_width,28,PANEL)
-  label(right+12,623,"HEAVY PACK" if compact else "HEAVY PACK   /   SLOWED",ORANGE)
- anchor_at(BOTTOM)
- for i in inv.hotbar.size():
-  var id=inv.hotbar[i]
-  var on=id==held or (id=="cutter_mk2" and held=="cutter" and g.has_gear(id))
-  var x=start+i*68
-  var r=Rect2(x,636,63,63)
-  draw_rect(r,Color("123e44fa") if on else Color("071923ed"))
-  draw_rect(r,ICE if on else Color("345260"),false,2. if on else 1.)
-  if id!="":
-   var p=Vector2(x+32,667)
-   draw_item(self,id,offset_hud+p*factor,.93*factor)
-   draw_set_transform(offset_hud,0,Vector2.ONE*factor)
-   if not inv.has_item(id): rect(x+1,637,61,61,Color("051622aa"))
-   if id in g.food.pantry:
-    var quantity=g.food.pantry[id]
-    txt(Vector2(x+4,694),str(quantity),14,PALE if quantity>0 else DIM,bold,HORIZONTAL_ALIGNMENT_RIGHT,54)
-   if on: rect(x+14,696,35,3,ICE)
-  txt(Vector2(x+6,652),inv.key_label(i),14,ICE if on else PALE,mono)
 
 const ItemIcons=preload("res://item_icons.gd")
 # Reuse the same item art at both the HUD and pack scales.
@@ -462,9 +328,9 @@ func draw_item(target,id,p,s):
 func boss_bar(g):
  var b=g.strider
  if not b.engaged() or b.dist()>150.: return
- # Fit the boss bar between the two upper panels, below the compass.
- var bar_scale=minf(interface_scale,(1280.-760.*interface_scale)/420.)
- anchor_at(TOP,bar_scale,112.*(minf(interface_scale,1.2)-bar_scale))
+ # Clear of the map, whatever size that is
+ var bar_scale=minf(interface_scale,(1280.-2.*280.*interface_scale/1.05)/420.)
+ anchor_at(TOP,bar_scale,-below()-(88.*bar_scale))
  panel(430,112,420,37,ORANGE)
  var word=b.attack_label()
  var warning=b.state in ["charge_up","charge","stomp_up","kick_up","kick"]

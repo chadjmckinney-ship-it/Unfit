@@ -20,33 +20,35 @@ const BASIN=preload("res://basin.gd")
 const WRECK_POS=Vector3(BASIN.WRECK.x,0,BASIN.WRECK.y)
 const RECIPES=[
  {"id":"cutter_mk2","group":"Tools","name":"Alloy Cutter Mk II","desc":"2x harvest speed and +2 bonus timber/stone yield","cost":[0,0,0,2,1,0]},
- {"id":"grader","group":"Tools","name":"Ground Grader","desc":"Level, raise (1 stone) or lower terrain for building","cost":[2,1,0,0,0,0],"line":"A powered earth blade. Nothing says permanent habitation like moving the dirt around."},
- {"id":"spear","group":"Weapons","name":"Spear","desc":"15 damage up close, 6 stamina a strike. Double when it is winded or staggered","cost":[2,1,1,0,0,0],"line":"A sharpened stick. Your species conquered a planet with those. I’ve read the file twice."},
- {"id":"sling","group":"Weapons","name":"Sling","desc":"10 damage at range, 1 stone a shot","cost":[1,0,2,0,0,0],"line":"You intend to throw rocks at it. Statistically, for humans, this works."},
- {"id":"hide_vest","group":"Armor","name":"Hide Vest","desc":"20% less damage and 25% slower heat loss","cost":[0,0,2,0,0,3]},
- {"id":"shell_guard","group":"Armor","name":"Shell Guard","desc":"Off-arm shield. Blocks cost 5 stamina instead of 10 and stop 90% instead of 75%","cost":[0,0,2,0,0,1],"parts":{"shell_plate":4},"line":"It grew that to keep things like you out. You have strapped it to your arm and gone back for more."},
- {"id":"hide_cloak","group":"Armor","name":"Hide Cloak","desc":"Heavy insulation: 40% slower heat loss at night","cost":[0,0,2,0,0,4]},
+ {"id":"grader","group":"Tools","name":"Ground Grader","desc":"Level, raise (1 stone) or lower terrain for building","cost":[10,8,0,0,0,0],"line":"A powered earth blade. Nothing says permanent habitation like moving the dirt around."},
+ {"id":"spear","group":"Weapons","name":"Spear","desc":"{Damage} damage up close, 6 stamina a strike. Double when it is winded or staggered","cost":[10,8,4,0,0,0],"line":"A sharpened stick. Your species conquered a planet with those. I’ve read the file twice."},
+ {"id":"sling","group":"Weapons","name":"Sling","desc":"{Damage} damage at range, 1 stone a shot","cost":[10,0,8,0,0,0],"line":"You intend to throw rocks at it. Statistically, for humans, this works."},
+ {"id":"hide_vest","group":"Armor","name":"Hide Vest","desc":"{Armor} armor and 25% slower heat loss","cost":[0,0,8,0,0,12]},
+ {"id":"shell_guard","group":"Armor","name":"Shell Guard","desc":"Off-arm shield. Blocks cost {Block cost} stamina instead of 10 and stop {Block strength}% instead of 75%","cost":[0,0,8,0,0,6],"parts":{"shell_plate":12},"line":"It grew that to keep things like you out. You have strapped it to your arm and gone back for more."},
+ {"id":"hide_cloak","group":"Armor","name":"Hide Cloak","desc":"Heavy insulation: {Cold protection}% slower heat loss at night","cost":[0,0,8,0,0,16]},
  {"id":"scanner_mk2","group":"Tools","name":"Visor Scanner Mk II","desc":"Extends Q scan range from 32m to 55m","cost":[0,0,0,1,1,0]},
- {"id":"field_pack","group":"Armor","name":"Expedition Pack","desc":"16 extra pack slots and 100 kg more carrying capacity","cost":[0,0,4,1,0,4]},
+ {"id":"field_pack","group":"Armor","name":"Expedition Pack","desc":"16 extra pack slots and 100 kg more carrying capacity","cost":[0,0,16,4,0,16]},
  {"id":"respirator","group":"Tools","name":"Orrun Respirator","desc":"Fit to Bodd at Breakwater. Recover the filter organ from Old Mother Cap.","cost":[0,0,0,3,0,4],"parts":{"mycelium_fiber":8,"filter_organ":1},"line":"A living filter in a sealed housing. Take it to Bodd at Breakwater."},
- {"id":"canopy_bow","group":"Weapons","name":"Canopy Bow","desc":"Hold LMB to draw, release to shoot. RMB cancels. Click Ammo to switch arrows.","cost":[4,0,0,0,0,2],"parts":{"cinderwood":6,"mycelium_fiber":6,"resin":4},"line":"You’ve persuaded a mushroom to store kinetic energy. I am updating the botany file."},
- {"id":"alloy_spear","group":"Weapons","name":"Alloy Spear","desc":"28 damage, 8 stamina. A long thrust that keeps your shield available.","cost":[3,0,0,4,0,2],"parts":{"cinderwood":4,"mycelium_fiber":3},"line":"You kept the stick. You upgraded the point. I should have predicted that."},
- {"id":"cinder_hatchet","group":"Weapons","name":"Cinder Hatchet","desc":"22 damage, 5 stamina. Quick one-handed chops at close range.","cost":[0,0,0,3,0,3],"parts":{"cinderwood":4,"resin":2},"line":"I see we’ve reached the part of survival where you want something with a better grip."},
- {"id":"breaker_maul","group":"Weapons","name":"Breaker Maul","desc":"55 damage, 16 stamina. A slow two-handed strike with heavy knockback.","cost":[0,0,0,6,0,4],"parts":{"cinderwood":6,"blackstone":9,"hardcap":3},"line":"I calculated the force of that swing. Please keep it away from the reactor."},
- {"id":"mothers_thorn","group":"Weapons","name":"Mother’s Thorn","desc":"26 damage to everything in front of you, 12 stamina. Two-handed, and it never hits your own animals.","cost":[0,0,0,3,0,0],"parts":{"heart_amber":2,"cinderwood":6,"mycelium_fiber":4},"after":"mother","line":"You took part of her home and put a handle on it. I have no category for this."},
- {"id":"wooden_arrow","group":"Weapons","name":"Wooden Arrows ×12","quantity":12,"desc":"Sharpened timber shafts for the Canopy Bow. 22 damage at full draw.","cost":[2,0,0,0,0,0]},
- {"id":"arrow","group":"Weapons","name":"Alloy Arrows ×12","quantity":12,"desc":"Fiber-bound Cinderwood and timber shafts with alloy tips. 32 damage at full draw.","cost":[2,0,0,1,0,0],"parts":{"cinderwood":1,"mycelium_fiber":1}},
- {"id":"scout_hood","group":"Armor","name":"Scout Hood","desc":"3% less damage. 20% slower spore buildup.","cost":[0,0,0,0,0,3],"parts":{"spore_leather":2,"mycelium_fiber":3,"hardcap":2,"spore_powder":2}},
- {"id":"scout_vest","group":"Armor","name":"Scout Vest","desc":"20% less damage. 15% slower spore buildup.","cost":[0,0,0,0,0,6],"parts":{"spore_leather":4,"mycelium_fiber":6,"hardcap":4,"spore_powder":2}},
- {"id":"scout_legs","group":"Armor","name":"Scout Leggings","desc":"5% less damage. 10% slower spore buildup.","cost":[0,0,0,0,0,4],"parts":{"spore_leather":3,"mycelium_fiber":4,"hardcap":2,"resin":2}},
- {"id":"scout_boots","group":"Armor","name":"Scout Boots","desc":"2% less damage. 5% slower spore buildup.","cost":[0,0,0,0,0,3],"parts":{"spore_leather":2,"mycelium_fiber":2,"hardcap":1,"resin":2}},
- {"id":"canopy_buckler","group":"Armor","name":"Canopy Buckler","desc":"2% armor. 85% block for 4 stamina. 0.40 s parry window.","cost":[0,0,0,2,0,3],"parts":{"cinderwood":3,"hardcap":4,"mycelium_fiber":3}},
- {"id":"amber_helm","group":"Armor","name":"Amberguard Helm","desc":"5% less damage. 3% less knockback.","cost":[0,0,0,2,0,4],"parts":{"hardcap":3,"spore_leather":2,"resin":3}},
- {"id":"amber_plate","group":"Armor","name":"Amberguard Plate","desc":"25% less damage. 8% less knockback.","cost":[0,0,0,5,0,7],"parts":{"hardcap":6,"spore_leather":3,"resin":5}},
- {"id":"amber_legs","group":"Armor","name":"Amberguard Greaves","desc":"8% less damage. 6% less knockback.","cost":[0,0,0,3,0,5],"parts":{"hardcap":4,"spore_leather":2,"resin":4}},
- {"id":"amber_boots","group":"Armor","name":"Amberguard Boots","desc":"4% less damage. 8% less knockback.","cost":[0,0,0,2,0,4],"parts":{"hardcap":3,"spore_leather":1,"resin":2}},
- {"id":"amber_shield","group":"Armor","name":"Amberguard Shield","desc":"4% armor. 95% block for 6 stamina. 0.25 s parry window.","cost":[0,0,0,5,0,4],"parts":{"cinderwood":5,"hardcap":6,"resin":4}},
- {"id":"hushcap_pack","group":"Armor","name":"Hushcap Pack","desc":"32 extra pack slots and 200 kg more carrying capacity","cost":[0,0,0,2,0,4],"parts":{"hushcap_crown":2,"spore_leather":4},"line":"You killed two of them and moved in. I have stopped asking what your species considers luggage."}]
+ {"id":"canopy_bow","bench":2,"group":"Weapons","name":"Canopy Bow","desc":"Hold LMB to draw, release to shoot. RMB cancels. Click Ammo to switch arrows.","cost":[10,0,0,0,0,6],"parts":{"cinderwood":30,"mycelium_fiber":18,"resin":12},"line":"You’ve persuaded a mushroom to store kinetic energy. I am updating the botany file."},
+ {"id":"alloy_spear","bench":2,"group":"Weapons","name":"Alloy Spear","desc":"{Damage} damage, 8 stamina. An alloy point on a Cinderwood shaft, with a longer thrust.","cost":[0,0,0,16,0,6],"parts":{"cinderwood":20,"mycelium_fiber":12},"line":"You kept the stick. You upgraded the point. I should have predicted that."},
+ {"id":"capwood_sling","bench":2,"group":"Weapons","name":"Capwood Sling","desc":"{Damage} damage at range, 1 stone a shot. A bigger fork, cut from Cinderwood.","cost":[0,0,0,0,0,0],"parts":{"cinderwood":10,"resin":8,"spore_leather":4,"mycelium_fiber":6},"line":"It is still a rock. It simply arrives with more conviction."},
+ {"id":"cinder_hatchet","bench":2,"group":"Weapons","name":"Cinder Hatchet","desc":"{Damage} damage, 5 stamina. Quick one-handed chops at close range.","cost":[0,0,0,12,0,6],"parts":{"cinderwood":20,"resin":8},"line":"I see we’ve reached the part of survival where you want something with a better grip."},
+ {"id":"breaker_maul","bench":2,"group":"Weapons","name":"Breaker Maul","desc":"{Damage} damage, 16 stamina. A slow two-handed strike with heavy knockback.","cost":[0,0,0,20,0,12],"parts":{"cinderwood":20,"blackstone":30,"hardcap":8},"line":"I calculated the force of that swing. Please keep it away from the reactor."},
+ {"id":"mothers_thorn","bench":2,"group":"Weapons","name":"Mother’s Thorn","desc":"{Damage} damage to everything in front of you, 12 stamina. Two-handed, and it never hits your own animals.","cost":[0,0,0,12,0,0],"parts":{"heart_amber":2,"cinderwood":40,"mycelium_fiber":18},"after":"mother","line":"You took part of her home and put a handle on it. I have no category for this."},
+ {"id":"wooden_arrow","group":"Weapons","name":"Wooden Arrows ×12","quantity":12,"desc":"Sharpened timber shafts for the Canopy Bow. {Damage} damage at full draw.","cost":[10,0,0,0,0,0]},
+ {"id":"arrow","bench":2,"group":"Weapons","name":"Alloy Arrows ×12","quantity":12,"desc":"Fiber-bound Cinderwood and timber shafts with alloy tips. {Damage} damage at full draw.","cost":[10,0,0,2,0,0],"parts":{"cinderwood":4,"mycelium_fiber":4}},
+ {"id":"scout_hood","bench":2,"group":"Armor","name":"Scout Hood","desc":"{Armor} armor. 20% slower spore buildup.","cost":[0,0,0,0,0,8],"parts":{"spore_leather":6,"mycelium_fiber":12,"hardcap":8,"spore_powder":8}},
+ {"id":"scout_vest","bench":2,"group":"Armor","name":"Scout Vest","desc":"{Armor} armor. 15% slower spore buildup.","cost":[0,0,0,0,0,16],"parts":{"spore_leather":12,"mycelium_fiber":18,"hardcap":12,"spore_powder":8}},
+ {"id":"scout_legs","bench":2,"group":"Armor","name":"Scout Leggings","desc":"{Armor} armor. 10% slower spore buildup.","cost":[0,0,0,0,0,12],"parts":{"spore_leather":8,"mycelium_fiber":12,"hardcap":8,"resin":8}},
+ {"id":"scout_boots","bench":2,"group":"Armor","name":"Scout Boots","desc":"{Armor} armor. 5% slower spore buildup.","cost":[0,0,0,0,0,8],"parts":{"spore_leather":6,"mycelium_fiber":6,"hardcap":4,"resin":8}},
+ {"id":"canopy_buckler","bench":2,"group":"Armor","name":"Canopy Buckler","desc":"1 armor. {Block strength}% block for {Block cost} stamina. 0.40 s parry window.","cost":[0,0,0,8,0,6],"parts":{"cinderwood":20,"hardcap":12,"mycelium_fiber":12}},
+ {"id":"amber_helm","bench":2,"group":"Armor","name":"Amberguard Helm","desc":"{Armor} armor. 3% less knockback.","cost":[0,0,0,8,0,12],"parts":{"hardcap":12,"spore_leather":6,"resin":12}},
+ {"id":"amber_plate","bench":2,"group":"Armor","name":"Amberguard Plate","desc":"{Armor} armor. 8% less knockback.","cost":[0,0,0,20,0,20],"parts":{"hardcap":20,"spore_leather":8,"resin":20}},
+ {"id":"amber_legs","bench":2,"group":"Armor","name":"Amberguard Greaves","desc":"{Armor} armor. 6% less knockback.","cost":[0,0,0,12,0,16],"parts":{"hardcap":16,"spore_leather":6,"resin":12}},
+ {"id":"amber_boots","bench":2,"group":"Armor","name":"Amberguard Boots","desc":"{Armor} armor. 8% less knockback.","cost":[0,0,0,8,0,12],"parts":{"hardcap":8,"spore_leather":4,"resin":8}},
+ {"id":"amber_shield","bench":2,"group":"Armor","name":"Amberguard Shield","desc":"{Armor} armor. {Block strength}% block for {Block cost} stamina. 0.25 s parry window.","cost":[0,0,0,16,0,12],"parts":{"cinderwood":30,"hardcap":20,"resin":16}},
+ {"id":"hushcap_pack","bench":2,"group":"Armor","name":"Hushcap Pack","desc":"32 extra pack slots and 200 kg more carrying capacity","cost":[0,0,0,8,0,18],"parts":{"hushcap_crown":2,"spore_leather":12},"line":"You killed two of them and moved in. I have stopped asking what your species considers luggage."},
+ {"id":"bandage","group":"Healing","name":"Bandages ×3","quantity":3,"desc":"Heals 40 over 8 seconds.","cost":[0,0,4,0,0,2]}]
 const INTRO=[
  ["MARA   /   EMERGENCY LINK","Autumn Star broke apart on entry. One human life sign. I’m on your wrist now. Try to keep that arm."],
  ["SURVEY   /   KHEPRI  IX","Atmosphere breathable. Gravity 1.14 g. Category 9 deathworld. Permanent habitation deemed impossible."],
@@ -65,6 +67,10 @@ var air=preload("res://clean_air.gd").new()
 var yard=preload("res://yard.gd").new()
 var grader=preload("res://grader.gd").new()
 var creatures=preload("res://creatures.gd").new()
+var slumber=preload("res://slumber.gd").new()
+var healing=preload("res://healing.gd").new()
+var comfort=preload("res://comfort.gd").new()
+var belt=preload("res://belt.gd").new()
 var beast=null
 var carcass=null
 var hud=preload("res://hud.gd").new()
@@ -143,6 +149,8 @@ func _ready():
  hud.game=self
  add_child(provisions)
  provisions.setup(self)
+ add_child(slumber)
+ slumber.setup(self)
  add_child(pack)
  pack.setup(self)
  add_child(catalog)
@@ -221,15 +229,26 @@ func scan_range():
 
 func cold_mult():
  var m=1.0
- if has_gear("hide_vest"): m-=inventory.Gear.STATS.hide_vest["Cold protection"]*.01
- if has_gear("hide_cloak"): m-=inventory.Gear.STATS.hide_cloak["Cold protection"]*.01
+ if has_gear("hide_vest"): m-=inventory.Gear.stat("hide_vest","Cold protection",inventory.level("hide_vest"))*.01
+ if has_gear("hide_cloak"): m-=inventory.Gear.stat("hide_cloak","Cold protection",inventory.level("hide_cloak"))*.01
  return max(0.25,m)
 
 # What has to happen before the bench will make it at all
-func shut(r): return "Beat Old Mother Cap" if r.get("after","")=="mother" and not mother.won else ""
+func shut(r):
+ var level=bench_level()
+ var need=r.get("bench",1)
+ # Away from a bench nothing can be made anyway, so only a bench you are standing at says no
+ if level>0 and level<need: return "Needs a "+builder.bench_model.NAMES[need-1]
+ return "Beat Old Mother Cap" if r.get("after","")=="mother" and not mother.won else ""
+func shut_text(r):
+ var why=shut(r)
+ return why if why=="" or why.begins_with("Needs") else why+" first"
+func bench_level():
+ var rec=builder.nearest_piece(pos,"workbench",3.2)
+ return rec.level if rec else 0
 func can_craft(r):
  if shut(r)!="": return false
- if not r.has("quantity") and inventory.has_item(r.id): return false
+ if owned(r) and not r.has("to"): return false
  var available=inventory.stock()
  for i in 6:
   if available[i]<r.cost[i]: return false
@@ -237,29 +256,71 @@ func can_craft(r):
   if inventory.stash(id)<r.parts[id]: return false
  return true
 
+# On you, or in storage the bench can reach
+func owned(r): return not r.has("quantity") and (inventory.has_item(r.id) or inventory.at_hand(r.id))
+# What the bench would do with this recipe now: make it, or take the one you have up a level
+func offer(r):
+ var level=inventory.level(r.id)
+ if not inventory.Gear.LEVELS.has(r.id) or level>=inventory.Gear.TOP or not owned(r): return r
+ var up=r.duplicate(true)
+ up.to=level+1
+ up.cost=r.cost.map(func(n): return inventory.Gear.price(n,up.to))
+ for id in up.get("parts",{}): up.parts[id]=inventory.Gear.price(r.parts[id],up.to)
+ return up
+
+func need_text(r):
+ var need=[]
+ if r.cost.max()>0: need.append(builder.cost_text(r.cost))
+ for id in r.get("parts",{}): need.append("%d %s"%[r.parts[id],inventory.defs[id].name.to_lower()])
+ return "Need "+", ".join(need)+" for "+r.name+(" level %d."%r.to if r.has("to") else ".")
+
+# What the bench you are at could become, or nothing
+func bench_upgrade(): return builder.bench_model.NEXT.get(maxi(1,bench_level())+1,{})
+func upgrade_bench():
+ var rec=builder.nearest_piece(pos,"workbench",3.2)
+ var r=bench_upgrade()
+ if not rec or r.is_empty(): return false
+ if not can_craft(r):
+  say(need_text(r),3.,"WORKBENCH")
+  return false
+ if not inventory.spend(r.cost,r.parts): return false
+ builder.set_bench(rec,rec.level+1)
+ if weather.audio:
+  var sound=weather.audio.construction
+  sound.play_at(sound.placement(builder.piece_def("workbench")),rec.pos)
+ say(r.line,7.)
+ save_game()
+ return true
+
 func craft_recipe(idx):
  if idx<0 or idx>=RECIPES.size(): return false
- var r=RECIPES[idx]
- if not r.has("quantity") and inventory.has_item(r.id):
-  say(r.name+" is already crafted.",2.5,"WORKBENCH")
+ var r=offer(RECIPES[idx])
+ if owned(r) and not r.has("to"):
+  say(r.name+(" is already at its highest level." if inventory.Gear.LEVELS.has(r.id) else " is already crafted."),2.5,"WORKBENCH")
   return false
  if shut(r)!="":
-  say(shut(r)+" first.",3.,"WORKBENCH")
+  say(shut_text(r)+".",3.,"WORKBENCH")
   return false
  if not can_craft(r):
-  var need=builder.cost_text(r.cost) if r.cost.max()>0 else ""
-  for id in r.get("parts",{}): need+=(", " if need!="" else "")+"%d %s"%[r.parts[id],inventory.defs[id].name.to_lower()]
-  say("Need "+need+" for "+r.name+".",3.0,"WORKBENCH")
+  say(need_text(r),3.0,"WORKBENCH")
   return false
- if not inventory.craft_gear(r): return false
+ if not (inventory.raise_gear(r) if r.has("to") else inventory.craft_gear(r)): return false
  if weather.audio:
   var bench=builder.nearest_piece(pos,"workbench",3.2)
   if bench: weather.audio.workshop.craft(r,bench.pos+Vector3.UP)
- if r.has("line"):
+ if r.has("to"): say("%s is now level %d  /  %s"%[r.name,r.to,inventory.info(r.id)],5.5,"WORKBENCH")
+ elif r.has("line"):
   say(r.line,7.)
- else: say("Crafted "+r.name+"  /  "+r.desc,5.5,"WORKBENCH")
+ elif r.id=="bandage":
+  belt.offer(r.id)
+  say("Bandages +%d. "%r.quantity+kept(r.id),5.5,"WORKBENCH")
+ else: say("Crafted "+r.name+"  /  "+inventory.info(r.id),5.5,"WORKBENCH")
  save_game()
  return true
+
+# Which key something you will want in a hurry is on
+func kept(id):
+ return "Press %s when you are hurt."%belt.LABELS[belt.place(id)]
 
 func open_bench():
  open_screen("bench")
@@ -286,6 +347,9 @@ func setup_world(key,revision=BASIN.Layout.VERSION):
  add_child(rescue)
  rescue.setup(self)
  trip.setup(self)
+ healing.setup(self)
+ comfort.setup(self)
+ belt.setup(self)
  add_child(combat)
  combat.setup(self)
  add_child(grader)
@@ -356,7 +420,7 @@ func open_landing(rec):
   return false
  return true
 
-# For trying the Glass Flats brick set before gathering and the kiln exist: start the game with -- --brick-kit
+# For trying the Glass Flats brick set before the kiln exists: start the game with -- --brick-kit
 # and the pack is topped up once with what the pieces cost. It does nothing without the flag.
 var kit_given=false
 func brick_kit():
@@ -438,7 +502,7 @@ func _input(event):
   resume_play()
   get_viewport().set_input_as_handled()
   return
- if mode in ["menu","pause","fallen","core"]: return
+ if mode in ["menu","pause","fallen","core","rest"]: return
  if mode=="map":
   rescue.chart.handle(self,event)
   return
@@ -496,7 +560,7 @@ func _input(event):
    grader.cycle_mode(-1)
    return
   if event.button_index==MOUSE_BUTTON_LEFT:
-   grader.apply(Input.is_key_pressed(KEY_SHIFT))
+   if not healing.busy(): grader.apply(Input.is_key_pressed(KEY_SHIFT))
    return
  if event is InputEventMouseButton and mode=="play" and not building and combat.held==combat.BOW:
   if event.button_index==MOUSE_BUTTON_RIGHT and event.pressed: combat.cancel_draw()
@@ -596,7 +660,10 @@ func _input(event):
    if building:
     beam.visible=false
     harvest_progress=0.
+  KEY_X: comfort.sit()
+  KEY_Z,KEY_C,KEY_T: belt.press(key)
   KEY_F: torch.visible=not torch.visible
+  KEY_N: menu.show_minimap(not hud.minimap.shown)
   KEY_F5:
    if save_game(): say("Flight record saved.",2.)
  if primary and building: interact()
@@ -611,23 +678,25 @@ func walk_input():
 
 func update_camera():
  aim=Vector3(-sin(yaw),0,-cos(yaw))
- cam.position=player.position+Vector3.UP*(1.66+sin(bob)*.029)
+ cam.position=player.position+Vector3.UP*(1.66+sin(bob)*.029-comfort.drop())
  cam.h_offset=0.
  cam.v_offset=0.
  cam.rotation=Vector3(pitch,yaw,0)+combat.kick+strider.camera_shake()+mother.camera_shake()+stormback.camera_shake()
 
 func move_player(delta,move,sprint):
- var speed=2.2 if combat.blocking else 4.5
+ var hurt=healing.busy()
+ if move.length()>.01: comfort.stand()
+ var speed=2.2 if combat.blocking else (healing.WRAP_SPEED if hurt else 4.5)
  if combat.dodging>0.:
   speed=combat.DODGE_SPEED
   move=combat.dodge_dir
  elif combat.blocking: pass
  elif trip.driving and not building:
   speed=trip.DRIVE_SPEED
- elif sprint and inventory.weight<=inventory.max_kg() and stamina>1 and move.length()>.1:
+ elif sprint and not hurt and inventory.weight<=inventory.max_kg() and stamina>1 and move.length()>.1:
   speed=7.6
   stamina=max(0.,stamina-delta*12.)
- else: stamina+=delta*15*food.stamina_recovery()*world.wilds.cap.recovery()
+ else: stamina+=delta*15*food.stamina_recovery()*world.wilds.cap.recovery()*world.wilds.flats.weather.recovery()
  stamina=min(stamina,food.max_stamina())
  var running=speed>4.5
  if inventory.weight>inventory.max_kg() and combat.dodging<=0.: speed*=.65
@@ -762,8 +831,9 @@ func find_target():
  var fixture=near_fixture()
  if fixture!="":
   var bed_prompt="E / R    Rest until morning" if fmod(elapsed,Clock.DAY)>=Clock.SUNSET else "E / R    Rest after sunset"
+  if fixture=="bed": bed_prompt+="    /    "+comfort.line()
   prompt={"core":"E    Manage settlement","bed":bed_prompt,"beacon":"E    Listen for survivors","heater":"E    Cook   /   Frontier heater","outpost_range":"E    Cook   /   Outpost stove","juice_press":"E    Press juice    /    %d Capfruit"%food.def("juice").need.capfruit,"workbench":"E    Use Workbench"}[fixture]
- if fixture!="bed" and can_rest(): prompt+=("    /    " if prompt!="" else "")+"R    Rest until morning"
+ if fixture!="bed" and can_rest(): prompt+=("    /    " if prompt!="" else "")+"R    Rest until morning    /    "+comfort.line()
  if prompt!="":
   find_harvest()
   append_cut_prompt()
@@ -771,7 +841,7 @@ func find_target():
  var cap=world.wilds.cap
  find_harvest()
  if cap.density>0. or world.Landscape.distance_left(Vector2(pos.x,pos.z))<0.:
-  if harvest_target and harvest_target.kind in ["ore","blackstone"]:
+  if harvest_target and harvest_target.kind in ["ore","blackstone","mineral"]:
    cutter_only=true
    prompt="HOLD LMB    "+cut_label() if combat.held==0 else "Equip the cutter to mine "+inventory.defs[harvest_target.id].name
    return
@@ -794,15 +864,16 @@ func harvest_amount(rec):
  return rec.amount+(rec.get("bonus",inventory.Gear.STATS.cutter_mk2["Bonus yield"]) if has_gear("cutter_mk2") else 0)
 
 func mixed_yield(rec):
- var rock=rec.kind=="blackstone"
+ var rock=rec.kind=="blackstone" or (rec.kind=="mineral" and rec.id=="ironstone")
  var extra=3 if rock else 1
  if has_gear("cutter_mk2") and (rock or rec.get("index",-1)==0): extra+=1
- return ["stone" if rock else "timber",harvest_amount(rec),"blackstone" if rock else "cinderwood",extra]
+ return ["stone" if rock else "timber",harvest_amount(rec),rec.id if rock else "cinderwood",extra]
 
 func mixed_text(pair):
  return "+%d %s   +%d %s"%[pair[1],inventory.defs[pair[0]].name,pair[3],inventory.defs[pair[2]].name]
 
 func cut_label():
+ if harvest_target.kind=="mineral": return world.wilds.flats.label(self,harvest_target)
  if harvest_target.kind=="blackstone": return "Mine  "+mixed_text(mixed_yield(harvest_target))
  if harvest_target.id is String and harvest_target.kind in ["log","stump"]:
   return ("Clear stump  " if harvest_target.kind=="stump" else "Cut log  ")+mixed_text(mixed_yield(harvest_target))
@@ -846,14 +917,23 @@ func rest():
  if fmod(elapsed,Clock.DAY)<Clock.SUNSET:
   say("The sun is still up, and you’re not tired. Rest opens at sunset.",4.)
   return
+ if diagnostic: pass_night()
+ else: slumber.begin()
+
+# What a night's rest does, once it is dark
+func pass_night():
  trip.end_drive()
  elapsed=(floor(elapsed/Clock.DAY)+1.)*Clock.DAY
  warmth=100.
  air.slept()
+ comfort.slept()
+ healing.waits.clear()
+ healing.mending=0.
+ combat.health=combat.max_health()
  combat.venom=0.
  creatures.clear_wild()
  refresh_daily()
- say("Morning. Your shelter held through the cold. Reeds and capfruit have regrown in the basin.",5.)
+ say(slumber.morning(),7.)
  save_game()
 
 func open_screen(which,box=null):
@@ -866,7 +946,8 @@ func open_screen(which,box=null):
  if which=="pack": pack.open(box)
  if which=="cook": provisions.open(which)
 
-func eat_food(d,slot=-1,replace_index=-1):
+func eat_food(d,slot=-1,replace_index=-1,quiet=false):
+ if d.has("heals"): return healing.use(d,slot)
  # Nobody wastes the cure
  if d.get("cures",false) and combat.venom<=0.:
   say("You are not poisoned. Keep it for when you are.",3.,"SUIT   /   PACK")
@@ -874,9 +955,9 @@ func eat_food(d,slot=-1,replace_index=-1):
  var result=food.eat(d.id,replace_index)
  if result=="none": return false
  if result=="full":
-  var from_play=mode=="play"
-  if from_play: open_screen("pack")
-  pack.choose_food(d.id,slot,from_play)
+  # Out in the world there is no time to be asked
+  if mode=="play": return eat_food(d,slot,belt.give_way(d.id),quiet)
+  pack.choose_food(d.id,slot,false)
   return false
  # Changing meals can lower a maximum even while play is paused.
  stamina=minf(stamina,food.max_stamina())
@@ -886,6 +967,8 @@ func eat_food(d,slot=-1,replace_index=-1):
   if stack and stack[0]==d.id:
    stack[1]-=1
    if stack[1]==0: inventory.slots[slot]=null
+ if not d.get("cures",false): belt.offer(d.id)
+ if quiet: return true
  var line=food.first_line(d.id)
  if line!="": say(line,7.)
  else: say(("Drank" if food.is_drink(d.id) else "Ate")+"  /  "+d.name,2.,"SUIT   /   PACK")
@@ -902,7 +985,9 @@ func cook_food(d,count=1):
    if stove: weather.audio.workshop.cook(d.id,stove.pos+Vector3.UP)
   var quantity="  ×%d"%count if count>1 else ""
   var line=food.cooking_line(d)
+  if d.has("heals"): belt.offer(d.id)
   if line!="": say(line,7.)
+  elif d.has("heals"): say("Brewed  /  "+d.name+quantity+". "+kept(d.id),4.,"SUIT   /   KITCHEN")
   else: say(("Brewed" if food.is_drink(d.id) else "Cooked")+"  /  "+d.name+quantity,2.,"SUIT   /   KITCHEN")
   save_game()
  elif food.can_cook(d,station): say("Make room in your pack for the cooked food.",3.,"SUIT   /   KITCHEN")
@@ -948,7 +1033,7 @@ func work_on_target(dt,holding):
   if weather.audio and carcass.cuts>before:
    weather.audio.harvesting.dress(carcass.kind,before,creatures.center(carcass))
   return
- if building or not harvest_target:
+ if building or not harvest_target or healing.busy():
   harvest_progress=0.
   beam.visible=false
   return
@@ -963,7 +1048,7 @@ func work_on_target(dt,holding):
  var spd=inventory.Gear.STATS.cutter_mk2["Gather speed"] if has_gear("cutter_mk2") else 1.0
  var previous=harvest_progress
  harvest_progress+=(dt*spd)/harvest_target.duration
- if harvest_target.kind not in ["rock","ore","blackstone"] and (previous==0. or int(previous*9.)!=int(harvest_progress*9.)):
+ if harvest_target.kind not in ["rock","ore","blackstone","mineral"] and (previous==0. or int(previous*9.)!=int(harvest_progress*9.)):
   world.timber.spray(harvest_hit)
  if harvest_target.kind=="rock": creatures.shards.mined(harvest_target.pos)
  aim_beam(harvest_hit)
@@ -985,6 +1070,9 @@ func complete_harvest(hrec):
  harvest_target=null
  beam.visible=false
  if hrec.taken or not is_instance_valid(hrec.body): return
+ if hrec.kind=="mineral":
+  world.wilds.flats.mine(self,hrec)
+  return
  if hrec.kind=="tree" and hrec.has("key"):
   world.wilds.cap.fell(world.wilds,hrec)
   say("Cut the four logs for timber and Cinderwood. The stump yields more of both.",4.,"SUIT   /   CUTTER")
@@ -1073,7 +1161,7 @@ func interact():
   elif d.id=="forge":
    say("Leave build mode and aim at the forge. Press E to smelt Capwood ore with timber.",6.)
   elif d.id=="workbench":
-   say("Workbench ready. Exit build mode (B) and press E at the bench to craft tools, weapons, and armor.",6.)
+   say("Workbench ready. Exit build mode (B) and press E at the bench to craft tools, weapons and armor. You can upgrade it there too.",6.)
   elif builder.pieces.size()==1:
    say("First piece down. Tab opens the build catalog. Use R or the mouse wheel to rotate a piece.",7.)
   elif d.id=="beacon" and not heard:
@@ -1242,6 +1330,8 @@ func climate(dt):
   if end_run("Exposure"): return
   recoveries+=1
   warmth=80.
+  healing.fallen()
+  comfort.lost()
   creatures.clear_wild()
   trip.recover()
   elapsed=(floor(elapsed/Clock.DAY)+1.)*Clock.DAY
@@ -1328,12 +1418,16 @@ func persist():
  if fallen!="": data["fallen"]=fallen
  data["issa"]=rescue.serialize()
  data["journey"]=trip.serialize()
+ data["flats"]=world.wilds.flats.serialize()
  data["capwood"]=world.wilds.cap.serialize()
  data["first_ingot"]=forge.first_ingot
  data["strider"]=strider.serialize()
  data["mother"]=mother.serialize()
  data["stormback"]=stormback.serialize()
  data["air"]=air.serialize()
+ data["healing"]=healing.serialize()
+ data["comfort"]=comfort.serialize()
+ data["belt"]=belt.serialize()
  data["terrain"]=grader.serialize()
  data["weather_release"]=weather.released if weather.released>=0. or not world.rescued else elapsed
  data["world_km"]=world.Wilds.WIDTH_KM
@@ -1360,6 +1454,7 @@ func load_game():
  var sites=radio.get("sites",[]) if radio is Dictionary else []
  world.wilds.distress.generate(world.wilds,sites,data.pieces,data.get("capwood"))
  world.wilds.site_cache.clear()
+ world.wilds.flats.restore(world.wilds,data.get("flats"),data.pieces,data.elapsed,data.pos)
  world.wilds.cap.discoveries.prepare(world.wilds,data.get("capwood"),data.pieces)
  slot_name=data.get("slot_name","First Landing")
  played=data.get("played",data.elapsed)
@@ -1389,7 +1484,10 @@ func load_game():
  if gd is Dictionary:
   for k in gd.keys(): gear[str(k)]=bool(gd[k])
  if data.pos.size()==3:
-  set_player_pos(Vector3(float(data.pos[0]),float(data.pos[1]),float(data.pos[2])))
+  var saved_pos=Vector3(float(data.pos[0]),float(data.pos[1]),float(data.pos[2]))
+  if not data.has("flats") and world.wilds.index_at(Vector2(saved_pos.x,saved_pos.z))==2:
+   saved_pos.y=maxf(saved_pos.y,world.height(saved_pos.x,saved_pos.z)+.05)
+  set_player_pos(saved_pos)
  else:
   set_player_pos(world.ground(float(data.pos[0]),float(data.pos[1]))+Vector3.UP*.05)
  yaw=float(data.yaw)
@@ -1404,6 +1502,9 @@ func load_game():
  mother.deserialize(data.get("mother"))
  stormback.deserialize(data.get("stormback"))
  air.deserialize(data.get("air"))
+ healing.deserialize(data.get("healing"))
+ comfort.deserialize(data.get("comfort"))
+ belt.deserialize(data.get("belt"))
  yard.reset()
  trip.restore(data.get("journey"))
  world.wilds.cap.restore(world.wilds,data.get("capwood"),last_day_num)
@@ -1448,6 +1549,10 @@ func verify_felling(tree,expected):
  assert(bag[0]==before+expected and wood.logs.is_empty())
 
 func verify():
+ if "--flats" in OS.get_cmdline_user_args():
+  await preload("res://test_glass_flats.gd").run(self)
+  get_tree().quit()
+  return
  if "--fired" in OS.get_cmdline_user_args():
   # The Glass Flats brick set alone: pictures with --capture, its checks with --verify
   if test_arg=="--capture": await preload("res://test_fired.gd").render(self)
@@ -1508,6 +1613,13 @@ func verify():
   var forest=preload("res://test_capwood_life.gd").new()
   forest.only_drapes=true
   await forest.run(self)
+  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+  get_tree().quit()
+  return
+ if "--bench-only" in OS.get_cmdline_user_args():
+  begin()
+  assert(save_game())
+  await preload("res://test_bench.gd").new().run(self)
   DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
   get_tree().quit()
   return
@@ -1769,14 +1881,19 @@ func verify():
  await preload("res://test_stormback.gd").new().run(self)
  await preload("res://test_living_filter.gd").new().run(self)
  await preload("res://test_yard.gd").new().run(self)
+ await preload("res://test_bench.gd").new().run(self)
+ await preload("res://test_levels.gd").new().run(self)
+ preload("res://test_slumber.gd").new().run(self)
+ await preload("res://test_healing.gd").new().run(self)
+ await preload("res://test_belt.gd").new().run(self)
  await preload("res://test_balance.gd").new().run(self)
  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
  print("PASS harvest trees/rocks, pickups, timber/stone build, workbench, gear, build tabs, snapping, dismantle, physics, shelter, heater, beacon, food, creatures, combat, save and reload")
  get_tree().quit()
 
 func verify_grader():
- bag[0]+=2
- bag[1]+=3
+ bag[0]+=10
+ bag[1]+=10
  stamina=75.
  var idx=RECIPES.find_custom(func(r): return r.id=="grader")
  assert(idx!=-1 and craft_recipe(idx),"Failed crafting Ground Grader")
@@ -1993,7 +2110,7 @@ func verify_food(home):
  set_player_pos(stove.pos+Vector3(0,.05,1.5))
  update_camera()
  open_screen("cook")
- assert(provisions.station=="outpost_range" and provisions.rows.size()==15)
+ assert(provisions.station=="outpost_range" and provisions.rows.size()==16)
  for id in ["broth","mash","stew"]: cook_food(food.def(id))
  assert(food.pantry.stew==1 and food.pantry.capfruit==0 and not food.cook(food.def("stew"),"outpost_range"))
  provisions.select(3)

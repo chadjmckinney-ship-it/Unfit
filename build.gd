@@ -13,6 +13,7 @@ const LOG_SILL = LOG_RADIUS + .016
 
 # Piece definitions: id, name, short, cat ("structure"|"station"|"storage"), cost [timber, stone, reed, alloy, crystal, hide], snap_kinds, rot_step
 const Settlement = preload("res://settlement.gd")
+const BossGround = preload("res://boss_ground.gd")
 const Storage = preload("res://storage.gd")
 const Inventory = preload("res://inventory.gd")
 const Forge = preload("res://field_forge.gd")
@@ -91,7 +92,7 @@ const PIECES = [
 	{"id": "outpost_roof_outer", "name": "Outpost Hip Roof",   "short": "OUT HIP",    "cat": "structure", "subcategory": "Roofs",    "cost":[1,0,0,0,0,0],"parts":{"cinderwood":1},"old_cost":[1,0,0,0,0,0], "snaps": ["roof_center", "deck_center", "surface_center"], "snap_rot": PI * 0.5},
 	{"id": "outpost_roof_inner", "name": "Outpost Valley Roof","short": "OUT VAL",    "cat": "structure", "subcategory": "Roofs",    "cost":[1,0,0,0,0,0],"parts":{"cinderwood":1},"old_cost":[1,0,0,0,0,0], "snaps": ["roof_center", "deck_center", "surface_center"], "snap_rot": PI * 0.5},
 	{"id": "outpost_eave",       "name": "Outpost Overhang",   "short": "OUT EAVE",   "cat": "structure", "subcategory": "Roofs",    "cost":[1,0,0,0,0,0],"parts":{"cinderwood":1},"old_cost":[1,0,0,0,0,0], "snaps": ["wall_edge"], "snap_rot": PI},
-	{"id": "workbench",  "name": "Workbench",        "short": "BENCH", "cat": "station",   "subcategory": "Crafting", "cost": [2, 1, 0, 0, 0, 0], "snaps": [], "snap_rot": PI / 12.0},
+	{"id": "workbench",  "name": "Workbench",        "short": "BENCH", "cat": "station",   "subcategory": "Crafting", "cost": [10, 5, 0, 0, 0, 0], "old_cost": [2, 1, 0, 0, 0, 0], "snaps": [], "snap_rot": PI / 12.0},
 	{"id":"forge", "name":"Frontier Field Forge", "short":"FORGE", "cat":"station", "subcategory":"Crafting", "cost":[6,14,0,0,0,0],"parts":{"blackstone":6,"resin":4,"spore_leather":2},"old_cost":[6,20,0,0,0,0],"old_parts":{"resin":4,"spore_leather":2}, "snaps":["surface_center"], "snap_rot":PI/12.0, "description":"Line the forge with Blackstone. Smelt 3 alloy ore with 2 timber per ingot."},
 	{"id": "heater",     "name": "Heater",           "short": "HEAT",  "cat": "station",   "subcategory": "Heating", "cost": [0, 0, 0, 1, 1, 0], "snaps": [], "snap_rot": PI / 12.0},
 	{"id":"outpost_hearth", "name":"Outpost Hearth", "short":"HEARTH", "cat":"station", "subcategory":"Kitchen", "cost":[4,10,0,2,0,0],"parts":{"blackstone":6},"old_cost":[4,16,0,2,0,0], "snaps":["wall_face"], "snap_rot":TAU, "description":"Fieldstone fireplace that warms the room. Aim at a wall to place it."},
@@ -177,6 +178,7 @@ var furniture = preload("res://cabin_furniture.gd").new()
 var forge_model = preload("res://forge_model.gd").new()
 var transit_model = preload("res://transit_pad.gd").new()
 var kitchen = preload("res://kitchen_model.gd").new()
+var bench_model = preload("res://bench_model.gd").new()
 var outpost = preload("res://outpost_model.gd").new()
 var fired = preload("res://fired_model.gd").new()
 var fences = preload("res://fences.gd").new()
@@ -794,6 +796,7 @@ func _finish_seed(p):
 	return hash(Vector3i(roundi(p.x * 1000.0), roundi(p.y * 1000.0), roundi(p.z * 1000.0))) % 64
 
 func build_visuals(parent, id, is_ghost = false):
+	bench_model.kitchen = kitchen
 	if fences.has(id):
 		fences.draw(self,parent,id)
 		return
@@ -859,44 +862,8 @@ func build_visuals(parent, id, is_ghost = false):
 		"roof", "roof_ridge", "roof_outer", "roof_inner", "roof_eave":
 			frontier.roof(self,parent,id)
 		"workbench":
-			# Detailed butcher-block bench, lower shelf with lumber/toolbox, pegged backboard with hanging tools, vise & holo pad
-			# Butcher-block top + metal edge trim
-			for p in 3:
-				_pbox(parent, Vector3(0, 0.88, -0.27 + p * 0.27), Vector3(1.68, 0.11, 0.255), "wood_plank2" if p == 1 else "wood_plank1")
-			_pbox(parent, Vector3(0, 0.88, 0.42), Vector3(1.70, 0.12, 0.04), "alloy_dark")
-			_pbox(parent, Vector3(0, 0.945, -0.02), Vector3(1.56, 0.025, 0.72), "stone_mid")
-			# Sturdy legs + cross-stretchers + lower storage shelf
-			for sx in [-0.74, 0.74]:
-				for sz in [-0.34, 0.34]:
-					_pbox(parent, Vector3(sx, 0.44, sz), Vector3(0.12, 0.88, 0.12), "wood_dark")
-					_pbox(parent, Vector3(sx, 0.05, sz), Vector3(0.15, 0.10, 0.15), "alloy_dark")
-			_pbox(parent, Vector3(0, 0.26, 0), Vector3(1.48, 0.07, 0.66), "wood_beam")
-			# Stacked spare lumber & alloy toolbox on lower shelf
-			_pbox(parent, Vector3(-0.34, 0.34, 0.04), Vector3(0.64, 0.08, 0.34), "wood_trim")
-			_pbox(parent, Vector3(-0.32, 0.41, 0.02), Vector3(0.58, 0.07, 0.26), "wood_plank2")
-			_pbox(parent, Vector3(0.38, 0.40, 0.04), Vector3(0.46, 0.22, 0.28), "alloy_orange")
-			_pbox(parent, Vector3(0.38, 0.52, 0.04), Vector3(0.18, 0.04, 0.06), "alloy_dark")
-			# Backboard & tool rack with hanging wrench, hammer & saw
-			_pbox(parent, Vector3(0, 1.34, -0.39), Vector3(1.62, 0.82, 0.06), "wood_dark")
-			_pbox(parent, Vector3(0, 1.56, -0.34), Vector3(1.48, 0.06, 0.05), "alloy_mid")
-			# Hammer
-			_pbox(parent, Vector3(-0.48, 1.38, -0.33), Vector3(0.045, 0.34, 0.04), "wood_trim")
-			_pbox(parent, Vector3(-0.48, 1.53, -0.33), Vector3(0.18, 0.08, 0.06), "alloy_bright")
-			# Wrench
-			_pbox(parent, Vector3(-0.18, 1.40, -0.33), Vector3(0.05, 0.32, 0.03), "alloy_bright")
-			_pbox(parent, Vector3(-0.18, 1.55, -0.33), Vector3(0.12, 0.08, 0.035), "alloy_bright")
-			# Saw blade + handle
-			_pbox(parent, Vector3(0.22, 1.34, -0.33), Vector3(0.42, 0.11, 0.02), "alloy_mid")
-			_pbox(parent, Vector3(0.44, 1.36, -0.32), Vector3(0.11, 0.15, 0.045), "alloy_orange")
-			# Bench vise on front-left
-			_pbox(parent, Vector3(-0.64, 0.98, 0.37), Vector3(0.24, 0.14, 0.18), "alloy_dark")
-			_pbox(parent, Vector3(-0.64, 1.00, 0.47), Vector3(0.22, 0.12, 0.06), "alloy_mid")
-			_pcyl(parent, Vector3(-0.64, 0.96, 0.53), 0.02, 0.02, 0.20, "alloy_bright", 6, Vector3(0, 0, PI * 0.5))
-			# Angled holographic schematic pad on right
-			_pbox(parent, Vector3(0.28, 0.98, 0.04), Vector3(0.58, 0.04, 0.40), "alloy_dark")
-			_pbox(parent, Vector3(0.28, 1.005, 0.04), Vector3(0.50, 0.015, 0.32), "glow_cyan")
-			if not is_ghost:
-				world.lamp(parent, Vector3(0.28, 1.38, 0.04), "6cf7ff", 1.2, 4.2)
+			bench_model.show(parent, 1)
+			if not is_ghost: bench_model.lights(world, parent, 1)
 		"heater":
 			# Cast-alloy thermal stove on octagonal stone hearth with visible glowing firebox grate, radiator fins & flue
 			_pcyl(parent, Vector3(0, 0.08, 0), 0.48, 0.52, 0.16, "stone_dark", 8)
@@ -1006,6 +973,8 @@ func build_colliders(body, id):
 			SurfaceCollision.attach(body, filter_model.solid())
 		"heartbed", "breathing_post", "feeding_trough":
 			SurfaceCollision.attach(body, YardModel.solid(id))
+		"workbench":
+			SurfaceCollision.attach(body, bench_model.solid(1))
 		"forge":
 			if not fitted_shapes.has(id):
 				fitted_shapes[id] = SurfaceCollision.from_faces(forge_model.meshes.Hearth.get_faces())
@@ -1314,6 +1283,8 @@ func validate_placement(d, p, rot_y, player_pos, bag):
 		preview_reason = "Need " + cost_text(d.cost, d.get("parts", {}))
 		return false
 	preview_reason = world.build_limit(Vector2(p.x,p.z))
+	if preview_reason == "":
+		preview_reason = BossGround.limit(get_parent(), d.id, Vector2(p.x,p.z))
 	if preview_reason != "":
 		return false
 	if fences.has(d.id):
@@ -1460,6 +1431,8 @@ func place_piece(id, p, rot_y):
 		forge_model.fit(rec)
 		Forge.install(rec)
 		forges.append(rec)
+	elif id == "workbench":
+		rec.level = 1
 	elif id == "core":
 		rec.merge({"title": "Settlement %02d" % (cores.size()+1), "tier": 0, "active": false, "region": world.wilds.index_at(Vector2(p.x,p.z))})
 		cores.append(rec)
@@ -1500,7 +1473,26 @@ func _refresh_sills(center):
 # Look up both prices locally. Saves only identify the recipe generation.
 func refund_parts(rec):
 	var d = piece_def(rec.id)
+	if rec.id == "workbench": return bench_model.paid(rec)[1]
 	return d.get("old_parts", {}) if rec.get("legacy_cost", false) else d.get("parts", {})
+
+# Swap the bench for the same one a level up or down, where it stands
+func set_bench(rec, level):
+	if rec.level == level: return
+	rec.level = level
+	for o in rec.node.get_children() + rec.body.get_children():
+		if o == rec.body: continue
+		o.get_parent().remove_child(o)
+		o.queue_free()
+	bench_model.show(rec.node, level)
+	bench_model.lights(world, rec.node, level)
+	SurfaceCollision.attach(rec.body, bench_model.solid(level))
+
+func best_bench(p, max_dist):
+	var best = null
+	for rec in pieces:
+		if rec.id == "workbench" and rec.pos.distance_to(p) < max_dist and (best == null or rec.level > best.level): best = rec
+	return best
 
 func remove_piece(rec):
 	if not rec or not (rec in pieces):
@@ -1538,6 +1530,11 @@ func remove_piece(rec):
 		_align_planks(rec)
 	if rec.id in STRAIGHT_WALLS or rec.id in ["roof", "outpost_roof", "slope_wall", "slope_wall_r", "outpost_slope_l", "outpost_slope_r"]:
 		refresh_wall_ends()
+	if rec.id == "workbench":
+		var back = (d.old_cost if rec.get("legacy_cost", false) else d.cost).duplicate()
+		var extra = bench_model.paid(rec)[0]
+		for i in 6: back[i] += extra[i]
+		return back
 	if rec.get("legacy_cost", false): return d.old_cost
 	return Settlement.refund(rec, d.cost) if rec.id == "core" else d.cost
 
@@ -1680,6 +1677,8 @@ func serialize():
 			arr[-1].merge({"queued":rec.queued, "ready":rec.ready, "due":rec.due})
 		elif rec.id == "core":
 			arr[-1].merge({"title": rec.title, "tier": rec.tier})
+		elif rec.id == "workbench":
+			arr[-1].level = rec.level
 		elif YardModel.has(rec.id):
 			arr[-1].merge(Yard.pack(rec))
 		elif rec.id in TRANSIT_PADS:
@@ -1762,6 +1761,9 @@ func deserialize(arr):
 			elif rec.id == "core":
 				rec.title = row.get("title",rec.title)
 				rec.tier = int(row.get("tier",0))
+			elif rec.id == "workbench":
+				# Every bench from before there were levels could make Capwood gear, so it still can
+				set_bench(rec, clampi(int(row.get("level", 2 if rec.get("legacy_cost", false) else 1)), 1, bench_model.NAMES.size()))
 			elif YardModel.has(rec.id):
 				Yard.restore(self, rec, row)
 			elif rec.id in TRANSIT_PADS:

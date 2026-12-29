@@ -100,7 +100,7 @@ func test_craft():
  assert(g.mode=="bench" and audio.was_quiet)
  var index=g.RECIPES.find_custom(func(r): return r.id=="wooden_arrow")
  assert(not g.craft_recipe(index) and sound.next_voice==mark)
- g.inventory.give("timber",2)
+ g.inventory.give("timber",10)
  assert(g.craft_recipe(index))
  expect("Saw-B")
  await create_timer(1.55).timeout
@@ -220,7 +220,7 @@ func test_residents():
  var rack=b.place_piece("log_rack",home[1].pos+Vector3.RIGHT*5.,0.)
  var chest=b.place_piece("chest",home[1].pos+Vector3.RIGHT*7.,0.)
  var stove=b.place_piece("outpost_range",g.world.ground(19.,12.),0.)
- g.inventory.insert(rack.stock,"timber",8)
+ g.inventory.insert(rack.stock,"timber",40)
  g.inventory.insert(chest.stock,"capfruit",4)
  g.set_player_pos(core.pos+Vector3.BACK*1.7)
  g.rescue.restore({"stage":2,"home":[-7.,0.,-3.]})
