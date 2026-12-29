@@ -5,7 +5,6 @@ const Bodd=preload("res://bodd.gd")
 const Collision=preload("res://surface_collision.gd")
 const DARK="233039"
 const IRON="42505a"
-const BONE="dbb88a"
 const AMBER="ff9b34"
 const SHELL="b9b7a6"
 

@@ -162,7 +162,6 @@ var pieces = [] # Array of dicts: {id, node, body, pos, rot_y, sockets}
 var active_cat = 0
 var selected = 0
 var free_rot = 0.0
-var snap_steps = 0
 var ghost_root = Node3D.new()
 var ghost_piece = null
 var ghost_type = ""
@@ -670,12 +669,6 @@ func cat_indices(cat_idx = -1):
 		if PIECES[i].cat == cname and not PIECES[i].get("deferred", false):
 			out.append(i)
 	return out
-
-func switch_category(dir = 1):
-	active_cat = posmod(active_cat + dir, CATS.size())
-	var idxs = cat_indices(active_cat)
-	if idxs.size() > 0:
-		select_piece(idxs[0])
 
 func select_in_category(slot):
 	var idxs = cat_indices(active_cat)

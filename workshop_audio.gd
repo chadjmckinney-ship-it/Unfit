@@ -23,7 +23,7 @@ const CLIPS={
  "Press":preload("res://audio/workshop/press.res")
 }
 const LIDS={"chest":"Chest","large_chest":"Strong","cupboard":"Pantry","outpost_cabinet":"Pantry"}
-const DEPOSITS={"log_rack":"Timber","outpost_rack":"Timber","stone_pile":"Stone","outpost_bin":"Stone"}
+const DEPOSITS={"log_rack":"Timber","outpost_rack":"Timber","stone_pile":"Stone","outpost_bin":"Stone","fired_stack":"Stone"}
 const RANGE=22.
 var voices=[]
 var next_voice=0
@@ -77,7 +77,8 @@ func craft(recipe,point,player_craft=true):
   finish=null
  if get_parent().volume<=0.: return
  var wood=recipe.id in ["spear","canopy_bow","wooden_arrow","canopy_buckler"]
- if not wood and recipe.group=="Armor" and recipe.cost[3]==0:
+ # Cloth and hide are stitched and wrapped, never hammered
+ if recipe.group=="Healing" or (not wood and recipe.group=="Armor" and recipe.cost[3]==0):
   play_at("Finish",point)
   return
  var kind="Saw" if wood else "Hammer"
@@ -90,7 +91,7 @@ func craft(recipe,point,player_craft=true):
 func cook(id,point):
  if id in ["roast","seared","ribs","cinder_steak","spore_ribs","glowcap_medley","breakwater_roast"]:
   play_at("Sear",point)
- elif id in ["stew","hunter_stew","broth","ember_tea","spore_tonic","ember_rush"]:
+ elif id in ["stew","hunter_stew","broth","ember_tea","spore_tonic","ember_rush","health_drink","antivenom"]:
   play_at("Simmer",point)
  elif id in ["mash","stuffed_capfruit","glowcap_nectar"]:
   play_at("Chop",point)

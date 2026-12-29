@@ -82,6 +82,15 @@ func test_storage():
    assert(sound.next_voice==mark and inv.used(box.stock)==2)
    g.pack.close()
    assert(sound.next_voice==mark)
+  elif id not in sound.LIDS:
+   # An open stack has no lid to creak, only what lands on it
+   assert(sound.next_voice==mark)
+   for item in inv.STACKED:
+    inv.give(item,1)
+    g.pack.transfer(["pack",inv.slots.find_custom(func(s): return s and s[0]==item)])
+    expect("Stone-A")
+   g.pack.close()
+   assert(sound.next_voice==mark)
   else:
    var names={"chest":["ChestOpen-B","ChestClose-C"],"large_chest":["StrongOpen-A","StrongClose-B"]}
    var pair=names.get(id,["PantryOpen-C","PantryClose-C"])
@@ -91,7 +100,7 @@ func test_storage():
    expect(pair[1])
   g.builder.clear_all()
   await process_frame
- print("PASS eight storage pieces, pack, lids, single and bulk deposit, empty and take")
+ print("PASS every storage piece, pack, lids, an open stack, single and bulk deposit, empty and take")
 
 func test_craft():
  g.builder.place_piece("workbench",p,0.)
@@ -112,10 +121,18 @@ func test_craft():
  assert(not g.craft_recipe(0))
  await create_timer(1.05).timeout
  expect("Finish-B")
+ # Bandages are cloth: no hammer, and no second sound after it
+ g.inventory.give("silk_reed",4)
+ g.inventory.give("hide",2)
+ index=g.RECIPES.find_custom(func(r): return r.id=="bandage")
+ assert(g.craft_recipe(index),"Bandage: "+g.need_text(g.RECIPES[index]))
+ expect("Finish-B")
+ await create_timer(1.6).timeout
+ assert(sound.next_voice==mark)
  g.resume_play()
  g.builder.clear_all()
  await process_frame
- print("PASS bench tools, wooden arrows, one finish per craft, duplicate and shortage")
+ print("PASS bench tools, bandages, wooden arrows, one finish per craft, duplicate and shortage")
 
 func test_cooking():
  g.builder.place_piece("outpost_range",p,0.)
@@ -133,6 +150,17 @@ func test_cooking():
  g.inventory.give("reed_heart",2)
  g.cook_food(g.food.def("broth"))
  expect("Simmer-F")
+ var brew=g.food.def("health_drink")
+ for item in brew.need: g.inventory.give(item,brew.need[item])
+ g.cook_food(brew)
+ expect("Simmer-F")
+ # Nothing on any menu cooks in silence, antivenom included, though that is not on it until you have met a Drape
+ for station in g.food.RECIPES:
+  for id in g.food.RECIPES[station]:
+   var before=sound.next_voice
+   sound.cook(id,p)
+   assert(sound.next_voice!=before,id+" cooks in silence")
+   mark=sound.next_voice
  g.resume_play()
  var piece=g.builder.place_piece("juice_press",p+Vector3.RIGHT,0.)
  g.inventory.give("capfruit",2)

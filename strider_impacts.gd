@@ -57,29 +57,6 @@ func pool(b,mesh,mat,limit):
  b.add_child(node)
  return mm
 
-func impact_sound():
- # A short crack, low falling thump and delayed gravel rattle.
- var sample=AudioStreamWAV.new()
- sample.format=AudioStreamWAV.FORMAT_16_BITS
- sample.mix_rate=24000
- var data=PackedByteArray()
- data.resize(2*sample.mix_rate)
- var noise=RandomNumberGenerator.new()
- noise.seed=754
- var rumble=0.
- var phase=0.
- for i in sample.mix_rate:
-  var t=float(i)/sample.mix_rate
-  phase+=TAU*(45.+80.*exp(-t*25.))/sample.mix_rate
-  var r=noise.randf_range(-1.,1.)
-  rumble=lerpf(rumble,r,.11)
-  var bass=(.69*sin(phase)+.21*sin(phase*1.98))*exp(-5.*t)
-  var grit=r*.4*exp(-43.*t)+rumble*.85*exp(-3.6*t)*(.7+.3*sin(t*79.))
-  var v=(bass+grit)*smoothstep(.0,.003,t)*(1.-smoothstep(.78,1.,t))
-  data.encode_s16(i*2,int(31000.*clampf(v,-1.,1.)))
- sample.data=data
- return sample
-
 func spray(b,pos,scale,outward=Vector3.ZERO):
  if not dust: return
  var at=b.w.ground(pos.x,pos.z)

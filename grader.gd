@@ -149,7 +149,6 @@ func apply(use_aim_height = false):
 			var nat = g.world.natural_height(float(ix), float(iz))
 			var k = Vector2i(ix, iz)
 			var cur_dy = float(g.world.terrain_edits.get(k, 0.0))
-			var cur_y = nat + cur_dy
 			var new_dy = cur_dy
 			match mode:
 				0: # LEVEL

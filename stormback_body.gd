@@ -268,14 +268,12 @@ func follow(c,dt,open):
  # ---- its barrel rides over its feet ----
  var sole=[]
  var up_=0.
- var airs=0.
  var pull=Vector3.ZERO
  for l in legs:
   var q=hang*l.held
   sole.append(q)
   up_+=q.y*.25
   var a=sin(PI*l.step) if l.step<1. else 0.
-  airs+=a
   # It leans off a foot it has in the air
   pull+=Vector3(-l.m*.030,0.,(.020 if l.front else -.020))*a
  var nose=atan2((sole[0].y+sole[1].y-sole[2].y-sole[3].y)*.5,sole[2].z-sole[0].z+.8)
@@ -348,7 +346,6 @@ func ride(to:Vector3,lean:Vector3,dt):
 # A foot stays exactly where it came down until its turn to swing, and lands where the body will want it
 func pace(i,here:Transform3D,dt,long,duty,dead,turn_):
  var l=legs[i]
- var hang=here.affine_inverse()
  var at_=home(l)
  if l.held==null:
   l.held=here*Vector3(at_.x,earth(at_,here),at_.z)

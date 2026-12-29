@@ -39,8 +39,7 @@ const PATIENCE=25.
 const AGAIN=600.
 # How many graze the forest round you
 const BULLS=2
-# How it is built: half as wide as this at the shoulder, and its nose this far ahead of its middle
-const GIRTH=1.
+# Its nose is this far ahead of its middle
 const NOSE=2.25
 const TOUCH=NOSE-.15
 const FIGHTING=["alert","stalk","room","scrape","charge","swipe","recover","back","stagger"]

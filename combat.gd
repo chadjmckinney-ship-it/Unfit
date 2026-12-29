@@ -20,7 +20,6 @@ var tension=0.
 const REACH=3.2
 const Gear=preload("res://equipment.gd")
 const SPEAR_DAMAGE=Gear.STATS.spear.Damage
-const SPEAR_COST=Gear.STATS.spear["Stamina cost"]
 # The thrust takes SWING seconds and connects at STRIKE
 const SWING=.46
 const STRIKE=.15
@@ -73,7 +72,6 @@ const BOW_REST=[Vector3(-.30,-.21,-.64),Vector3(-.04,.53,-.27)]
 const BOW_ANCHOR=Vector3(.11,-.18,-.05)
 const BOW_LEAN=-.38
 const BOW_TURN=-1.40
-const BLOCK_COST=Gear.BASE["Block cost"]
 # Charges that allow shield protection read the equipped guard's leakage.
 var GUARD_LEAK:
  get: return (100-block_strength())*.01
@@ -306,7 +304,6 @@ func pose(dt):
  elif held in [HATCHET,MAUL]:
   var heavy=held==MAUL
   var p=1.-swing
-  var wind=sin(PI*.5*clampf(p/.31,0.,1.))*(1.-smoothstep(.31,.49,p))
   chop=smoothstep(.29,.54,p)*(1.-smoothstep(.57,1.,p))
   if heavy:
    # Up over the shoulder, down gathering speed until it lands on the strike, then drawn back
