@@ -71,7 +71,7 @@ func select(index):
 
 func refresh():
  supply=game.inventory.stock()
- linked=not game.inventory.network().is_empty()
+ linked=not game.inventory.reachable().is_empty()
  upgrade_button.visible=not game.bench_upgrade().is_empty()
  action.disabled=not game.can_craft(shown())
  action.mouse_default_cursor_shape=Control.CURSOR_ARROW if action.disabled else Control.CURSOR_POINTING_HAND
@@ -144,7 +144,7 @@ func _draw():
   tag(105,619,game.channel)
   draw_multiline_string(hud.regular,Vector2(105,642),game.message,HORIZONTAL_ALIGNMENT_LEFT,1068,16,2,WHITE)
  else:
-  tag(105,622,"PACK + SETTLEMENT STORAGE" if linked else "IN PACK")
+  tag(105,622,"PACK + STORAGE" if linked else "IN PACK")
   for k in game.bag.size():
    var x=105+k*180
    box(x,641,9,9,Color(game.TINT[k]))

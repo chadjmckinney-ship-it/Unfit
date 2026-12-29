@@ -46,7 +46,7 @@ static func verify(g):
  Core.refresh(b)
  assert(b.cores[0].title=="Haven" and b.cores[0].tier==3 and b.cores[2].active)
  var refund=b.remove_piece(b.cores[0])
- assert(refund==[24,12,0,8,4,0])
+ assert(refund==[30,2,0,8,4,0])
  Core.refresh(b)
  assert(not b.cores[0].active and not b.cores[1].active)
  var initial=g.recoveries

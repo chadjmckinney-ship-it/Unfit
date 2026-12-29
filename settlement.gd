@@ -2,7 +2,7 @@ extends RefCounted
 
 const RADII=[100,150,200,300]
 const TIERS=["Basic","Advanced","Expanded","Metropolitan"]
-const COSTS=[[4,2,0,1,0,0],[8,4,0,2,1,0],[12,6,0,3,2,0]]
+const COSTS=[[4,2,0,1,0,0],[10,0,0,2,1,0],[16,0,0,3,2,0]]
 const BUFFER={"fleetling":50,"grimmaw":100}
 const LOCAL=25.
 static var fits={}

@@ -38,10 +38,10 @@ const FOODS=[
  {"id":"spore_ribs","name":"Spore-crusted ribs","short":"CRUST","need":{"haunch":2,"spore_powder":2,"emberroot":1},"health":55,"stamina":20,"secs":CINDER_MEAL,"tag":"spice"},
  {"id":"glowcap_medley","name":"Glowcap medley","short":"MEDLEY","need":{"glowcap":3,"capfruit":2,"reed_heart":1},"health":15,"stamina":55,"secs":CINDER_MEAL,"tag":"glowcap"},
  {"id":"stuffed_capfruit","name":"Stuffed capfruit","short":"STUFF","need":{"capfruit":2,"glowcap":2,"emberroot":1},"health":10,"stamina":60,"secs":CINDER_MEAL,"tag":"glowcap"},
- {"id":"hunter_stew","name":"Hunter’s stew","short":"HUNTER","need":{"haunch":1,"glowcap":2,"capfruit":1,"spore_powder":1},"health":40,"stamina":40,"secs":CINDER_MEAL,"tag":"spice"},
+ {"id":"hunter_stew","name":"Hunter’s stew","short":"HUNTER","need":{"haunch":1,"glowcap":2,"spore_powder":1},"health":40,"stamina":40,"secs":CINDER_MEAL,"tag":"spice"},
  {"id":"glowcap_nectar","name":"Glowcap nectar","short":"NECTAR","drink":true,"need":{"glowcap":3,"capfruit":2},"stamina":50,"stamina_recovery":.30,"secs":CINDER_DRINK,"tag":"nectar"},
  {"id":"spore_tonic","name":"Spore tonic","short":"TONIC","drink":true,"need":{"spore_powder":2,"glowcap":1,"emberroot":1},"stamina":25,"spore_resist":.40,"secs":CINDER_DRINK,"tag":"tonic"},
- {"id":"breakwater_roast","name":"Breakwater Roast","short":"FEAST","need":{"haunch":5,"glowcap":6,"spore_powder":4,"emberroot":3,"capfruit":3},"health":80,"stamina":50,"secs":1800.,"tag":"feast"},
+ {"id":"breakwater_roast","name":"Breakwater Roast","short":"FEAST","need":{"haunch":6,"glowcap":8,"spore_powder":4},"health":80,"stamina":50,"secs":1800.,"tag":"feast"},
  {"id":"ember_rush","name":"Ember rush","short":"RUSH","drink":true,"need":{"emberroot":2,"capfruit":2,"spore_powder":1},"stamina":35,"stamina_recovery":.60,"secs":CINDER_DRINK,"tag":"rush"},
  {"id":CURE,"name":"Antivenom","short":"CURE","drink":true,"cures":true,"need":{"resin":3,"glowcap":2},"stamina":0,"secs":0.,"tag":""},
  # Neither of these is a meal either. "heals" is how much, "over" how many seconds it takes, "wrap" how long to put on, "wait" how long before another

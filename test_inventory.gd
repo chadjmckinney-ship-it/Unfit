@@ -50,7 +50,8 @@ static func verify(g):
    "hide","silk_reed": assert(inv.transfer(chest,false,i))
  assert(pile.node.get_node("Contents").get_child_count()>0)
  assert(inv.insert(large.stock,"hide",20)==0)
- assert(inv.stock()==[10,0,0,4,0,0] and not g.food.can_cook(g.food.def("roast"),"heater"))
+ # No Core yet, so only what stands within 20 m counts. The two chests are too far away.
+ assert(inv.reachable().size()==3 and inv.stock()==[110,100,0,4,0,0] and g.food.can_cook(g.food.def("roast"),"heater"))
  b.place_piece("core",p,0.)
  var link=b.place_piece("core",p+Vector3.RIGHT*90.,0.)
  assert(inv.network().is_empty())

@@ -94,7 +94,7 @@ func every():
    for part in r.get("parts",{}): assert(up.parts[part]==(r.parts[part] if level==3 else ceili(r.parts[part]/2.)))
    # One thing short of enough does nothing
    fill(up)
-   var short="hide" if up.cost[5]>0 else ("cinderwood" if up.get("parts",{}).has("cinderwood") else "timber")
+   var short="hide" if up.cost[5]>0 else ("timber" if up.cost[0]>0 else up.parts.keys()[0])
    assert(inv.subtract(inv.slots,short,1)==0)
    inv.publish()
    var before=inv.slots.duplicate(true)
@@ -136,9 +136,6 @@ func screen():
  w.settled=-1000
  assert(w.standing(r)[0]=="Ready for level 2" and w.craft() and inv.level("spear")==2)
  # In a chest beside the bench it is still yours: no second one, and it goes up where it lies
- # Storage only links up in a running settlement: a core, and a warm bed under a roof
- var bed=g.pos+Vector3(0,0,7)
- var home=[["core",Vector3(-4,0,0),0.],["bed",Vector3.ZERO,0.],["roof",Vector3.UP*2.5,0.],["wall",Vector3.FORWARD,0.],["wall",Vector3.LEFT,PI*.5],["heater",Vector3.RIGHT*2.,0.]].map(func(x): return g.builder.place_piece(x[0],bed+x[1],x[2]))
  var chest=g.builder.place_piece("chest",g.pos+Vector3(2.2,0,0),0.)
  g.gear.erase("spear")
  g.combat.held=0
@@ -146,9 +143,9 @@ func screen():
  fill(g.offer(r))
  w.settled=-1000
  w.refresh()
- assert(not inv.network().is_empty() and w.standing(r)[0]=="Ready for level 3" and w.craft() and inv.level("spear")==3 and inv.total(chest.stock,"spear")==1 and not inv.has_item("spear"))
- g.builder.remove_piece(chest)
- for piece in home: g.builder.remove_piece(piece)
+ assert(inv.network().is_empty() and w.linked and w.standing(r)[0]=="Ready for level 3" and w.craft() and inv.level("spear")==3 and inv.total(chest.stock,"spear")==1 and not inv.has_item("spear"))
+ inv.subtract(chest.stock,"spear",1)
+ assert(g.builder.remove_piece(chest)!=null)
  w.refresh()
  assert(w.standing(r)[0]!="Level 3")
  g.gear.spear=true

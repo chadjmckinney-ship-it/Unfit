@@ -28,7 +28,7 @@ func setup(g):
 
 func open(which):
  cooking=which=="cook"
- linked=not game.inventory.network().is_empty()
+ linked=not game.inventory.reachable().is_empty()
  pantry=game.food
  station=game.near_fixture() if cooking else ""
  rows=pantry.cooked(station) if cooking else pantry.FOODS.duplicate()
@@ -213,7 +213,7 @@ func draw_ingredients(d):
   y+=28
 
 func draw_status():
- tag(146,552,("PACK + SETTLEMENT STORAGE" if linked else "INGREDIENTS ON HAND") if cooking else "ACTIVE MEALS    /    %d OF %d"%[pantry.active.size(),pantry.SLOTS],DIM)
+ tag(146,552,("PACK + STORAGE" if linked else "INGREDIENTS ON HAND") if cooking else "ACTIVE MEALS    /    %d OF %d"%[pantry.active.size(),pantry.SLOTS],DIM)
  if cooking:
   var x=146
   for id in ["capfruit","reed_heart","emberroot","haunch","glowcap","spore_powder"]:

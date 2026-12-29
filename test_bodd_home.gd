@@ -24,9 +24,8 @@ static func verify(g):
  var inv=g.inventory
  inv.slots=inv.empty(inv.capacity())
  inv.insert(inv.slots,"hull_alloy",4)
- inv.insert(inv.slots,"hide",5)
  inv.insert(inv.slots,"mycelium_fiber",9)
- for i in range(3,inv.slots.size()): inv.slots[i]=["stone",50]
+ for i in range(2,inv.slots.size()): inv.slots[i]=["stone",50]
  inv.publish()
  assert(not g.can_craft(recipe) and not g.craft_recipe(idx))
  g.weather.veil.tick(g,.04)
@@ -57,10 +56,10 @@ static func verify(g):
  r=g.rescue.cook
  inv=g.inventory
  assert(inv.stash("filter_organ")==1 and not inv.accepts("chest","filter_organ"))
- inv.subtract(inv.slots,"hide",2)
+ inv.subtract(inv.slots,"mycelium_fiber",2)
  inv.publish()
  assert(not g.craft_recipe(idx) and r.stage==Cook.ORGAN and inv.stash("hull_alloy")==4)
- inv.insert(inv.slots,"hide",2)
+ inv.insert(inv.slots,"mycelium_fiber",2)
  inv.publish()
  g.set_player_pos(g.world.ground(7.,4.))
  g.builder.place_piece("workbench",g.pos+Vector3.LEFT*2.,0.)
@@ -71,7 +70,7 @@ static func verify(g):
  await g.shot("Orrun-Respirator")
  assert(g.workbench.craft() and not g.workbench.craft())
  assert(inv.stash("filter_organ")==0 and inv.has_item("respirator") and inv.used(inv.slots)==inv.capacity())
- assert(inv.stash("mycelium_fiber")==1 and inv.stash("hide")==1 and inv.stash("hull_alloy")==1)
+ assert(inv.stash("mycelium_fiber")==1 and inv.stash("hull_alloy")==1)
  g.resume_play()
  assert(g.load_game())
  r=g.rescue.cook
@@ -194,7 +193,7 @@ static func verify(g):
  assert(r.stove and r.on_duty and r.target==1 and r.progress==17.)
  var bill=r.needs()
  var before=box.stock.duplicate(true)
- inv.subtract(box.stock,"capfruit",1)
+ inv.subtract(box.stock,"glowcap",1)
  assert(r.batch(true).contains("Store") and inv.total(box.stock,"haunch")==bill.haunch)
  box.stock.assign(before)
  g.set_player_pos(g.world.ground(420.,110.))

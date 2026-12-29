@@ -266,7 +266,7 @@ func has_item(id):
  if id=="respirator": return g.rescue.cook.stage>=g.rescue.cook.READY
  return id=="cutter" or g.has_gear(id) or total(slots,id)>0
 
-# In your hand, in the pack or in linked storage
+# In your hand, in the pack or in storage within reach
 func at_hand(id): return g.has_gear(id) or stash(id)>0
 
 func arrow_type():
@@ -508,7 +508,21 @@ func refresh_model(box):
  fit_storage(box)
  if box.id!="drop": g.builder.Storage.update_fill(g.world,box)
 
-# Service follows active Core links. Wildlife protection is a separate difficulty rule.
+# Everything you make, cook, smelt or build draws on the storage around you, Core or no Core
+const CLOSE=20.
+func reachable():
+ if g.builder.containers.is_empty(): return []
+ var linked=network()
+ var boxes=[]
+ var k=0
+ # The settlement's own are in the same order, so one walk through finds them all
+ for box in g.builder.containers:
+  var shared=k<linked.size() and is_same(linked[k],box)
+  if shared: k+=1
+  if shared or box.pos.distance_to(g.pos)<=CLOSE: boxes.append(box)
+ return boxes
+
+# A settlement's own storage follows active Core links, and is all its residents use. Wildlife protection is a separate difficulty rule.
 func network(origin=g.pos):
  var b=g.builder
  if b.cores.is_empty() or b.containers.is_empty(): return []
@@ -535,7 +549,7 @@ func network(origin=g.pos):
 
 func stock():
  var result=g.bag.duplicate()
- for box in network():
+ for box in reachable():
   for s in box.stock:
    if not s: continue
    var i=MATERIALS.find(s[0])
@@ -544,14 +558,14 @@ func stock():
 
 func ingredient(id):
  var amount=g.food.pantry[id] if id in g.food.pantry else total(slots,id)
- for box in network(): amount+=total(box.stock,id)
+ for box in reachable(): amount+=total(box.stock,id)
  return amount
 
 # How many of something you hold or have stored within reach
 func stash(id):
  if id=="filter_organ": return int(g.rescue.cook.stage==g.rescue.cook.ORGAN)
  var amount=total(slots,id)
- for box in network(): amount+=total(box.stock,id)
+ for box in reachable(): amount+=total(box.stock,id)
  return amount
 
 # A mixed harvest is indivisible. Leave the source intact if either stack would overflow.
@@ -585,7 +599,7 @@ func stored_anywhere(id):
 
 func pay(need,output="",quantity=0,pack_only=false,preferred=-1,displaced=""):
  sync()
- var boxes=[] if pack_only else network()
+ var boxes=[] if pack_only else reachable()
  var next=slots.duplicate(true)
  var rest={}
  for id in need:

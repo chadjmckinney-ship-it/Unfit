@@ -44,9 +44,8 @@ func locks():
  var recipe=g.RECIPES[g.RECIPES.find_custom(func(r): return r.id=="mothers_thorn")]
  empty_pack()
  g.inventory.give("heart_amber",2)
- g.inventory.give("cinderwood",40)
- g.inventory.give("mycelium_fiber",18)
- g.inventory.give("hull_alloy",12)
+ g.inventory.give("cinderwood",50)
+ g.inventory.give("mycelium_fiber",30)
  assert(not g.mother.won and g.shut(recipe)=="Beat Old Mother Cap" and not g.can_craft(recipe))
  var index=g.RECIPES.find(recipe)
  assert(not g.craft_recipe(index) and g.message.contains("Old Mother Cap") and g.inventory.stash("heart_amber")==2)
@@ -55,11 +54,11 @@ func locks():
  g.mother.won=true
  for id in [Model.BED,Model.POST]: assert(b.locked(def(id))=="")
  assert(g.can_craft(recipe) and g.craft_recipe(index))
- for id in ["heart_amber","cinderwood","mycelium_fiber","hull_alloy"]: assert(g.inventory.stash(id)==0,id)
+ for id in ["heart_amber","cinderwood","mycelium_fiber"]: assert(g.inventory.stash(id)==0,id)
  assert(g.combat.WEAPONS[g.combat.held].id=="mothers_thorn")
  # Nothing the story needs may cost heart amber
  for r in g.RECIPES: assert(not r.get("parts",{}).has("heart_amber") or r.id=="mothers_thorn")
- assert(def(Model.BED).parts=={"heart_amber":1,"hushcap_crown":1,"cinderwood":2} and def(Model.POST).parts=={"heart_amber":2,"cinderwood":4,"mycelium_fiber":4} and def(Model.TROUGH).parts=={"shell_plate":2,"cinderwood":2})
+ assert(def(Model.BED).parts=={"heart_amber":1,"hushcap_crown":1,"cinderwood":2} and def(Model.POST).parts=={"heart_amber":2,"cinderwood":6,"mycelium_fiber":6} and def(Model.TROUGH).parts=={"shell_plate":2,"cinderwood":2})
  print("PASS Mother's Thorn, Heartbed and Breathing Post open when Old Mother Cap is beaten")
 
 func thorn():

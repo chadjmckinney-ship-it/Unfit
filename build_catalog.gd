@@ -150,7 +150,7 @@ func open():
 func browse(which):
  category=which
  supply=game.inventory.stock()
- linked=not game.inventory.network().is_empty()
+ linked=not game.inventory.reachable().is_empty()
  for i in tabs.get_child_count(): style_tab(tabs.get_child(i),i==category,true)
  for button in filters.get_children():
   filters.remove_child(button)

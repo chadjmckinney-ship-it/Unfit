@@ -8,7 +8,7 @@ static func verify(g):
  g.mode="play"
  g.rescue.restore({"stage":2,"home":[-7,0,-3]})
  g.gear={}
- g.bag=[10,14,0,0,0,0]
+ g.bag=[4,20,0,0,0,0]
  var inv=g.inventory
  inv.restore(null)
  var w=g.world
@@ -49,25 +49,24 @@ static func verify(g):
  var b=g.builder
  inv=g.inventory
  var d=b.piece_def("forge")
- assert(d.cost==[6,14,0,0,0,0] and d.parts=={"blackstone":6,"resin":4,"spore_leather":2})
+ assert(d.cost==[0,20,0,0,0,0] and d.parts=={"blackstone":8,"spore_leather":2})
  var p=Vector3(0.,.32,6.5)
  g.set_player_pos(p+Vector3.BACK*2.65)
  b.place_piece("foundation",p,0.)
  b.select_piece(b.PIECES.find(d))
  g.building=true
- inv.give("blackstone",6)
- inv.give("resin",4)
+ inv.give("blackstone",8)
  inv.give("spore_leather",1)
  await g.get_tree().physics_frame
  await g.get_tree().physics_frame
  g.cam.look_at_from_position(g.to_global(g.pos+Vector3.UP*1.6),g.to_global(p))
  g.interact()
- assert(b.forges.is_empty() and inv.stash("resin")==4 and g.bag[1]==14 and inv.stash("blackstone")==6)
+ assert(b.forges.is_empty() and g.bag[1]==20 and inv.stash("blackstone")==8)
  inv.give("spore_leather",1)
  g.interact()
  assert(b.forges.size()==1,b.preview_reason)
  var rec=b.forges[0]
- assert(rec.pos.is_equal_approx(p) and inv.stash("resin")==0 and inv.stash("spore_leather")==0)
+ assert(rec.pos.is_equal_approx(p) and inv.stash("blackstone")==0 and inv.stash("spore_leather")==0)
  assert(g.bag==[4,0,0,0,0,0] and not rec.fire.visible)
  g.building=false
  b.set_ghost_visible(false)
@@ -124,8 +123,8 @@ static func verify(g):
  g.building=true
  b.aim_dismantle=rec
  g.dismantle_aimed()
- assert(b.forges.is_empty() and inv.stash("resin")==4 and inv.stash("spore_leather")==2)
- assert(g.bag==d.cost and inv.stash("blackstone")==6)
+ assert(b.forges.is_empty() and inv.stash("spore_leather")==2)
+ assert(g.bag==d.cost and inv.stash("blackstone")==8)
  g.building=false
  assert(g.records.write_slot(g.save_path,original) and g.load_game())
  print("PASS Capwood mining, forge costs, placement, queue, refunds, full packs, sleep, alloy spending and reloads")

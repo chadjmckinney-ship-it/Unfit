@@ -23,16 +23,21 @@ static func verify(g):
  for id in SCOUT+AMBER+["canopy_buckler","amber_shield"]:
   assert(ids.has(id) and not g.can_craft(g.RECIPES[ids.find(id)]))
   assert(preload("res://item_icons.gd").has(id))
- for x in [["hardcap",101],["resin",96],["spore_leather",60],["hull_alloy",72],["timber",30],["cinderwood",50],["mycelium_fiber",70],["blackstone",30],["spore_powder",30]]: inv.give(x[0],x[1])
- # Even a full Cindercap haul still needs ordinary hide.
- for id in SCOUT+AMBER: assert(not g.can_craft(g.RECIPES[ids.find(id)]))
- inv.give("hide",122)
+ for x in [["hardcap",93],["resin",116],["spore_leather",60],["hull_alloy",72],["timber",30],["cinderwood",50],["mycelium_fiber",130],["blackstone",30],["spore_powder",30]]: inv.give(x[0],x[1])
+ # Each set is one shopping list. Scout also needs ordinary hide, and Amberguard none.
+ for id in SCOUT: assert(not g.can_craft(g.RECIPES[ids.find(id)]))
+ for id in AMBER: assert(g.can_craft(g.RECIPES[ids.find(id)]))
+ for list in [SCOUT,AMBER+["amber_shield"]]:
+  var kinds={}
+  for id in list: kinds.merge(inv.bill(g.RECIPES[ids.find(id)]))
+  assert(kinds.size()==3,str(kinds))
+ inv.give("hide",70)
  var weight=inv.weight
  for id in SCOUT:
   assert(g.craft_recipe(ids.find(id)) and inv.worn(Gear.slot(id))==id)
   assert(not g.can_craft(g.RECIPES[ids.find(id)]))
  assert(f.damage_reduction()==12 and Gear.bonus(inv,"Spore resistance")==50)
- assert(inv.weight<weight and inv.total(inv.slots,"spore_leather")==28 and inv.stash("hide")==78 and inv.stash("mycelium_fiber")==22)
+ assert(inv.weight<weight and inv.total(inv.slots,"spore_leather")==28 and inv.stash("hide")==4 and inv.stash("mycelium_fiber")==40)
  var cap=g.world.wilds.cap
  cap.exposure=0.
  cap.exposure+=.4
@@ -57,11 +62,11 @@ static func verify(g):
  for id in AMBER: assert(g.craft_recipe(ids.find(id)))
  for id in SCOUT: assert(inv.total(inv.slots,id)==1)
  assert(f.damage_reduction()==14 and is_equal_approx(f.shove_scale(),.75))
- # The two armor sets and buckler used 100 of the 101 hardcaps.
+ # The two armor sets and buckler used 92 of the 93 hardcaps.
  assert(inv.stash("hardcap")==1 and not g.can_craft(g.RECIPES[ids.find("amber_shield")]))
- inv.give("hardcap",22)
+ inv.give("hardcap",23)
  assert(g.craft_recipe(ids.find("amber_shield")))
- assert(inv.stash("hide")==0 and inv.stash("hardcap")==3)
+ assert(inv.stash("resin")==0 and inv.stash("hardcap")==0)
  assert(f.damage_reduction()==14 and f.block_cost()==6 and f.block_strength()==95)
  f.health=60.
  f.blocking=true
@@ -80,7 +85,7 @@ static func verify(g):
  assert(inv.use(inv.hotbar[9]) and g.combat.damage_reduction()==13)
  assert(inv.use(inv.hotbar[8]) and g.combat.damage_reduction()==13)
  assert(Gear.protection(2000)<70 and Gear.protection(75)<75)
- for x in [["hide",24],["hull_alloy",48],["cinderwood",110],["mycelium_fiber",48],["hardcap",5]]: inv.give(x[0],x[1])
+ for x in [["hull_alloy",28],["cinderwood",130],["mycelium_fiber",44],["resin",12],["blackstone",15]]: inv.give(x[0],x[1])
  assert(g.craft_recipe(ids.find("alloy_spear")))
  # One of them is only made once Old Mother Cap is beaten, out of her heart
  g.mother.won=true

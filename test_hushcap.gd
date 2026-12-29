@@ -429,7 +429,7 @@ func luggage():
  bag.slots=bag.empty(24)
  bag.publish()
  # One crown is not enough. Two are, and both go into it
- for x in [["hull_alloy",12],["hide",34],["silk_reed",16],["spore_leather",12],["hushcap_crown",1]]: bag.give(x[0],x[1])
+ for x in [["hull_alloy",4],["hide",40],["silk_reed",16],["spore_leather",12],["hushcap_crown",1]]: bag.give(x[0],x[1])
  assert(not g.can_craft(g.RECIPES[big]) and not g.craft_recipe(big))
  bag.give("hushcap_crown",1)
  assert(not bag.valid_slots([["hushcap_crown",21]],1,"pack") and not bag.valid_slots([["hushcap_crown",1]],1,"cupboard") and bag.valid_slots([["hushcap_crown",1]],1,"chest"))

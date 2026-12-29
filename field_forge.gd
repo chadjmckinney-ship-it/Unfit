@@ -91,7 +91,7 @@ func open(rec):
 
 func refresh():
  var inv=game.inventory
- linked=not inv.network().is_empty()
+ linked=not inv.reachable().is_empty()
  ore=inv.stash("alloy_ore")
  timber=inv.stock()[0]
  available=mini(LIMIT-station.queued-station.ready,mini(ore/ORE,timber/FUEL))
@@ -166,7 +166,7 @@ func _draw():
  text_at(237,166,"Frontier Field Forge",32,WHITE,hud.bold)
  button(close,"Close")
  box(237,189,806,1,Color("345563"))
- tag(237,223,"PACK + LINKED STORAGE" if linked else "IN YOUR PACK")
+ tag(237,223,"PACK + STORAGE" if linked else "IN YOUR PACK")
  tag(669,223,"PRODUCTION",AMBER)
  box(640,211,1,349,Color("345563"))
  for row in [["alloy_ore",ore,ORE],["timber",timber,FUEL]]:
