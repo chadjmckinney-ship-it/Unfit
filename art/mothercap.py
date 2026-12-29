@@ -1,6 +1,7 @@
 import sys,os; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from painted import *
-# Old Mother Cap, Keeper of the Capwood, from the concept of 2026-12-27 (E - Unveiled): three ivory caps with teal gills on
+# Old Mother Cap, Keeper of the Capwood, from the concept of 2026-12-27 (E - Unveiled): three rose and ivory caps, each a low
+# cone with a thick torn lip over teal gills, on
 # one bole, eight buttress roots she can walk on, two thorned limbs, and an amber heart low in front behind lids that turn.
 # Nothing hangs from her. Sculpted 2.6 m tall. The game stands her at thirteen, as tall as the trees.
 # Run: blender -b --python art/mothercap.py -- <folder>, then art/bake_painted.gd
@@ -50,7 +51,7 @@ class Ribbon:
 # ---- where everything goes. Right side; the left is the same with small differences ----
 def flare(q,h):
     # Four more points, up and outward into the underside of the great cap
-    r=np.hypot(q[0],q[2]); return np.array([V(0,y,0)+h*max(r_,r if y<1.70 else 0) for r_,y in ((.352,1.822),(.298,1.752),(.266,1.688)) if y>q[1]+.03])
+    r=np.hypot(q[0],q[2]); return np.array([V(0,y,0)+h*max(r_,r if y<1.70 else 0) for r_,y in ((.352,1.866),(.298,1.776),(.266,1.698)) if y>q[1]+.03])
 def outer(q,t):
     # Away from the middle of her, square to the line: out on the bole, up and out along a root
     v=unit(V(q[0],0,q[2])+1e-9); return v if abs(t@v)<.999 else V(0,1,0)
@@ -59,7 +60,7 @@ SHAPE={"a":(((.060,1.80,-.185),(.068,1.44,-.228),(.120,1.12,-.326),(.278,.82,-.5
  "b":(((.185,1.80,-.065),(.214,1.44,-.078),(.312,1.12,-.105),(.560,.83,-.165),(.745,.49,-.215),(.860,.185,-.255),(1.020,.040,-.310)),(.060,.082,.118,.152,.142,.116,.080)),
  "c":(((.160,1.80,.110),(.188,1.44,.135),(.268,1.12,.212),(.458,.83,.376),(.606,.49,.506),(.700,.185,.592),(.830,.040,.716)),(.060,.082,.118,.150,.140,.114,.078)),
  "d":(((.045,1.80,.195),(.058,1.44,.232),(.096,1.12,.334),(.182,.83,.526),(.244,.49,.698),(.284,.185,.812),(.338,.040,.950)),(.060,.080,.114,.146,.136,.112,.078))}
-STEM=(((.400,.64,-.170),(.455,.86,-.225),(.560,1.05,-.268),(.636,1.20,-.288),(.652,1.40,-.290)),(.128,.112,.092,.080,.092))
+STEM=(((.400,.64,-.170),(.455,.86,-.225),(.560,1.05,-.268),(.636,1.20,-.288),(.652,1.40,-.290)),(.132,.120,.106,.100,.112))
 INNER=(((.165,.82,-.375),(.268,.57,-.505),(.268,.29,-.605),(.280,.045,-.735)),(.060,.064,.054,.042))
 WHIP=(((.280,.84,.040),(.520,.89,.040),(.810,.96,-.010),(1.060,1.10,-.090),(1.225,1.32,-.170),(1.245,1.56,-.240),(1.130,1.725,-.290),(.955,1.790,-.330),(.800,1.755,-.350)),(.155,.140,.112,.092,.078,.066,.051,.034,.010))
 def under_(p):
@@ -77,11 +78,16 @@ bed=[]; dice=np.random.default_rng(12); lines={}; shapes_=[]; folds_=[]; later=[
 def mirror(pts,m,j=.012): return [V(x*m,y,z)+(dice.normal(0,j,3)*V(1,.6,1) if m<0 and 0<i<len(pts)-1 else 0) for i,(x,y,z) in enumerate(pts)]
 B=Body()
 def core(bone,*a): B.cone(bone,*a)
-bed+=[(Path([(0,1.92,0),(0,1.55,0),(0,1.2,0),(0,.8,0)],(.19,.20,.24,.31)),1.)]; core("x",(0,1.92,0),(0,1.20,0),.165,.235,'5a3f32',.06); core("x",(0,1.22,0),(0,.82,0),.235,.290,'5a3f32',.08); B.ball("x",(0,.80,.015),(.375,.225,.350),'5a3f32',.09)
+bed+=[(Path([(0,1.92,0),(0,1.55,0),(0,1.2,0),(0,.8,0)],(.19,.20,.24,.31)),1.)]; core("x",(0,1.92,0),(0,1.20,0),.182,.243,'5a3f32',.06); core("x",(0,1.22,0),(0,.82,0),.235,.290,'5a3f32',.08); B.ball("x",(0,.80,.015),(.375,.225,.350),'5a3f32',.09)
 # The bud the heart sits in: how wide it is at each height
 ZC=-.405; BUD=np.array([(.055,.0),(.11,.055),(.19,.128),(.29,.194),(.41,.234),(.52,.238),(.62,.212),(.72,.160),(.82,.095),(.90,.045),(.975,.0)])
 _y=np.linspace(0,1.1,441); _b=np.interp(_y,BUD[:,0],BUD[:,1],0,0); _g=np.exp(-.5*(np.arange(-20,21)/8.)**2); _b=np.convolve(np.pad(_b,20,mode='edge'),_g/_g.sum(),'valid'); bud=lambda y:np.interp(y,_y,_b)
-def hollow(p): return (np.hypot(p[...,0],np.maximum(p[...,2]-ZC,0))-bud(p[...,1])*1.13-.004)*.8
+_jy=np.linspace(0,1.1,29); _jr=np.random.default_rng(31).uniform(-1,1,(2,29))
+def jag(p): return 1.02+.055*np.where(p[...,0]>0,np.interp(p[...,1],_jy,_jr[0]),np.interp(p[...,1],_jy,_jr[1]))
+def hollow(p): return (np.hypot(p[...,0],np.maximum(p[...,2]-ZC,0))-bud(p[...,1])*1.13*jag(p)-.004)*.8
+def backwall(p):
+    # The back of the hollow: dark cords running up it, as on a root
+    a=np.arctan2(p[:,0],p[:,2]-ZC); q=np.stack([np.cos(a)*.24,np.sin(a)*.24,p[:,1]*.10],1); return cells(q+.004*noise(q,.04,85)[:,None],.022,84)
 B.shapes.append(Made("x",lambda p:(np.hypot(p[...,0],p[...,2]-ZC)-bud(p[...,1])*1.30-.030)*.8,(-.43,.0,-.86),(.43,1.05,.03),'5a3f32',.07))
 for s,m in (("r",1),("l",-1)):
     for n,(pts,r) in SHAPE.items():
@@ -93,12 +99,12 @@ for s,m in (("r",1),("l",-1)):
         for j,(g,l,w) in enumerate(((-1.45,.25,.048),(-.82,.33,.058),(-.27,.39,.064),(.29,.38,.062),(.84,.32,.056),(1.48,.24,.046))):
             g+=dice.uniform(-.12,.12); l*=dice.uniform(.9,1.1); d=d0*np.cos(g)+x0*np.sin(g); start=a*.9+P_.q[-3]*.1; shapes_.append(Tube(Path([start-d*.03+V(0,.02,0),start+d*l*.40+V(0,.055-start[1]*.80,0),start+d*l*.75+V(0,.026-start[1],0),start+d*l*1.05+V(0,-.020-start[1],0)],(w*1.30,w*1.15,w*.92,w*.62),None,12),.030))
         # The pale fold over the top of it, from the neck to a point part way down
-        cut_=17+int(dice.integers(0,3)); sway=np.linspace(0,1,cut_-3); q=P_.q[3:cut_]+P_.e[3:cut_]*(P_.r[3:cut_]*1.0)[:,None]+P_.f[3:cut_]*(np.sin(sway*5.)*.030*m)[:,None]; h=unit(V(q[0][0],0,q[0][2])); q=np.vstack([flare(q[0],h),q]); top_=Path.__new__(Path); top_.q=q; later.append((top_,(.003,.018,.038,.058,.092,.130,.140,.114,.066,.008),.021,3.4))
+        cut_=17+int(dice.integers(0,3))+4; sway=np.linspace(0,1,cut_-3); q=P_.q[3:cut_]+P_.e[3:cut_]*(P_.r[3:cut_]*1.0)[:,None]+P_.f[3:cut_]*(np.sin(sway*5.)*.030*m)[:,None]; h=unit(V(q[0][0],0,q[0][2])); q=np.vstack([flare(q[0],h),q]); top_=Path.__new__(Path); top_.q=q; later.append((top_,(.034,.036,.044,.060,.092,.126,.134,.120,.098,.072,.046,.024,.006),.021,3.4))
     P_=lines["s"+s]=Path(mirror(STEM[0],m),STEM[1],None,16); shapes_.append(Tube(P_,.05)); bed.append((P_,1.10))
     for j in range(4): shapes_.append(Tube(P_.beside(j*1.57+.4,.62,-m*2.6,.52,.06,.97,14),.012))
     for g,w in ((-.55,.066),(1.75*m,.058)):
         # Two folds up each lesser stem, one in front and one round the side
-        f_=lambda q,t,g=g:V(m*np.sin(g)*1.0,0,-np.cos(g)); q=Path(mirror(STEM[0],m,0),STEM[1],f_,16); q.q=q.q+q.e*(q.r*1.02)[:,None]; q.r=q.r*0+.01; q.frame(f_); folds_.append(Ribbon(q,(.006,w*1.0,w*1.35,w*1.05,w*.8,w*.8),.017,5.5,.009))
+        f_=lambda q,t,g=g:V(m*np.sin(g)*1.0,0,-np.cos(g)); q=Path(mirror(STEM[0],m,0),STEM[1],f_,16); q.q=q.q+q.e*(q.r*1.02)[:,None]; q.r=q.r*0+.01; q.frame(f_); folds_.append(Ribbon(q,(.006,w*1.0,w*1.35,w*1.05,w*.8,w*.8),.017,5.5,.020))
     P_=lines["i"+s]=Path(mirror(INNER[0],m,.006),INNER[1],None,14); shapes_.append(Tube(P_,.035)); [shapes_.append(Tube(P_.beside(j*2.1,.6,m*3.,.5,.05,.95,12),.010)) for j in range(3)]
     a=P_.q[-3]
     for g,l in ((-.7,.12),(.0,.16),(.7,.12)): d=V(np.sin(g)+m*.25,0,-np.cos(g)); shapes_.append(Tube(Path([a,a+d*l*.55+V(0,.03-a[1],0),a+d*l+V(0,-.02-a[1],0)],(.040,.032,.014),None,8),.016))
@@ -107,13 +113,13 @@ for s,m in (("r",1),("l",-1)):
 # Folds between the roots: one down the very front, and one in each gap round the bole that sweeps out over what is below
 def loose(pts,wide,m=1,thick=.019,bend=3.4):
     q=np.array([V(x*m,y,z) for x,y,z in pts]); h=unit(V(q[0][0],0,q[0][2])); q=np.vstack([flare(q[0],h),q]); P_=Path(q,np.full(len(q),.01),upper,20); later.append((P_,wide,thick,bend))
-loose([(0,1.62,-.262),(.004,1.42,-.300),(-.004,1.22,-.362),(0,1.06,-.425),(0,.985,-.462)],(.003,.014,.026,.032,.038,.046,.036,.005),1,.022,5.)
+loose([(0,1.62,-.262),(.004,1.42,-.300),(-.004,1.22,-.362),(0,1.06,-.425),(0,.985,-.462)],(.024,.026,.030,.034,.038,.046,.036,.005),1,.022,5.)
 for m in (1,-1):
-    loose([(.158,1.62,-.196),(.186,1.42,-.222),(.262,1.22,-.292),(.352,1.05,-.362),(.415,.93,-.405)],(.004,.018,.034,.050,.066,.074,.058,.034,.005),m)
-    loose([(.240,1.62,.030),(.262,1.42,.036),(.350,1.18,.050),(.470,1.00,.066),(.580,.84,.080)],(.004,.018,.034,.048,.072,.080,.046,.006),m)
-    loose([(.135,1.62,.205),(.150,1.42,.236),(.200,1.18,.312),(.272,.98,.420),(.330,.82,.520)],(.004,.018,.034,.048,.072,.082,.048,.006),m)
-loose([(0,1.62,.256),(0,1.42,.292),(0,1.18,.372),(0,.96,.480)],(.004,.018,.030,.044,.060,.050,.006))
-for P_,wide,thick,bend in later: hug(P_,int((P_.q[:,1]>1.66).sum())); folds_.append(Ribbon(P_,wide,thick,bend,.009))
+    loose([(.158,1.62,-.196),(.186,1.42,-.222),(.262,1.22,-.292),(.352,1.05,-.362),(.415,.93,-.405)],(.030,.032,.038,.050,.066,.074,.058,.034,.005),m)
+    loose([(.240,1.62,.030),(.262,1.42,.036),(.350,1.18,.050),(.470,1.00,.066),(.580,.84,.080)],(.030,.032,.038,.048,.072,.080,.046,.006),m)
+    loose([(.135,1.62,.205),(.150,1.42,.236),(.200,1.18,.312),(.272,.98,.420),(.330,.82,.520)],(.030,.032,.038,.048,.072,.082,.048,.006),m)
+loose([(0,1.62,.256),(0,1.42,.292),(0,1.18,.372),(0,.96,.480)],(.026,.028,.032,.044,.060,.050,.006))
+for P_,wide,thick,bend in later: hug(P_,int((P_.q[:,1]>1.66).sum())); folds_.append(Ribbon(P_,wide,thick,bend,.020))
 for g,l in ((-1.0,.20),(-.25,.24),(.45,.22),(1.2,.19),(2.6,.22),(-2.4,.2)): d=V(np.sin(g),0,-np.cos(g)); o=V(0,0,ZC); shapes_.append(Tube(Path([o+V(0,.20,0)+d*.02,o+V(0,.095,0)+d*l*.30,o+V(0,.035,0)+d*l*.65,o+V(0,-.02,0)+d*l],(.052,.044,.032,.014),None,8),.022))
 B.shapes+=shapes_; B.shapes+=folds_
 # Swollen where the roots gather under the front folds, then the arch cut clean through it all
@@ -185,24 +191,29 @@ def cream(p):
         a,b,c,x=spread(g,p[on]); w=a<d[on]; k=on[w]; d[k]=a[w]; e[k]=b[w]; u[k]=c[w]; x_[k]=x[w]+j*3.1
     return d,e,u,x_
 def folded(p):
-    n=len(p); Z=zones(p); pale=step(.022,.008,cream(p)[0]); a=np.sqrt(step(0,.60,strands(Z,n,.050,21,.070)[0])); b=np.sqrt(step(0,.60,strands(Z,n,.0190,26,.055)[0])); inn=step(.012,-.004,hollow(p)); out=(.0100*(a-.72)+.0036*(b-.7))*(1-.86*pale)*(1-inn)
+    n=len(p); Z=zones(p); cr=cream(p); pale=step(.022,.008,cr[0])*step(.60,.36,cr[2]); a=np.sqrt(step(0,.60,strands(Z,n,.050,21,.070)[0])); b=np.sqrt(step(0,.60,strands(Z,n,.0190,26,.055)[0])); inn=step(.012,-.004,hollow(p)); out=(.0100*(a-.72)+.0036*(b-.7))*(1-.86*pale)*(1-inn)
     # Curtains gathered at the back of the bud
-    g=np.arctan2(p[:,0],p[:,2]-ZC); wall=step(-.03,-.10,p[:,2]-ZC); out=out+inn*wall*.011*(np.sqrt(step(0,.6,cells(np.stack([p[:,0]*.2,p[:,2],p[:,1]*.13],1)+.006*noise(p,.05,82)[:,None],.024,83)[1]))-.6); return out+inn*(1-wall)*.010*(np.abs(np.sin(g*7+1.4*np.sin(p[:,1]*5)))-.5)*step(.12,.25,p[:,1])
+    g=np.arctan2(p[:,0],p[:,2]-ZC); wall=step(-.03,-.10,p[:,2]-ZC); out=out+inn*wall*.011*(np.sqrt(step(0,.6,cells(np.stack([p[:,0]*.2,p[:,2],p[:,1]*.13],1)+.006*noise(p,.05,82)[:,None],.024,83)[1]))-.6); return out+inn*(1-wall)*.009*(np.sqrt(step(0,.5,backwall(p)[1]))-.6)*step(.12,.25,p[:,1])
 
 # ---- colour ----
 def hide(p,n):
     N_=len(p); Z=zones(p); y=p[:,1]; fib=grain(Z,N_,.0068,43,.045); str_=grain(Z,N_,.0170,44,.070); big,whose=strands(Z,N_,.050,21,.070); mid,which=strands(Z,N_,.0190,26,.055); comb=step(.30,.04,np.abs(grain(Z,N_,.0110,71,.050))); lump=cloud(p,.10,40,3); patch=cloud(p,.34,41,3); grit=cloud(p,.010,42,2); d,e,u,x=cream(p); inn=step(.010,-.004,hollow(p))
-    # Bark: umber, warm where it is worn
-    tone=np.clip(.44+.10*lump+.12*patch+.13*str_+.16*fib+.32*(whose-.5)+.32*(which-.5)+.16*step(.15,.55,mid),0,1); C=over(rgb('38241a'),rgb('a87a59'),tone); C=over(C,over(rgb('48322a'),rgb('c0a188'),tone),step(-.1,.8,patch)*.45); C=over(C,rgb('ecca9c'),step(.10,.85,fib+.55*str_)*step(.10,.40,mid)*.62); C=over(C,rgb('5e3f42'),step(.1,.9,cloud(p,.17,57,3))*.30)
-    ropes=1-step(.02,.20,big); thin=1-step(.01,.17,mid); gap=np.clip(comb*.24+ropes*.66+thin*.50,0,1); C=over(C,rgb('1a0f0b'),gap*.80); crown_=step(.05,.75,n[:,1]+.20*str_+.12*lump)*step(.10,.42,y)*(1-ropes*.8)*(1-thin*.6); C=over(C,over(rgb('8a6242'),rgb('dcb685'),np.clip(.50+.28*fib+.32*str_,0,1)),crown_*.46)
-    # Pearl flesh: the folds, and all of the neck where the gills run down into it
-    tip=step(.66,.90,u); pale=step(.017-.011*tip,.008-.007*tip,d+.004*tip*(1+fib)); high=(.72*step(.84,1.14,y+.09*fib+.08*lump)+.28*step(1.30,1.60,y+.05*fib))*(1-ropes*.9)*(1-thin*.55)*step(.56,.40,np.hypot(p[:,0],p[:,2])); pale=np.maximum(pale,high*.88); silk=noise(np.stack([x,u*.045,x*0],1),.0070,76); silk2=noise(np.stack([x,u*.10,x*0],1),.021,77)
-    silk=np.where(d<.03,silk,fib); silk2=np.where(d<.03,silk2,str_); t=np.clip(.58+.22*silk+.26*silk2+.16*lump+.10*patch,0,1); K=over(rgb('8c5732'),rgb('ffdc9e'),np.clip(t*1.15-.08,0,1)); K=over(K,rgb('a88686'),step(.05,.9,cloud(p,.13,78,3))*.30); K=over(K,rgb('6e4632'),step(.25,-.75,silk+.6*silk2)*.42); K=over(K,rgb('fbeccb'),step(.72,.98,e)*step(.03,.0,d)*.55); K=over(K,rgb('a9794e'),step(.55,1.,cloud(p,.028,79,3)+.3*silk)*.40); K=over(K,rgb('6d4836'),step(.62,1.02,u+.10*silk2)*step(.03,0,d)*.75); C=over(C,K,pale)
+    # Bark: umber cords, each rounded, dark only down in the furrow between two and worn paler along its top. Greyer in places
+    ropes=1-step(.0,.11,big); thin=1-step(.0,.10,mid); gap=np.clip(comb*.14+ropes*.76+thin*.30,0,1); round_=.55*step(.0,.55,big)+.45*step(.0,.55,mid)
+    tone=np.clip(.20+.09*lump+.10*patch+.11*str_+.13*fib+.10*(whose-.5)+.09*(which-.5)+.46*round_,0,1); C=over(rgb('30190d'),rgb('b07a4e'),tone); C=over(C,over(rgb('33211a'),rgb('a08068'),tone),step(-.1,.8,patch)*.28); C=over(C,rgb('dcab72'),step(.20,.90,fib+.55*str_)*step(.25,.60,round_)*.45); C=over(C,rgb('4a2e30'),step(.1,.9,cloud(p,.17,57,3))*.20)
+    C=over(C,rgb('120a07'),gap*.78); crown_=step(.05,.75,n[:,1]+.20*str_+.12*lump)*step(.10,.42,y)*(1-ropes*.8)*(1-thin*.6); C=over(C,over(rgb('7a573e'),rgb('cba377'),np.clip(.50+.28*fib+.32*str_,0,1)),crown_*.36)
+    # Pearl flesh: the folds, the stems of the lesser caps, and all of the neck where the gills run down into it. A fold gives way to bark part way down
+    silk2_=noise(np.stack([x,u*.10,x*0],1),.021,77); fade=step(.30,.58,u+.16*silk2_+.10*str_+.06*lump); fold=step(.017,.008,d)*(1-fade); high=(.72*step(.74,1.18,y+.16*(whose-.5)+.24*str_+.10*lump+.06*fib)+.28*step(1.30,1.60,y+.05*fib))*step(.56,.40,np.hypot(p[:,0],p[:,2]))
+    sd=np.minimum(spread(lines["sr"].where,p)[0],spread(lines["sl"].where,p)[0]); skin_=np.maximum(high*.92,step(.035,.004,sd)*step(.60,1.04,y+.16*(whose-.5)+.24*str_+.10*lump+.06*fib)*.94); pale=np.maximum(fold,skin_)
+    silk=noise(np.stack([x,u*.045,x*0],1),.0070,76); silk2=noise(np.stack([x,u*.10,x*0],1),.021,77)
+    silk=np.where(d<.03,silk,fib); silk2=np.where(d<.03,silk2,str_); t=np.clip(.58+.22*silk+.26*silk2+.16*lump+.10*patch,0,1); K=over(rgb('7a5232'),rgb('f6d6a0'),np.clip(t*1.15-.08,0,1)); K=over(K,rgb('c4a090'),step(.05,.9,cloud(p,.13,78,3))*.18); K=over(K,rgb('74502f'),step(.25,-.75,silk+.6*silk2)*.36); K=over(K,rgb('fbe6bc'),step(.72,.98,e)*step(.03,.0,d)*.28); K=over(K,rgb('b98a58'),step(.55,1.,cloud(p,.028,79,3)+.3*silk)*.28)
+    # Where it is skin and not a fold the cords still show through it, as soft brown hollows
+    K=over(K,rgb('6a4428'),gap*(1-fold)*.52); C=over(C,K,pale)
     # Down in the dirt
     low=step(.16,.0,y+.05*lump); C=over(C,rgb('1b120d'),low*.50)
     h=(.0013*fib+.0022*str_+.0046*np.sqrt(step(0,.5,mid))-.0014*comb)*(1-.86*pale)+pale*(.0007*silk+.0014*silk2+.0010*lump); rough=np.clip(.82-.10*step(.3,.9,fib+.5*str_)-.18*pale,.05,.95)
-    # Inside the bud: dark plum folds, warm where the heart shines on them
-    a=np.arctan2(p[:,0],p[:,2]-ZC); pleat=np.abs(np.sin(a*7+1.4*np.sin(y*5))); hair=noise(np.stack([np.cos(a)*.2,np.sin(a)*.2,y*.05],1),.006,80); lit=np.exp(-((y-.42)/.26)**2); strand=noise(np.stack([np.cos(a)*.2,np.sin(a)*.2,y*.09],1),.019,81); I=over(rgb('1a0c07'),rgb('7e4e30'),np.clip(.10+.50*pleat+.30*hair+.40*strand,0,1)); I=over(I,rgb('b5703a'),lit*pleat*.28); deep_=step(-.20,-.02,p[:,2]-ZC); ws=cells(np.stack([p[:,0]*.2,p[:,2],y*.13],1)+.006*noise(p,.05,82)[:,None],.024,83); W_=over(rgb('38241a'),rgb('a87a59'),np.clip(.42+.36*(ws[2]-.5)+.22*hair+.30*strand,0,1)); W_=over(W_,rgb('170d09'),(1-step(.02,.25,ws[1]))*.8); C=over(C,over(W_,I,deep_),inn); glow=inn*deep_*lit*(.025+.13*pleat**1.5*np.clip(.7+.5*hair+.3*strand,0,1.2)); h=h*(1-inn)+inn*(.0016*hair+.0035*strand); rim_=np.exp(-np.abs(hollow(p)-.004)/.012)*step(.95,.80,y)*(1-inn); C=over(C,rgb('c79a6c'),rim_*.30*step(-.2,.6,lump+.5*fib))
+    # Inside the bud: dark cords up the back of it, only a little warm where the heart shines on them, so the heart is what you see
+    a=np.arctan2(p[:,0],p[:,2]-ZC); bw=backwall(p); rope=1-step(.0,.30,bw[1]); hair=noise(np.stack([np.cos(a)*.2,np.sin(a)*.2,y*.05],1),.006,80); lit=np.exp(-((y-.42)/.26)**2); strand=noise(np.stack([np.cos(a)*.2,np.sin(a)*.2,y*.09],1),.019,81); I=over(rgb('120806'),rgb('4f2f1e'),np.clip(.16+.30*hair+.40*strand+.30*(bw[2]-.5)+.30*step(0,.6,bw[1]),0,1)); I=over(I,rgb('070302'),rope*.75); I=over(I,rgb('8a4a22'),lit*(1-rope)*.20); deep_=step(-.20,-.02,p[:,2]-ZC); ws=cells(np.stack([p[:,0]*.2,p[:,2],y*.13],1)+.006*noise(p,.05,82)[:,None],.024,83); W_=over(rgb('2a180f'),rgb('8a5c3c'),np.clip(.42+.36*(ws[2]-.5)+.22*hair+.30*strand,0,1)); W_=over(W_,rgb('120a07'),(1-step(.02,.25,ws[1]))*.8); C=over(C,over(W_,I,deep_),inn); glow=inn*deep_*lit*(.010+.045*(1-rope)*np.clip(.7+.5*hair+.3*strand,0,1.2)); h=h*(1-inn)+inn*(.0016*hair+.0035*strand); rim_=np.exp(-np.abs(hollow(p)-.004)/.012)*step(.95,.80,y)*(1-inn); C=over(C,rgb('8a6240'),rim_*.18*step(-.2,.6,lump+.5*fib))
     return C,h,rough,glow,np.zeros(N_)
 def cut(p,n):
     d=[];half=[]
@@ -285,27 +296,24 @@ def heartcut(p,n): o=owner(p); big=(o[0]<.001)&(o[5]>.0085); return np.where(big
 def heartpull(p):
     # It beats, but the roots at both ends are held by her
     k=step(.84,.64,p[:,1])*step(.10,.20,p[:,1]); return M.one("heart")*k[:,None]+M.one("body")*(1-k)[:,None]
-# ---- pale webbing, strung from wall to wall on either side of it, clear of its face ----
-def web_():
-    W=Body(); d=np.random.default_rng(77); got=[]
-    def string(a,b,ra,rb,sag=0.):
-        # Broad where it holds on, thin between
-        a,b=np.array(a),np.array(b); m=(a+b)/2+d.normal(0,.0025,3)+V(sag,0,0); P_=Path([a,a*.6+m*.4,m,b*.6+m*.4,b],(ra*1.45,ra*.95,min(ra,rb)*.86,rb*.95,rb*1.45),None,8); W.shapes.append(Tube(P_,.0058)); got.append(P_)
-    for m in (1,-1):
-        wall=lambda y,z,m=m: V(m*(float(bud(y))*1.13+.020),y,ZC+z); hub=lambda x,y,z,m=m:V(m*x,y,ZC+z)
-        # Two torn nets a side, one under the brow and one down at the lip, each gathered from the wall to a few knots
-        for y0_,y1_,knots,tie in ((.82,.47,((.140,.742,-.016),(.176,.690,-.046),(.204,.610,-.044),(.224,.540,-.030)),(.060,.715,.0) if m>0 else (.066,.775,-.060)),(.43,.19,((.224,.405,-.040),(.212,.345,-.058),(.184,.285,-.052),(.150,.240,-.034)),None)):
-            K=np.array(knots); K[:,1]+=d.normal(0,.004,len(K)); inner=lambda x,K=K:V(*[np.interp(x*(len(K)-1),np.arange(len(K)),K[:,c]) for c in range(3)]); rows,cols=11,5; N_={}
-            for i in range(rows):
-                for j in range(cols):
-                    a=np.clip((i+(.5 if j%2 else 0)+d.uniform(-.28,.28))/rows,0,1); b=np.clip((j+d.uniform(-.25,.25)*(0<j<cols-1))/(cols-1),0,1); q=inner(a); N_[i,j]=wall(y0_+(y1_-y0_)*a,-.02+.045*np.sin(a*9+m))*(1-b)+hub(*q)*b+V(0,-.010*np.sin(b*np.pi),-.012*np.sin(b*np.pi))
-            for (i,j),a in N_.items():
-                for di,dj in ((0,1),(1,0),(1 if j%2 else -1,1)):
-                    b=N_.get((i+di,j+dj))
-                    if b is None or d.random()<(.16 if dj else .34): continue
-                    r=.0019+.0016*(1-j/(cols-1))+.0009*(j>=cols-2); string(a,b,r,r)
-            if tie: string(hub(*tie),N_[1,cols-1],.0036,.0030); string(hub(tie[0]+.004,tie[1]-.035,tie[2]),N_[4,cols-1],.0030,.0026)
-    return W,got
+# ---- pale lace behind the heart: a sheet of bone-like struts from wall to wall, hung a little behind the heart's middle so
+# its face stays clear. It runs into the walls at its edges and into the heart where the heart passes through it ----
+_lj=np.random.default_rng(41).uniform(.12,.88,(64,64,2))
+def lace(u,v,size):
+    # How far a spot is from the nearest wall between the cells of a honeycomb gone wrong, in the units of u and v
+    q=np.stack([u,v],-1)/size; i=np.floor(q).astype(int); t=q-i; a=np.full(u.shape,9.); b=a.copy()
+    for x in (-1,0,1):
+        for y in (-1,0,1):
+            j=_lj[(i[...,0]+x)&63,(i[...,1]+y)&63]; d=np.hypot(j[...,0]+x-t[...,0],j[...,1]+y-t[...,1]); near=d<a; b=np.where(near,a,np.minimum(b,d)); a=np.where(near,d,a)
+    return (b-a)*.5*size,a*size
+def lattice(p):
+    x,y,z=p[...,0],p[...,1],p[...,2]; sheet=ZC+.012+.085*(x/.27)**2+.012*np.sin(y*17+x*9); far=np.clip(np.abs(x)/.27,0,1)
+    u,v=x+.020*np.sin(y*19+1.)+.008*np.sin(y*47),y*.70+.018*np.sin(x*23)+.007*np.sin(x*53+2.); e,c=lace(u,v,.062); e2,c2=lace(u+3.,v+1.,.027)
+    # A hole round the middle of every cell, so what is left is thin between two holes and webbed where three meet. Finer lace
+    # fills in toward the walls, where it holds on
+    hole=.0275+.004*np.sin(x*61+y*37); flat=np.minimum(e-.0030-.0028*far,hole-c); fine=np.minimum(e2-.0017,.0122-c2); flat=np.minimum(flat,np.maximum(fine,.72-far))
+    thick=.0034+.0030*far; d=np.maximum(np.abs(z-sheet)-thick,flat); d=np.maximum(d,hollow(p)/.8-.012); d=np.maximum(d,-(lump_(p)+.006)); return np.maximum(d,np.maximum(.17-y,y-.90))*.8
+def web_(): W=Body(); W.shapes.append(Made("body",lattice,(-.32,.15,ZC-.03),(.32,.92,ZC+.17),'d9b78c',.003)); return W,[]
 WEB,STRANDS=web_()
 def webskin(p,n): f=noise(p*V(1,.35,1),.0060,151); s=cloud(p,.030,152,3); C=over(rgb('5e3d27'),rgb('d9b78c'),np.clip(.52+.26*f+.36*s,0,1)); near_=np.exp(-((p[:,1]-.47)/.20)**2); C=over(C,rgb('ffb45c'),near_*.22); return C,.0008*f,.60+.05*f,np.clip(.055*near_*(1+.6*s),0,1),np.full(len(p),.60)
 
@@ -325,7 +333,7 @@ class Plate:
     def __init__(s,bone,pts,off,h0,h1,run,turn):
         s.bone,s.off,s.turn=bone,off,turn; d=np.random.default_rng(sum(map(ord,bone))); q=np.stack([PX([a for a,b in pts]),PY([b for a,b in pts])],1); m=len(q); t=np.linspace(0,m,m*22,endpoint=False); i=t.astype(int); f=(t-i)[:,None]; a,b,c,e=q[i-1],q[i],q[(i+1)%m],q[(i+2)%m]; o=.5*(2*b+(c-a)*f+(2*a-5*b+4*c-e)*f*f+(3*b-a-3*c+e)*f**3)
         # Torn, not cut: long wanders with short splinters on them
-        tan=unit(np.roll(o,-1,0)-np.roll(o,1,0)); nor=np.stack([tan[:,1],-tan[:,0]],1); L=np.r_[0,np.cumsum(norm(np.diff(o,axis=0)))]; w=lambda size,k:np.interp(L/size,np.arange(400),d.uniform(-1,1,400)); o=o+nor*(.0080*w(.060,0)+.0030*w(.021,1)+.0034*w(.0075,2))[:,None]; s.o=o
+        tan=unit(np.roll(o,-1,0)-np.roll(o,1,0)); nor=np.stack([tan[:,1],-tan[:,0]],1); L=np.r_[0,np.cumsum(norm(np.diff(o,axis=0)))]; w=lambda size,k:np.interp(L/size,np.arange(400),d.uniform(-1,1,400)); o=o+nor*(.0120*w(.085,0)+.0030*w(.035,1)+.0005*w(.0075,2))[:,None]; s.o=o
         x0,y0_,c_,nx,ny=s.G; X,Y_=np.meshgrid(x0+np.arange(nx)*c_,y0_+np.arange(ny)*c_,indexing='ij'); P=np.stack([X,Y_],-1); best=np.full(X.shape,9.); inside=np.zeros(X.shape,bool)
         for A,B_ in zip(o,np.roll(o,-1,0)):
             ba=B_-A; k=np.clip(((P-A)@ba)/(ba@ba+1e-12),0,1); best=np.minimum(best,((P-A-k[...,None]*ba)**2).sum(-1)); cross=(A[1]>Y_)!=(B_[1]>Y_); inside^=cross&(X<(B_[0]-A[0])*(Y_-A[1])/(B_[1]-A[1]+1e-12)+A[0])
@@ -336,47 +344,47 @@ class Plate:
         x0,y0_,c_,nx,ny=s.G; u=np.clip((U-x0)/c_,0,nx-1.01); v=np.clip((y-y0_)/c_,0,ny-1.01); i,j=u.astype(int),v.astype(int); f,g=u-i,v-j; m=s.map; return (m[i,j]*(1-f)+m[i+1,j]*f)*(1-g)+(m[i,j+1]*(1-f)+m[i+1,j+1]*f)*g
     def lay(s,p):
         # Through it, and in from its edge
-        U,y,R_=s.flat(p); d=s.inside(U,y); lift=.010*np.exp(np.minimum(d,0)/.022)*step(.45,.80,1-np.abs(U)/.30); out=dome(y)+s.off+lift-.006; slope=(dome(y+.004)-dome(y-.004))/.008; return (R_-out)/np.sqrt(1+slope**2),d*np.clip(R_/SPAN,.30,1.),U,y
+        U,y,R_=s.flat(p); d=s.inside(U,y); lift=.003*np.exp(np.minimum(d,0)/.022)*step(.45,.80,1-np.abs(U)/.30); out=dome(y)+s.off+lift-.006; slope=(dome(y+.004)-dome(y-.004))/.008; return (R_-out)/np.sqrt(1+slope**2),d*np.clip(R_/SPAN,.30,1.),U,y
     def d(s,p):
-        w,d,U,y=s.lay(p); h=.0085+.0060*step(0,.055,-d); r=.0016; a=np.abs(w)-h+r; b=d+r; return (np.hypot(np.maximum(a,0),np.maximum(b,0))+np.minimum(np.maximum(a,b),0)-r)*.85
+        w,d,U,y=s.lay(p); h=.0150+.0060*step(0,.050,-d); r=.0022; a=np.abs(w)-h+r; b=d+r; return (np.hypot(np.maximum(a,0),np.maximum(b,0))+np.minimum(np.maximum(a,b),0)-r)*.85
     def grain(s,U,y,w): q=np.stack([U,y],1)-s.g0; t=q@s.g; x=q[:,0]*s.g[1]-q[:,1]*s.g[0]; return x+.35*x*t/s.long+.05*np.sin(t*9),t,w
 PLATES=[Plate(*q) for q in PLATES]
-def fibres(s,U,y,w,k): x,t,z=s.grain(U,y,w); q=np.stack([x+s.off*9,z*.6,t*k],1); return q+.010*np.stack([noise(q,.05,161),0*x,0*x],1)
+def fibres(s,U,y,w,k): x,t,z=s.grain(U,y,w); q=np.stack([x+s.off*9,z*.6,t*k],1); return q+np.stack([.010*noise(q,.05,161)+.016*noise(np.stack([x,t*.5,0*x],1),.045,175),0*x,0*x],1)
 def flakes(s,U,y,w):
     # Ledges where one layer of bark ends on the next: how high up its step a spot is, and how close to the drop
     q=fibres(s,U,y,w,.34); v=q[:,0]*7.5+1.5*cloud(q,.095,171,3)+.40*noise(fibres(s,U,y,w,.22),.026,172); t=v-np.floor(v); return t,step(.90,.985,t)
 def rough_(s):
     def f(p):
-        w,d,U,y=s.lay(p); a=np.sqrt(step(0,.5,cells(fibres(s,U,y,w,.30),.036,162)[1])); b=np.sqrt(step(0,.5,cells(fibres(s,U,y,w,.26),.0150,163)[1])); t,drop=flakes(s,U,y,w); out=step(-.004,.004,w); return out*(.0050*(a-.70)+.0030*(b-.70)+.0130*(t*(1-drop)-.40))+(1-out)*.0030*(b-.6)+.0020*noise(np.stack([U,y,w],1),.012,164)*step(-.02,0,d)
+        w,d,U,y=s.lay(p); a=np.sqrt(step(0,.5,cells(fibres(s,U,y,w,.17),.036,162)[1])); b=np.sqrt(step(0,.5,cells(fibres(s,U,y,w,.12),.0150,163)[1])); t,drop=flakes(s,U,y,w); out=step(-.004,.004,w); return out*(.0075*(a-.70)+.0032*(b-.70)+.0025*(t*(1-drop)-.40))+(1-out)*.0030*(b-.6)+.0006*noise(np.stack([U,y,w],1),.012,164)*step(-.02,0,d)
     return f
 SLIVERS={('lidq','lidp'):((.590,.125,.0115),(.415,.040,.0060)),('lidq','lidr'):((.305,.085,.0110),),('lidq','lido'):((.560,.045,.0080),),('lidr','lidp'):((.455,.040,.0065),),('lidp','lido'):((.800,.085,.0085),)}
 def plateskin(s,k):
     over_=PLATES[k+1:]
     def f(p,n):
-        w,d,U,y=s.lay(p); fib=noise(fibres(s,U,y,w,.045),.0062,165); str_=noise(fibres(s,U,y,w,.10),.0160,166); big,whose=cells(fibres(s,U,y,w,.30),.036,162)[1:]; mid,which=cells(fibres(s,U,y,w,.26),.0150,163)[1:]; t_,drop=flakes(s,U,y,w); lump=cloud(p,.09,167,3); out=step(-.0045,.0035,w)
-        tone=np.clip(.42+.12*lump+.15*str_+.18*fib+.30*(whose-.5)+.34*(which-.5)+.14*step(.15,.55,mid),0,1); C=over(rgb('33211a'),rgb('936c52'),tone); C=over(C,rgb('ecca9c'),step(.15,.90,fib+.6*str_)*step(.12,.42,mid)*.32); C=over(C,rgb('d9ae80'),step(.45,.80,t_)*(1-drop)*.34); cr=np.clip((1-step(.01,.13,big))*.50+(1-step(.01,.13,mid))*.42+.80*drop,0,1); C=over(C,rgb('1a0f0b'),cr*.80)
+        w,d,U,y=s.lay(p); fib=noise(fibres(s,U,y,w,.045),.0062,165); str_=noise(fibres(s,U,y,w,.10),.0160,166); big,whose=cells(fibres(s,U,y,w,.17),.036,162)[1:]; mid,which=cells(fibres(s,U,y,w,.12),.0150,163)[1:]; t_,drop=flakes(s,U,y,w); lump=cloud(p,.09,167,3); out=step(-.0045,.0035,w)
+        round_=.55*step(.0,.55,big)+.45*step(.0,.55,mid); tone=np.clip(.26+.14*lump+.12*str_+.13*fib+.14*(whose-.5)+.10*(which-.5)+.34*round_,0,1); C=over(rgb('30190d'),rgb('b07a4e'),tone); C=over(C,rgb('dcab72'),step(.20,.90,fib+.55*str_)*step(.25,.60,round_)*.34); C=over(C,rgb('bd9670'),step(.45,.80,t_)*(1-drop)*.12); cr=np.clip((1-step(.0,.11,big))*.74+(1-step(.0,.10,mid))*.30+.15*drop,0,1); C=over(C,rgb('120a07'),cr*.78)
         # The upper pair run up into the pale flesh of her neck
-        pale=step(.74,.93,y+.05*fib+.05*str_)*(1-cr*.8); C=over(C,over(rgb('8f7350'),rgb('ecd6a4'),np.clip(.55+.3*fib+.3*str_,0,1)),pale*.80)
-        # Inside: smoother, warm
-        I=over(rgb('24120a'),rgb('8a5836'),np.clip(.36+.28*fib+.34*str_+.2*(which-.5),0,1)); I=over(I,rgb('1c0d08'),(1-step(.01,.17,mid))*.5); C=over(I,C,out)
-        # Where it is torn the wood is fresh
-        chip=noise(np.stack([U,y,w],1),.0060,168); slow=noise(np.stack([U,y,0*y],1),.040,173)+.5*noise(np.stack([U,y,0*y],1),.013,174); side_=step(.0110,.0050,np.abs(w)); torn=np.maximum(side_*step(-.016,-.006,d),(.62-.32*out)*step(-.004-.020*np.clip(slow+.25,0,1),-.0015,d+.0020*chip)*step(-.35,.25,slow))*(1-.5*pale); C=over(C,over(rgb('9a6b45'),rgb('f3d3a4'),np.clip(.55+.35*chip+.25*fib,0,1)),torn*.88)
+        pale=step(.86,1.02,y+.05*fib+.05*str_)*(1-cr*.8); C=over(C,over(rgb('7a5232'),rgb('f6d6a0'),np.clip(.55+.3*fib+.3*str_,0,1)),pale*.45)
+        # Inside: smoother, dark
+        I=over(rgb('160b07'),rgb('5e3a26'),np.clip(.36+.28*fib+.34*str_+.2*(which-.5),0,1)); I=over(I,rgb('1c0d08'),(1-step(.01,.17,mid))*.5); C=over(I,C,out)
+        # Where it broke the wood shows: across the thickness of its edge, and hardly at all on its face
+        chip=noise(np.stack([U,y,w],1),.0060,168); slow=noise(np.stack([U,y,0*y],1),.040,173)+.5*noise(np.stack([U,y,0*y],1),.013,174); side_=step(.0175,.0100,np.abs(w)); torn=np.maximum(side_*step(-.016,-.006,d),(.40-.20*out)*step(-.004-.012*np.clip(slow+.25,0,1),-.0015,d+.0020*chip)*step(-.35,.25,slow))*(1-.5*pale)*(.35+.65*step(-.45,.25,slow)); C=over(C,over(rgb('5e4530'),rgb('a88c68'),np.clip(.55+.35*chip+.25*fib,0,1)),torn*.75)
         # Light leaking out from under whatever lies on top of it
-        leak=np.zeros(len(p))
+        leak=np.zeros(len(p)); shade=np.zeros(len(p))
         for t in over_:
             # A clean sliver that opens and closes along the seam: (how high, how long, how wide)
-            e=t.inside(U,y)
-            for a_,b_,c_ in SLIVERS.get((s.bone,t.bone),()): wide_=c_*np.clip(1-((y-a_)/b_)**2,0,1)*(1+.35*noise(np.stack([y,0*y,0*y],1),.016,169))+1e-5; leak=np.maximum(leak,step(1.,.35,np.maximum(e,0)/wide_)*step(-.0095,-.0045,e)*(wide_>.0008))
-        leak*=out; C=over(C,rgb('8a4a1c'),leak*.45); glow=np.where(out>.5,leak,(.035+.13*step(.0,.9,str_+.4*fib))*np.exp(-((y-.45)/.26)**2)*(1-.4*torn)); h=(.0012*fib+.0022*str_+.0035*np.sqrt(step(0,.5,mid)))*out+(1-out)*.0012*fib+torn*.0016*chip; return C,h,np.clip(.84-.10*step(.3,.9,fib)-.08*torn,.05,.95),np.clip(glow,0,1),np.full(len(p),.10)
+            e=t.inside(U,y); shade=np.maximum(shade,step(.016,.002,e)*step(-.003,.0,e))
+            for a_,b_,c_ in SLIVERS.get((s.bone,t.bone),()): wide_=.88*c_*np.clip(1-((y-a_)/b_)**2,0,1)*(1+.35*noise(np.stack([y,0*y,0*y],1),.016,169))+1e-5; leak=np.maximum(leak,step(1.,.35,np.maximum(e,0)/wide_)*step(-.0095,-.0045,e)*(wide_>.0008))
+        leak*=out; C=over(C,rgb('0a0503'),shade*out*(1-leak)*.60); C=over(C,rgb('8a4a1c'),leak*.45); glow=np.where(out>.5,leak,(.016+.055*step(.0,.9,str_+.4*fib))*np.exp(-((y-.45)/.26)**2)*(1-.4*torn)); h=(.0012*fib+.0022*str_+.0035*np.sqrt(step(0,.5,mid)))*out+(1-out)*.0012*fib+torn*.0016*chip; return C,h,np.clip(.84-.10*step(.3,.9,fib)-.08*torn,.05,.95),np.clip(glow,0,1),np.full(len(p),.10)
     return f
 for s in PLATES: bones[ix(s.bone)][2]=s.pivot.tolist(); bones[ix(s.bone)].append([*s.axis.tolist(),s.turn])
-say("heart planned",len(VEINS),"veins",len(STRANDS),"strings")
+say("heart planned",len(VEINS),"veins")
 
 # ---- build ----
 N0=int(os.environ.get("SHEET","4096")); TALL=.745; Part.wide=1.2
 Part.even=True; body=Part(B,CELL,int(56000/min(quick,1.7)),folded,hide,cut,1.); body.prune([],few=200); body.denser={170:.8,171:.35}
 heart=Part(H,CELL*.42,int(17000/min(quick,1.7)),taut,heartskin,heartcut,1.7).prune([body],few=60)
-web=Part(WEB,.0017,int(9000/min(quick,1.7)),None,webskin,lambda p,n:(n[:,2]>0).astype(int),.8).prune([body],few=30)
+web=Part(WEB,.0017,int(14000/min(quick,1.7)),None,webskin,lambda p,n:(n[:,2]>0).astype(int),.8).prune([body],few=30)
 slabs=[]
 for k,s_ in enumerate(PLATES): b_=Body(); b_.shapes.append(Made(s_.bone,s_.d,(-.36,.05,-.80),(.36,1.0,-.24),'5a3f32',.004)); slabs.append(Part(b_,CELL*.46,int(4600/min(quick,1.7)),rough_(s_),plateskin(s_,k),lambda p,n,s_=s_:(s_.lay(p)[0]>-.001).astype(int),1.25,1).prune([],few=60))
 parts=[body,heart,web]+slabs; flat=lay(parts,TALL); sheet=Skin(N0); M=Animal(names); Y=[]
@@ -391,11 +399,16 @@ say("skin painted")
 
 # ---- the caps ----
 def smooth_(xs,ys,n=400,w=26): x=np.linspace(0,1,n+1); y=np.interp(x,xs,ys); g=np.exp(-.5*(np.arange(-w,w+1)/(w*.42))**2); a=np.r_[2*y[0]-y[w:0:-1],y,2*y[-1]-y[-2:-w-2:-1]]; y=np.convolve(a,g/g.sum(),'valid'); return lambda t:np.interp(t,x,y)
-DOME=smooth_([0,.10,.22,.40,.60,.78,.90,.97,1.],[0,-.020,-.085,-.215,-.395,-.590,-.765,-.920,-1.03])
-# bone, middle of the top, how wide, how deep, which way it leans, then the underside as (distance out, height) from the neck to the edge
-CAPS=[("crown",V(0,2.600,0),1.020,.660,(0,0),([.205,.258,.360,.500,.670,.840,.950,.995],[1.56,1.715,1.850,1.935,1.985,1.992,1.945,1.918]),0.),
- ("capr",V(.650,1.680,-.290),.430,.330,(-.10,-.05),([.060,.092,.150,.212,.285,.360,.405,.420],[1.170,1.270,1.340,1.374,1.390,1.384,1.350,1.336]),2.1),
- ("capl",V(-.650,1.680,-.290),.430,.330,(.10,-.05),([.060,.092,.150,.212,.285,.360,.405,.420],[1.170,1.270,1.340,1.374,1.390,1.384,1.350,1.336]),4.4)]
+# From the middle of a cap's top out to the torn edge of its lip: how far out and how far down, as parts of its width and
+# depth. Measured off the painting: a low cone with a small crown, steepening to turn over at RIM into a thick hanging lip
+RIM=.88; _T=[0,.10,.28,.50,.66,.80,RIM,.94,1.]
+OUT_=smooth_(_T,[0,.085,.28,.54,.705,.87,.96,1.,.975],400,10); DOWN=smooth_(_T,[0,-.012,-.155,-.31,-.46,-.62,-.80,-.90,-1.],400,10)
+_t=np.linspace(0,.94,400); T_OF=lambda r:np.interp(r,OUT_(_t),_t)
+# bone, middle of the top, how wide, how deep, which way it leans, the underside as (distance out, height) from the neck to
+# where it meets the top behind the lip, a turn, and how many teeth its torn edge has
+CAPS=[("crown",V(0,2.600,0),1.020,.580,(0,0),([.205,.258,.360,.500,.670,.840,.930,.949],[1.56,1.715,1.850,1.900,1.950,2.010,2.060,2.080]),0.,(11,29)),
+ ("capr",V(.650,1.680,-.290),.440,.300,(-.10,-.05),([.060,.092,.150,.212,.285,.350,.395,.409],[1.170,1.262,1.318,1.345,1.368,1.390,1.406,1.416]),2.1,(7,19)),
+ ("capl",V(-.650,1.680,-.290),.440,.300,(.10,-.05),([.060,.092,.150,.212,.285,.350,.395,.409],[1.170,1.262,1.318,1.345,1.368,1.390,1.406,1.416]),4.4,(7,19))]
 FOLDS=84
 def edge_(u,c,only=False):
     a=(u if only else u*2*np.pi)+c[6]; far,dip= 1+.030*np.sin(3*a+1)+.024*np.sin(5*a+2.2)+.012*np.sin(11*a+.6)+.007*np.sin(29*a+2*np.sin(5*a)),.055*np.sin(4*a+.4)+.035*np.sin(7*a+2)+.030*np.sin(13*a+1.5*np.sin(3*a))+.020*np.sin(31*a+2*np.sin(7*a)); return dip if only else (far,dip)
@@ -404,26 +417,44 @@ def bites(u,c):
     out=0*u; d=np.random.default_rng(int(c[6]*10)+3)
     for k in range(9): x=np.abs((u-d.uniform(0,1)+.5)%1-.5)/d.uniform(.006,.016); out=out+d.uniform(.018,.048)*np.clip(1.15-x**1.5,0,1)
     return out
+def tri(x): return 4*np.abs(x/(2*np.pi)%1-.5)-1
+def torn(a,c):
+    # How long the lip hangs at each place round it, against its usual length: long tongues, short teeth, and the old chips
+    n,m=c[7]; g=a+c[6]; return np.clip(1+.20*np.sin(3*g+1.3)*np.sin(5*g+.4)+.32*tri(n*g+1.6*np.sin(4*g))*(.6+.4*np.sin(2*g+c[6]))+.12*tri(m*g+2.1*np.sin(7*g+1.))*(.5+.5*np.sin(3*g+2*c[6]))+.03*tri((2*m+1)*g+1.)-7*bites(a/(2*np.pi)%1,c),.50,1.50)
 def lean3(P,c):
     # Tilts the lesser caps outward about the top of their stems
     x,z=c[4]; o=V(c[1][0],1.40,c[1][2]) if c[0]!="crown" else V(0,1.86,0); q=P-o; cx,sx=np.cos(x),np.sin(x); q=np.stack([q[:,0]*cx-q[:,1]*sx,q[:,0]*sx+q[:,1]*cx,q[:,2]],1); cz,sz=np.cos(z),np.sin(z); return o+np.stack([q[:,0],q[:,1]*cz-q[:,2]*sz,q[:,1]*sz+q[:,2]*cz],1)
 def crest(a,t,c):
-    dip=edge_(a,c,True); rib=.016*np.sin(15*a+1.6*np.sin(4*a)+c[6])*step(.10,.55,t)+.010*np.sin(33*a+2*np.sin(6*a))*step(.45,.9,t); return c[3]*(DOME(t)+dip*t**3+rib*1.3)+.010*c[2]*np.sin(3*a+7*t+c[6])*np.sin(t*np.pi)
-def cap(u,t,c,lift=0.):
-    a=u*2*np.pi; far,dip=edge_(u,c); r=c[2]*(1+(far-1)*t**2-bites(u,c)*step(.86,1.,t)); y=crest(a,t,c); return lean3(c[1]+np.stack([np.sin(a)*r*t,y+lift,-np.cos(a)*r*t],1),c)
+    # How far below its middle the top lies: the cone, the lip hanging as long as it has torn, the brim riding up in front and
+    # behind and drooping at her sides, the lumps in its hide and the way it drapes toward the edge
+    s=np.minimum(t,RIM); hang=DOWN(s)+(DOWN(t)-DOWN(s))*torn(a,c); wave=(.5*edge_(a,c,True)+.10*np.cos(2*a))*t**3
+    q=np.stack([np.sin(a)*t,np.cos(a)*t,c[6]+0*t],1); lumps=(.080*cloud(q,.40,201,3)+.026*cloud(q,.13,202,2))*np.sin(np.clip(t/RIM,0,1)*np.pi)**.5
+    drape=(.010*np.sin(15*a+1.6*np.sin(4*a)+c[6])*step(.30,.75,t)+.006*np.sin(37*a+2*np.sin(6*a))*step(.55,.90,t))*step(1.,.93,t); return c[3]*(hang+wave+lumps+drape)
+def flat_(u,t,c,inset=0.,up=0.): a=u*2*np.pi; far=edge_(u,c)[0]; r=c[2]*(OUT_(t)*(1+(far-1)*t**2)-inset); return c[1]+np.stack([np.sin(a)*r,crest(a,t,c)+up*c[2],-np.cos(a)*r],1)
+def cap(u,t,c): return lean3(flat_(u,t,c),c)
 def under(u,v,c):
-    a=u*2*np.pi; far,dip=edge_(u,c); R_,Y_=c[5]; k=np.linspace(0,1,len(R_)); r=smooth_(k,R_,400,20)(v)*(1+(far-1)*v**3)-c[2]*bites(u,c)*step(.86,1.,v); g=np.abs(np.sin(a*FOLDS/2)); deep=(.026 if c[0]=="crown" else .011)*step(.10,.40,v)*step(1.,.94,v); y=smooth_(k,Y_,400,20)(v)+c[3]*dip*v**4+deep*(1-g**.8); b=bites(u,c); t=np.clip(r/c[2],0,1)
-    for _ in range(8): t=np.clip(r/c[2]/(1+(far-1)*t**2-b*step(.86,1.,t)),0,1)
-    y=np.minimum(y,c[1][1]+crest(a,t,c)-(.020 if c[0]=="crown" else .012)); return lean3(np.stack([c[1][0]+np.sin(a)*r,y,c[1][2]-np.cos(a)*r],1),c)
+    a=u*2*np.pi; far=edge_(u,c)[0]; R_,Y_=c[5]; k=np.linspace(0,1,len(R_)); rp,yp=smooth_(k,R_,400,20),smooth_(k,Y_,400,20); one=np.ones_like(v)
+    # It meets the top up behind the lip, which hangs on down in front of it
+    r=rp(v)*(1+(far-1)*v**3); g=np.abs(np.sin(a*FOLDS/2)); deep=(.026 if c[0]=="crown" else .011)*step(.10,.40,v)*step(1.,.90,v); y=yp(v)+(c[1][1]+crest(a,RIM*one,c)-.055*c[2]-yp(one))*v**4+deep*(1-g**.8)
+    t=T_OF(np.clip(r/(c[2]*far),0,.99)); y=np.minimum(y,c[1][1]+crest(a,np.minimum(t,RIM),c)-(.030 if c[0]=="crown" else .016)); return lean3(np.stack([c[1][0]+np.sin(a)*r,y,c[1][2]-np.cos(a)*r],1),c)
 def ringed(u,R_,z,size,seed): a=u*2*np.pi; return noise(np.stack([np.cos(a)*R_,np.sin(a)*R_,z],1),size,seed)
 def top(u,v):
-    R_=.15+.85*v; q=np.stack([np.cos(u*6.28318)*v,np.sin(u*6.28318)*v,v*0],1); fib=ringed(u,.9*R_,v*.10,.012,104); str_=ringed(u,.9*R_,v*.16,.034,105); lump=cloud(q,.24,106,4); fine=cloud(q,.045,107,3); C=over(rgb('a48b86'),rgb('eadfd3'),np.clip(.56+.12*fib+.16*str_+.20*fine,0,1)); mauve=step(-.15,.75,lump+.28*str_+.25*np.cos((v-.40)*4)); C=over(C,over(rgb('8a4c50'),rgb('cd938c'),np.clip(.5+.35*fine+.2*fib,0,1)),mauve*.72)
-    # Fine white veins wandering outward, and the edge worn to old ivory
-    vein=np.minimum(ridge(q*V(1,1,1),.105,108),1.4*ridge(q,.060,109)); vein=step(.13,.015,vein+.03*fib); C=over(C,rgb('f4efe8'),vein*.62*step(.05,.2,v)); e=step(.60,.98,v+.07*str_+.05*fine); C=over(C,over(rgb('b98f58'),rgb('fae2b0'),np.clip(.55+.25*str_+.25*fib,0,1)),e*.86); stain=step(.45,.95,fine+.4*str_)*step(.5,.9,v); C=over(C,rgb('9a6a3c'),stain*.45); pit=step(.80,.97,cloud(q,.030,110,2)); C=over(C,rgb('6e4a3c'),pit*.5); return C,.0040*str_+.0014*fib+.0050*fine-.0030*vein*0-.004*pit,.62-.06*fib+.06*fine,0*u,np.full(len(u),.10)
+    R_=.15+.85*v; q=np.stack([np.cos(u*6.28318)*v,np.sin(u*6.28318)*v,v*0],1); fib=ringed(u,.9*R_,v*.10,.012,104); str_=ringed(u,.9*R_,v*.16,.034,105); lump=cloud(q,.24,106,4); fine=cloud(q,.045,107,3); run=ringed(u,1.6,v*.06,.016,121); run2=ringed(u,1.6,v*.10,.046,122); lip=step(RIM-.05,RIM+.03,v)
+    # Rose and plum hide over the crown of it, marbled pale
+    C=over(rgb('7a3f48'),rgb('cf9088'),np.clip(.52+.34*lump+.20*fine+.10*fib,0,1)); marble=step(.16,.02,np.minimum(ridge(q,.105,108),1.4*ridge(q,.060,109))+.03*fib); C=over(C,rgb('dcc6c0'),marble*.15*step(.03,.15,v)); C=over(C,rgb('5a3038'),step(.35,.95,-lump-.4*fine)*.28)
+    # worn to old ivory toward the edge, in streaks that run down the slope
+    e=step(.68,.93,v+.14*run2+.14*lump+.08*fine+.05*run); I=over(rgb('94683c'),rgb('e8ca92'),np.clip(.56+.30*run2+.25*run+.15*fine,0,1)); I=over(I,rgb('7c5a3c'),step(.30,.95,-run2-.5*run)*.30); I=over(I,rgb('b89a96'),step(.2,.9,lump)*.20); C=over(C,I,e*.93)
+    # and the lip: paler still, streaked down its face, and raw where it has torn
+    C=over(C,over(rgb('a8804e'),rgb('f2d8a2'),np.clip(.5+.16*run+.30*run2+.2*fine,0,1)),lip*.55); raw=step(.945,.995,v+.02*run); C=over(C,over(rgb('5e3d24'),rgb('a67c50'),np.clip(.5+.4*fine+.3*run,0,1)),raw*.85)
+    pit=step(.80,.97,cloud(q,.030,110,2))*(1-lip); C=over(C,rgb('6e4a3c'),pit*.4)
+    return C,.0026*run2*step(.5,.8,v)+.0008*run*step(.5,.8,v)+.0014*fib+.0055*fine*(1-.6*e)+.0030*lump-.004*pit-.0025*marble*(1-e),.66-.06*fib+.06*fine-.08*e,0*u,np.full(len(u),.10)
 def gills(u,v):
-    g=np.abs(np.sin(u*np.pi*FOLDS)); half=np.abs(np.sin(u*np.pi*FOLDS*2)); fine=ringed(u,2.2,v*.05,.0130,111); hair=ringed(u,2.2,v*.03,.0060,112); slow=ringed(u,.6,v*.7,.17,113); streak=ringed(u,2.2,v*.10,.050,114); t=v+.05*streak+.03*fine; teal=step(.20,.44,t); hot=np.exp(-((t-.66)/.20)**2); ridge_=g*(1-.35*step(.5,.7,v))+half*.35*step(.5,.7,v)
-    K=over(rgb('7d5a42'),rgb('f3dcb4'),np.clip(.28+.75*g+.14*fine+.1*streak,0,1)); G=over(rgb('02211f'),rgb('0f9a8b'),np.clip(.04+.66*ridge_+.16*fine+.26*streak,0,1)); G=over(G,rgb('9dfff0'),np.clip(hot*step(.45,1.,ridge_)*(.55+.5*streak+.3*hair),0,1)*.85); C=over(K,G,teal); lip=step(.93,1.,v+.02*fine); C=over(C,rgb('d8bd8f'),lip*.85)
-    glow=np.clip(teal*(.03+.72*ridge_**1.5*(.22+1.05*hot)+.26*streak*ridge_+.12*slow*ridge_)*(1-lip),0,1); return C,.0085*ridge_*step(.02,.2,v)*(1-lip)+.0014*fine+.0005*hair,.58-.10*teal,glow,np.where(v>.93,.12,.12+.43*teal)
+    g=np.abs(np.sin(u*np.pi*FOLDS)); half=np.abs(np.sin(u*np.pi*FOLDS*2)); fine=ringed(u,2.2,v*.05,.0130,111); hair=ringed(u,2.2,v*.03,.0060,112); slow=ringed(u,.6,v*.7,.17,113); streak=ringed(u,2.2,v*.10,.050,114); t=v+.05*streak+.03*fine; teal=step(.20,.44,t); hot=np.exp(-((t-.60)/.24)**2); ridge_=g*(1-.35*step(.5,.7,v))+half*.35*step(.5,.7,v)
+    # Pale flutes where they run down into the neck, then deep green, and the light caught along the edge of each gill
+    K=over(rgb('80592f'),rgb('f6dcae'),np.clip(.50+.46*g+.14*fine+.1*streak,0,1)); G=over(rgb('03191a'),rgb('17705f'),np.clip(.02+.60*ridge_**2.2+.12*fine+.22*streak,0,1)); G=over(G,rgb('7ff5e4'),np.clip(hot*step(.62,1.,ridge_)*(.55+.5*streak+.3*hair),0,1)*.85); C=over(K,G,teal)
+    # Dark up behind the lip
+    back=step(.84,1.,v+.02*fine); C=over(C,rgb('0c1f18'),back*.70)
+    glow=np.clip(teal*(.012+.82*ridge_**5*(.14+1.15*hot)*(.75+.5*streak)+.10*slow*ridge_**3)*(1-.75*back),0,1); return C,.0085*ridge_*step(.02,.2,v)+.0014*fine+.0005*hair,.58-.10*teal,glow,.12+.43*teal
 strips=[]; y0=TALL+.004
 for f_,wide_,long_,hh in ((top,4.4,1.1,.085),(gills,4.4,1.1,.090)):
     a0,h_=int(y0*N0),int(hh*N0); got=[]
@@ -436,21 +467,22 @@ def cloth(P,n,Ug,Vg,F,W,strip,off,mark):
     G=F.copy(); c=np.cross(P[G[:,1]]-P[G[:,0]],P[G[:,2]]-P[G[:,0]]); bad=np.einsum('ij,ij->i',c,n[G].sum(1))<0; G[bad]=G[bad][:,::-1]; G=G[np.linalg.norm(c,axis=1)>1e-10]; x0,y0_,w_,h_=strip; add(P,n,np.stack([x0+w_*(Ug*.998+.001),y0_+h_*(.01+.98*Vg)],1),G,W,off,mark)
 for i,c in enumerate(CAPS):
     big=c[0]=="crown"; W=M.one(c[0]); nt=FOLDS*4 if big else FOLDS*3
-    Ug,Vg,F=weave(nt//2 if big else nt//3,20 if big else 13,.85); f=lambda u,v:cap(u,v,c); P=f(Ug,Vg); N=lean_(f,Ug,np.maximum(Vg,.03)); N*=np.sign(N[:,1:2].mean()); cloth(P,N,Ug,Vg,F,W,strips[0],2.,1+i+.9*Vg)
+    Ug,Vg,F=weave(nt,28 if big else 20,.85); f=lambda u,v:cap(u,v,c); P=f(Ug,Vg); N=lean_(f,Ug,np.clip(Vg,.03,.985)); N*=np.sign(N[:,1:2].mean()); cloth(P,N,Ug,Vg,F,W,strips[0],2.,1+i+.9*Vg)
     Ug,Vg,F=weave(nt,12 if big else 9); f=lambda u,v:under(u,v,c); P=f(Ug,Vg); N=lean_(f,Ug,np.clip(Vg,.02,.98),6e-4); N*=np.sign(np.einsum('ij,ij->i',N,V(0,-1,0)+0*N).mean()); wn=np.clip(1-Vg/.22,0,1)[:,None]; stem=M.one("neck") if big else M.one("s%s2"%c[0][-1]); cloth(P,N,Ug,Vg,F,W*(1-wn)+stem*wn,strips[1],2.,1+i+.9*Vg)
-    # Round the lip, closing the two
-    e=np.linspace(0,1,nt+1); o=np.ones(nt+1); A_,B_=cap(e,o,c),under(e,o,c); mid_=(A_+B_)/2; away=unit((mid_-c[1])*V(1,0,1)); mid_=mid_+away*norm(A_-B_)[:,None]*.45; j=np.arange(nt); m=nt+1; quad=lambda a,b:np.r_[np.stack([a+j,a+j+1,b+j],1),np.stack([a+j+1,b+j+1,b+j],1)]
-    cloth(np.r_[A_,mid_,B_],np.r_[unit(away+V(0,.9,0)),away,unit(away-V(0,.9,0))],np.r_[e,e,e],np.r_[o*.985,o*.97,o*.95],np.r_[quad(0,m),quad(m,2*m)],W,strips[0],2.,1+i+.9)
+    # The lip is as thick as a hand: across the bottom of it where it tore, and up its back to where the gills begin
+    e=np.linspace(0,1,nt+1); o=np.ones(nt+1); thick=.030; A_,mid_,B_,C_=cap(e,o,c),lean3(flat_(e,o,c,thick*.5,-.008),c),lean3(flat_(e,o,c,thick,.002),c),under(e,o,c); away=unit((A_-lean3(c[1][None]+0*A_,c))*V(1,0,1)); down=V(0,-1,0)+0*away; j=np.arange(nt); m=nt+1; quad=lambda a,b:np.r_[np.stack([a+j,a+j+1,b+j],1),np.stack([a+j+1,b+j+1,b+j],1)]
+    cloth(np.r_[A_,mid_,B_],np.r_[unit(away+down*.6),down,unit(down*.6-away)],np.r_[e,e,e],np.r_[o*.995,o*.985,o*.975],np.r_[quad(0,m),quad(m,2*m)],W,strips[0],2.,1+i+.9)
+    cloth(np.r_[B_,C_],np.r_[-away,-away],np.r_[e,e],np.r_[o*.93,o*.89],quad(0,m),W,strips[0],2.,1+i+.9)
 say("capped")
 
 # ---- thorns ----
 TILE=[(.375+i*.078,y0,.070,.992-y0) for i in range(8)]
 for i in range(8):
-    def strip(u,v,i=i): p=np.stack([np.cos(u*6.283)*.02+i,v*.14,np.sin(u*6.283)*.02],1); f=cloud(p*V(1,.10,1),.008,310+i,3); C=over(rgb('5b3a28'),rgb('c79c66'),step(-.05,.45,v+.12*f)); C=over(C,rgb('f3dfb2'),step(.45,1.,v+.10*f)*.8); return over(C,rgb('4a2c1c'),step(.35,.9,f)*.35),.0009*f,.50+.10*f-.12*v
+    def strip(u,v,i=i): p=np.stack([np.cos(u*6.283)*.02+i,v*.14,np.sin(u*6.283)*.02],1); f=cloud(p*V(1,.10,1),.008,310+i,3); C=over(rgb('3e2619'),rgb('a8825a'),step(-.05,.50,v+.12*f)); C=over(C,rgb('dcc296'),step(.50,1.,v+.10*f)*.75); return over(C,rgb('4a2c1c'),step(.35,.9,f)*.35),.0009*f,.50+.10*f-.12*v
     sheet.tile(int(TILE[i][0]*N0),int(TILE[i][1]*N0),int(TILE[i][2]*N0),int(TILE[i][3]*N0),.10,.14,strip)
 for s,m in (("r",1),("l",-1)):
     P_=lines["w"+s]; long=P_.u[-1]; at=.20; side_=0; mids=P_.q[12:].mean(0)
     while at<.955:
-        x=at*(len(P_.q)-1); k=np.array(int(x)); f=np.array(x-int(x)); a=P_.on(P_.q,k,f); t=unit(P_.on(P_.t,k,f)); r=float(P_.on(P_.r,k,f)); o=a-mids; o=unit(o-t*(o@t)); b=np.cross(t,o); g=(0.,np.pi,.9,-2.2,.25,np.pi-.3,-.9,2.3)[side_%8]+dice.uniform(-.18,.18); d=o*np.cos(g)+b*np.sin(g); l=(.050+.62*r+.030*np.sin(at*np.pi))*dice.uniform(.85,1.15)*(1. if abs(np.cos(g))>.8 else .72); w=l*.27; base=a+d*r*.86
-        M.horn(carry(base[None])[0],base,base+d*l*.60+t*l*.06,base+d*l*.95+t*l*.62,w,TILE[int(dice.integers(0,8))],0,8,5,blunt=.03); Y.append(np.full(len(M.b[-1]['P']),m*at)); at+=.0165+.006*dice.uniform(-1,1); side_+=1
+        x=at*(len(P_.q)-1); k=np.array(int(x)); f=np.array(x-int(x)); a=P_.on(P_.q,k,f); t=unit(P_.on(P_.t,k,f)); r=float(P_.on(P_.r,k,f)); o=a-mids; o=unit(o-t*(o@t)); b=np.cross(t,o); g=(0.,np.pi,.9,-2.2,.25,np.pi-.3,-.9,2.3)[side_%8]+dice.uniform(-.18,.18); d=o*np.cos(g)+b*np.sin(g); l=(.046+.48*r+.022*np.sin(at*np.pi))*dice.uniform(.85,1.15)*(1. if abs(np.cos(g))>.8 else .78); w=l*.40; base=a+d*r*.80
+        M.horn(carry(base[None])[0],base,base+d*l*.62+t*l*.02,base+d*l*.98+t*l*.34,w,TILE[int(dice.integers(0,8))],0,8,5,blunt=.03); Y.append(np.full(len(M.b[-1]['P']),m*at)); at+=.034+.010*dice.uniform(-1,1); side_+=1
 sheet.save("mothercap"); flags=np.concatenate(Y); M.finish("mothercap",bones,rays=int(32/min(quick,2)),near=.10,reach=.85,flags=lambda P,N,off:flags)
