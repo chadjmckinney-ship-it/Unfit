@@ -14,6 +14,7 @@ var ship
 var smoke
 var home=Vector3.ZERO
 var cook=preload("res://bodd_rescue.gd").new()
+var seven=preload("res://seven_rescue.gd").new()
 var residents=preload("res://residency.gd").new()
 var spotted=false
 var warned=false
@@ -23,6 +24,7 @@ func setup(g):
  game=g
  residents.g=g
  cook.g=g
+ seven.g=g
  w=g.world
  pod=w.group(self,w.ground(w.ISSA_SITE.x,w.ISSA_SITE.y))
  pod.rotation.y=Pod.heading(w)
@@ -59,7 +61,7 @@ func reset_state():
 
 func serialize():
  var state=residents.serialize()
- return {"stage":stage,"spotted":spotted,"home":[home.x,home.y,home.z],"residency":state,"bodd":cook.serialize()}
+ return {"stage":stage,"spotted":spotted,"home":[home.x,home.y,home.z],"residency":state,"bodd":cook.serialize(),"seven":seven.serialize()}
 
 func restore(data):
  stage=STRANDED
@@ -74,6 +76,7 @@ func restore(data):
  reset_state()
  residents.restore(data.get("residency") if data is Dictionary else null)
  cook.restore(data.get("bodd") if data is Dictionary else null)
+ seven.restore(data.get("seven") if data is Dictionary else null)
 
 func here()->Vector2:
  return Vector2(game.pos.x,game.pos.z)
@@ -88,6 +91,7 @@ func tick(dt=0.):
  if stage==SAFE:
   residents.tick(dt)
   cook.tick(dt)
+  seven.tick(dt)
  var p=here()
  if stage==STRANDED and not known() and (p.distance_to(w.ISSA_SITE)<34. or (game.scanner>0 and p.distance_to(w.ISSA_SITE)<game.scan_range())):
   spotted=true
@@ -119,10 +123,11 @@ func interaction():
    if (-game.cam.global_basis.z).dot(game.cam.global_position.direction_to(target))>.965:
     var sight=PhysicsRayQueryParameters3D.create(game.cam.global_position,target,3)
     if game.get_world_3d().direct_space_state.intersect_ray(sight).is_empty(): return "E    Talk to Issa"
- return ""
+ return seven.prompt() if stage==SAFE and seven.rescued() else ""
 
 func interact():
  if interaction()=="": return false
+ if stage==SAFE and interaction()==seven.prompt(): return seven.interact()
  match stage:
   STRANDED:
    stage=CARRYING

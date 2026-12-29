@@ -25,6 +25,8 @@ var beds=[]
 var posts=[]
 var troughs=[]
 var revision=-1
+# Each world has its own builder, and each counts from nought
+var counted
 # What you are looking at, and the crop you would plant
 var target=null
 var pick="capfruit"
@@ -44,7 +46,8 @@ func reset():
  today=-1
 func look():
  var b=g.builder
- if revision==b.housing_revision: return
+ if revision==b.housing_revision and is_same(counted,b): return
+ counted=b
  revision=b.housing_revision
  beds=b.pieces.filter(func(r): return r.id==Model.BED)
  posts=b.pieces.filter(func(r): return r.id==Model.POST)

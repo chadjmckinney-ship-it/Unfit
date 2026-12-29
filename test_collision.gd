@@ -605,6 +605,51 @@ static func verify_flats(g):
  await g.get_tree().physics_frame
  print("PASS Glass Flats rotated swept blades, clear air below tips, four seams and ore, ironstone, clay and salt surfaces")
 
+# Seven's shelter is not a solid box. Check the low edge, daylight, and a moving drop.
+static func lantern_probes(g,site):
+ var unit=site.get_node("SevenLantern")
+ var body=site.get_child(0)
+ assert(body is StaticBody3D and body.collision_layer==1 and body.get_child_count()==7)
+ for col in body.get_children():
+  assert(col.shape is ConcavePolygonShape3D and col.shape.backface_collision)
+ var fwd=site.global_basis*Vector3.FORWARD
+ var hit=ray(g,site.to_global(Vector3(0,1.35,3.5)),fwd*3.,1)
+ assert(hit.get("collider")==body and absf(site.to_local(hit.position).z-1.5)<.12,"Sealed viewport")
+ var foot=ray(g,site.to_global(Vector3(0,.55,2.01)),site.global_basis*Vector3.DOWN*.65,1)
+ assert(foot.get("collider")==body and absf(site.to_local(foot.position).y-.16)<.022,"Step")
+ var arch=ray(g,site.to_global(Vector3(-3.,1.,.1)),site.global_basis*Vector3.UP*8.,1)
+ assert(arch.get("collider")==body and site.to_local(arch.position).y>4.8,"Swept underside")
+ assert(ray(g,site.to_global(Vector3(-3.5,2.2,3.)),fwd*6.,1).is_empty(),"Open air under the hook")
+ var bank=ray(g,site.to_global(Vector3(2.5,3.,1.7)),site.global_basis*Vector3.DOWN*3.,1)
+ assert(bank.get("collider")==body and site.to_local(bank.position).y>.55,"Drift follows the slope")
+ for i in 6:
+  var bell=unit.model.get_node("Stormglass_%02d"%(i+1))
+  var center=Vector3(.013,bell.get_aabb().position.y*.62,0)
+  var glass=ray(g,bell.to_global(center+Vector3.BACK*.22),bell.global_basis*Vector3.FORWARD*.44,1)
+  assert(glass.get("collider")==bell.get_node("Swing"),"Missing animated glass %d"%i)
+  var clear=bell.to_global(Vector3(.057,-.069,.15))
+  assert(ray(g,clear,bell.global_basis*Vector3.FORWARD*.30,1).is_empty(),"Space next to the cord")
+ print("PASS Lantern shell, step, drift, arch, six moving blades and gaps")
+
+static func verify_lantern(g):
+ var row=g.world.group(g.world,Vector3(0,88,0))
+ var data={"node":row,"blocks":[]}
+ preload("res://distress_sites.gd").build(g.world.wilds,data,Vector2.ZERO,{"p":Vector2.ZERO,"region":2,"keeper":false})
+ var site=data.encounter
+ site.rotation.y=.71
+ site.scale=Vector3.ONE*1.13
+ var unit=site.get_node("SevenLantern")
+ unit.tick(.32,.48,.67,0.)
+ await g.get_tree().physics_frame
+ await g.get_tree().physics_frame
+ lantern_probes(g,site)
+ var start=site.to_global(Vector3(0,1.35,3.5))
+ var dir=site.global_basis*Vector3.FORWARD*3.
+ row.free()
+ await g.get_tree().physics_frame
+ assert(ray(g,start,dir,1).is_empty(),"Leftover Lantern collision")
+ print("PASS Rotated and scaled Lantern and removal")
+
 static func verify_encounters(g):
  var row=g.world.group(g.world,Vector3(0,80,0))
  var fixtures=[]
@@ -774,6 +819,7 @@ static func verify(g):
  var b=g.builder
  await verify_flats(g)
  await verify_encounters(g)
+ await verify_lantern(g)
  # Old wreck cylinders stopped the log at 5.58 m, above the right wing.
  var wing=ray(g,w.to_global(Vector3(-2.0674,8.,-5.00347)),Vector3.DOWN*10.,1)
  assert(wing and wing.position.y>.7 and wing.position.y<1.1)

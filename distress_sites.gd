@@ -19,6 +19,14 @@ static func build(wild,data,at,rec):
  var breakwater=not rec.keeper and rec.region==1
  if breakwater:
   preload("res://breakwater.gd").build(w,root,body,data.blocks,p)
+ elif not rec.keeper and rec.region==2:
+  # Loaded with its tile, so nothing of it is held while you are elsewhere
+  var lantern=load("res://seven_lantern.gd").new()
+  root.add_child(lantern)
+  lantern.setup(wild,body,data,p)
+  data.seven_pod=load("res://seven_pod.gd").new()
+  root.add_child(data.seven_pod)
+  data.seven_pod.build(w,lantern,func(q): return wild.altitude(rec.p+q)-foot.y)
  elif not rec.keeper:
   shelter(w,root,rec.region)
   data.blocks.append(Vector3(p.x,1.95,p.y))
@@ -32,7 +40,7 @@ static func build(wild,data,at,rec):
  if rec.keeper and rec.region==1: Collision.attach(body,preload("res://mothercap_body.gd").solid())
  # His plates, legs and blades are round-ended parts that follow his bones, hung on the same body
  elif rec.keeper and rec.region==2: root.get_node("Stormback").collide(body)
- elif not breakwater: Collision.attach(body,Collision.from_model(root))
+ elif not breakwater and not data.has("seven_pod"): Collision.attach(body,Collision.from_model(root))
  data.encounter=root
  if rec.keeper and rec.region==1: preload("res://mothercap_grove.gd").plant(wild,data,at,rec)
  # Attach after collecting static faces so the rest pose never blocks movement.

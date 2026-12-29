@@ -21,6 +21,8 @@ const SIDES=[Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]
 var g
 var list=[]
 var revision=-1
+# Each world has its own builder, and each counts from nought
+var counted
 var clean=false
 var inside=0.
 var fresh=0.
@@ -38,7 +40,8 @@ func reset():
 
 func filters():
  var b=g.builder
- if revision!=b.housing_revision:
+ if revision!=b.housing_revision or not is_same(counted,b):
+  counted=b
   revision=b.housing_revision
   list=b.pieces.filter(func(rec): return rec.id==ID)
   for rec in list: rec.erase("air")

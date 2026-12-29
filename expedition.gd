@@ -424,6 +424,8 @@ func route():
 
 func objective():
  var cook=g.rescue.cook
+ var hers=g.rescue.seven.objective()
+ if hers and (g.world.wilds.index_at(here())==2 or cook.stage in [cook.WAITING,cook.HOME]): return hers
  if cook.stage==cook.ESCORT: return ["Escort Bodd home","Assign a bed at a Settlement Core"]
  if cook.stage==cook.FILTER: return ["Old Mother Cap","E near her to take the filter organ"]
  if cook.stage==cook.ORGAN: return ["Build Bodd’s respirator","Workbench   /   Tools"]

@@ -1577,6 +1577,14 @@ func verify():
    DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
   get_tree().quit()
   return
+ if "--seven-only" in OS.get_cmdline_user_args():
+  begin()
+  assert(save_game())
+  await preload("res://test_seven_rescue.gd").new().run(self)
+  await preload("res://test_lantern.gd").run(self)
+  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+  get_tree().quit()
+  return
  if "--bodd-only" in OS.get_cmdline_user_args():
   begin()
   assert(save_game())
@@ -1873,6 +1881,8 @@ func verify():
  await preload("res://test_forge.gd").verify(self)
  await preload("res://test_residency.gd").verify(self)
  await preload("res://test_bodd_home.gd").verify(self)
+ await preload("res://test_seven_rescue.gd").new().run(self)
+ await preload("res://test_lantern.gd").run(self)
  # The settlement test ends with an intentionally unplayable Hardcore slot.
  await preload("res://test_cinder_sites.gd").verify(self)
  preload("res://test_settlement.gd").verify(self)

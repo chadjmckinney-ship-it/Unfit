@@ -2,6 +2,8 @@ shader_type spatial;
 render_mode cull_disabled;
 #include "res://landing_relief.gdshaderinc"
 uniform vec2 origin_offset;
+// Only the streamed Lantern tile and its sculpted drift opt into this blend.
+instance uniform vec3 lantern_drift = vec3(0.0);
 uniform vec4 bloom_state;
 uniform vec4 steps[12];
 uniform sampler2D hyphae : repeat_enable, filter_linear_mipmap;
@@ -25,7 +27,15 @@ void fragment(){
  float grain=fract(sin(dot(floor(p*5.),vec2(32.75,29.387)))*4792.);
  float moss=sin(p.x*.4+p.y*.27+sin(p.x*.62))*sin(p.y*.48+cos(p.x*.21));
  ALBEDO=pow(clamp(COLOR.rgb,vec3(0.),vec3(1.)),vec3(1.85))*(.91+.12*moss+.16*grain);
+ vec2 field=UV2;
  float woodland=UV.x*smoothstep(430.,452.,max(abs(p.x),abs(p.y)));
+ if(lantern_drift.z>0.){
+  vec2 d=(p-lantern_drift.xy-vec2(.45,-.2))*vec2(.83,1.13);
+  float edge=length(d)+1.4*(swell(p*.61)-.5)+.52*(swell(p*2.8)-.5);
+  float dust=lantern_drift.z>1.5?1.:1.-smoothstep(4.95,8.4,edge);
+  woodland*=1.-dust;
+  field=mix(field,vec2(1.,0.),dust);
+ }
  float garden=UV.y;
  if(woodland>0.01){
   vec2 sample_at=mat2(vec2(.34,.12),vec2(-.12,.34))*p;
@@ -87,7 +97,7 @@ void fragment(){
   EMISSION=light*woodland*(1.-water)*(1.-smoothstep(12.,34.,length(VERTEX)));
  }
  ROUGHNESS=mix(1.,.24,water);
- if(UV2.x>.015 && water<.45){
-  salt_ground(p,UV2,length(VERTEX),mat3(INV_VIEW_MATRIX)*(-VIEW),mat3(VIEW_MATRIX),ALBEDO,NORMAL,ROUGHNESS,EMISSION);
+ if(field.x>.015 && water<.45){
+  salt_ground(p,field,length(VERTEX),mat3(INV_VIEW_MATRIX)*(-VIEW),mat3(VIEW_MATRIX),ALBEDO,NORMAL,ROUGHNESS,EMISSION);
  }
 }

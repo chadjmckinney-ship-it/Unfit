@@ -88,12 +88,16 @@ func tick(dt):
 func by_bodd(rec):
  return not layout().bodd_away and not rec.keeper and rec.region==1 and g.trip.here().distance_to(rec.p+preload("res://bodd.gd").OFFSET)<2.9
 
+func by_seven(rec):
+ return not rec.keeper and rec.region==2 and not g.rescue.seven.rescued() and g.trip.here().distance_to(rec.p+g.rescue.seven.Pod.STAND)<2.9
+
 func near():
  if not g.world.rescued: return {}
  var p=g.trip.here()
  var rec=layout().cells.get(g.world.wilds.cell(p))
  if rec and rec.region==1 and not rec.keeper and layout().bodd_away: return {}
- if rec and (p.distance_to(rec.p)<(13. if rec.keeper else 4.6) or by_bodd(rec)):
+ if rec and rec.region==2 and not rec.keeper and g.rescue.seven.rescued(): return {}
+ if rec and (p.distance_to(rec.p)<(13. if rec.keeper else 4.6) or by_bodd(rec) or by_seven(rec)):
   if absf(g.pos.y-g.world.height(rec.p.x,rec.p.y))<5.: return rec
  return {}
 
@@ -106,6 +110,7 @@ func prompt():
  if rec.keeper and rec.region==1 and (found.has(1) or g.mother.busy()): return ""
  # Nobody takes notes with him awake, or needs to once they have met him
  if rec.keeper and rec.region==2 and (found.has(2) or g.stormback.busy()): return ""
+ if rec.region==2 and not rec.keeper: return g.rescue.seven.prompt()
  if rec.keeper: return "E    Inspect "+layout().KEEPERS[rec.region]+" territory"
  if by_bodd(rec) or contacted.has(rec.region): return "E    Talk to "+layout().SURVIVORS[rec.region]
  return "E    Answer shelter intercom"
@@ -135,6 +140,9 @@ func interact():
  elif by_bodd(rec) and g.rescue.cook.stage==g.rescue.cook.READY:
   contacted[r]=true
   g.rescue.cook.depart()
+ elif r==2:
+  contacted[r]=true
+  g.rescue.seven.interact()
  else:
   var again=contacted.has(r)
   contacted[r]=true
@@ -180,8 +188,8 @@ func journal(ui):
   ui.button(Rect2(751+i*114,149,107,37),label,["distress",id],id==r)
  if contacted.has(r):
   ui.txt(751,231,layout().SURVIVORS[r],26,ui.TEXT,ui.hud.bold)
-  ui.tag(751,262,"ORRUN COOK   /   TRANSCRIPT" if r==1 else "SHELTER INTERCOM   /   TRANSCRIPT",ui.ICE)
-  var entry=g.rescue.cook.hint() if r==1 and (found.has(1) or g.rescue.cook.stage>0) else clue(r)
+  ui.tag(751,262,"ORRUN COOK   /   TRANSCRIPT" if r==1 else "TIK GLASSMAKER   /   "+g.rescue.seven.status().to_upper() if r==2 else "SHELTER INTERCOM   /   TRANSCRIPT",ui.ICE)
+  var entry=g.rescue.cook.hint() if r==1 and (found.has(1) or g.rescue.cook.stage>0) else g.rescue.seven.hint() if r==2 and found.has(2) else clue(r)
   ui.draw_multiline_string(ui.hud.regular,Vector2(751,303),entry,HORIZONTAL_ALIGNMENT_LEFT,437,18,5,ui.TEXT)
   if r==1 and g.rescue.cook.stage>0: ui.txt(751,453,g.rescue.cook.status(),17,ui.GOLD)
   elif found.has(r): ui.txt(751,453,"Keeper territory found",17,ui.GOLD)
@@ -190,6 +198,7 @@ func journal(ui):
   ui.txt(751,231,layout().BAND[r]+" band",26,ui.TEXT,ui.hud.bold)
   ui.tag(751,262,"UNANSWERED DISTRESS CALL",ui.GOLD)
   var hint="Press Q outside to sample the signal. Move and compare bearings. Look for the amber mast and the lights of a sealed shelter."
+  if r==2: hint="Press Q outside to sample the signal. Move and compare bearings. Look for an amber lamp and six glass chimes under a big spire."
   if not g.trip.powered(): hint="Recover the long-range relay for a bearing. A shelter can also be found on foot."
   ui.draw_multiline_string(ui.hud.regular,Vector2(751,303),hint,HORIZONTAL_ALIGNMENT_LEFT,430,18,5,ui.TEXT)
   if found.has(r): ui.txt(751,453,layout().KEEPERS[r]+" territory found",17,ui.GOLD)

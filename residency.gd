@@ -24,7 +24,10 @@ var refit_on_load=false
 
 func person(): return "Issa"
 func station_id(): return "workbench"
-func colleague(): return g.rescue.cook
+func others(): return [g.rescue.residents,g.rescue.cook,g.rescue.seven].filter(func(p): return p!=self)
+# Who sleeps where decides who has a neighbour
+func stir():
+ for p in others(): p.revision=-1
 func products(): return PRODUCTS
 func duty_name(): return "engineer"
 func quantity(): return recipe().quantity
@@ -105,7 +108,8 @@ func room(c,it):
  var walk=bench.pos.distance_to(p) if bench else INF
  var score=int(roof)+int(closed)+int(heat)+int(walk<=WALK)
  var reason=""
- if is_same(colleague().bed,it): reason=colleague().person()+" sleeps here."
+ var owner=others().filter(func(p): return is_same(p.bed,it))
+ if owner: reason=owner[0].person()+" sleeps here."
  elif not roof: reason="Cover the bed with a roof or upper floor."
  elif not closed: reason="Close the walls around the bed."
  elif not heat:
@@ -129,7 +133,7 @@ func standing_space(it):
   var down=PhysicsRayQueryParameters3D.create(g.to_global(p+Vector3.UP*.38),g.to_global(p-Vector3.UP*.45),2)
   var floor_hit=space.intersect_ray(down)
   p.y=g.to_local(floor_hit.position).y if floor_hit else g.world.height(p.x,p.z)
-  if absf(p.y-it.pos.y)>.36 or (colleague().bed and p.distance_to(colleague().home_position())<.76): continue
+  if absf(p.y-it.pos.y)>.36 or others().any(func(o): return o.bed and p.distance_to(o.home_position())<.76): continue
   var ray=PhysicsRayQueryParameters3D.create(g.to_global(it.pos+Vector3.UP*1.25),g.to_global(p+Vector3.UP*1.25),3)
   if not space.intersect_ray(ray).is_empty(): continue
   query.transform=Transform3D(Basis.IDENTITY,g.to_global(p+Vector3.UP*1.10))
@@ -159,6 +163,7 @@ func assign(c,it):
  revision=b.housing_revision
  problem=""
  place(p)
+ stir()
  return ""
 
 func stop_order():
@@ -173,6 +178,7 @@ func release():
  bed=null
  stop_order()
  problem=""
+ stir()
 
 func sync():
  var b=g.builder
@@ -292,7 +298,7 @@ func restore(data):
  core=c
  bed=it
  fallback=Vector3(xyz[0],xyz[1],xyz[2])
- if is_same(it,colleague().bed):
+ if others().any(func(o): return is_same(it,o.bed)):
   core=null
   bed=null
   return

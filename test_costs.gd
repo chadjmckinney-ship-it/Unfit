@@ -37,6 +37,15 @@ func three():
   g.gear={r.id:true}
   assert(inv.bill(g.offer(r)).keys()==inv.bill(r).keys(),r.id)
  g.gear={}
+ # What Bodd tells you to bring is what it takes
+ var cook=g.rescue.cook
+ var stage=cook.stage
+ cook.stage=cook.ORGAN
+ var said=cook.hint().get_slice("Bring ",1)
+ cook.stage=stage
+ var bill=inv.bill(g.RECIPES[g.RECIPES.find_custom(func(r): return r.id=="respirator")])
+ bill.erase("filter_organ")
+ assert(said=="%d alloy and %d mycelium fiber."%[bill.hull_alloy,bill.mycelium_fiber] and bill.size()==2,str(said))
  assert(seen.size()>150,str(seen.size()))
  print("PASS Three materials at most: every recipe, piece, meal, bench and Core upgrade, ",seen.size()," in all")
 

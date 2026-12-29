@@ -82,7 +82,7 @@ func tick(s,dt):
  shade=hot>.05 and in_shadow(g)
  cooling=shade or hot<.08 or not g.food.drinks.is_empty() or combat
  if cooling: heat=maxf(0.,heat-dt*.065)
- else: heat=minf(1.,heat+dt*hot/92.)
+ else: heat=minf(1.,heat+dt*hot/92.*(.5 if g.rescue.seven.shading() else 1.))
  if strength>.36: s.label="Dry lightning" if storm>.4 else ("Midday heat" if hot>.55 else "Glass Flats")
  var slot=floori((phase-28.)/11.)
  var age=phase-28.-slot*11.

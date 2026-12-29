@@ -11,6 +11,7 @@ var tab
 var page
 var destination
 var cooking=false
+var glass=false
 var stove_page=0
 var rooms=[]
 var boxes=[]
@@ -19,8 +20,7 @@ func open(menu,rec):
  m=menu
  g=m.game
  c=rec
- cooking=g.rescue.cook.stage==g.rescue.cook.ESCORT
- r=g.rescue.cook if cooking else g.rescue.residents
+ focus(([g.rescue.cook,g.rescue.seven].filter(func(p): return p.stage==p.ESCORT)+[g.rescue.residents])[0])
  destination=null
  select(0)
 
@@ -41,9 +41,15 @@ func btn(text,x,y,w,action,on=false,enabled=true):
  b.add_theme_font_size_override("font_size",16)
  return b
 
-func choose_resident(is_cook):
- cooking=is_cook
- r=g.rescue.cook if cooking else g.rescue.residents
+func people(): return [g.rescue.residents,g.rescue.cook,g.rescue.seven]
+
+func focus(who):
+ r=who
+ cooking=r==g.rescue.cook
+ glass=r==g.rescue.seven
+
+func choose_resident(who):
+ focus(who)
  select(tab)
 
 func select(index):
@@ -57,6 +63,7 @@ func select(index):
 func refresh(message=""):
  g.rescue.residents.sync()
  g.rescue.cook.sync()
+ g.rescue.seven.sync()
  m.start_page("core")
  rooms=[]
  for it in r.local_beds(c): rooms.append(r.room(c,it))
@@ -64,18 +71,19 @@ func refresh(message=""):
  tag("SETTLEMENT CORE    /    "+g.world.Wilds.NAMES[c.region].to_upper()+"    /    "+g.difficulty.to_upper(),102,63,780)
  label(c.title,100,83,480,30,m.WHITE,true)
  if tab!=0:
-  btn("Issa",595,85,111,choose_resident.bind(false),not cooking)
-  btn("Bodd",716,85,111,choose_resident.bind(true),cooking)
+  for i in 3: btn(people()[i].person(),595+i*81,85,76,choose_resident.bind(people()[i]),r==people()[i])
  label(("ONLINE" if c.active else "OFFLINE")+"    /    "+Core.TIERS[c.tier]+"    /    %d m"%Core.RADII[c.tier],855,86,325,19,m.ICE if c.active else m.ORANGE,true)
  for i in TABS.size(): btn(TABS[i],102+i*217,146,207,select.bind(i),tab==i)
  match tab:
   0: overview()
   1:
    if cooking: cook_duty()
+   elif glass: glassmaker()
    else: residents()
   2: housing(c)
   3:
    if cooking: kitchen()
+   elif glass: glassmaker()
    else: production()
   4:
    if destination: housing(destination)
@@ -128,7 +136,7 @@ func overview():
  tag("HOMESTEAD",671,228)
  var ready=rooms.filter(func(info): return info.reason=="").size()
  var names=[]
- for person in [g.rescue.residents,g.rescue.cook]:
+ for person in people():
   if person.at_home(c): names.append(person.person())
  var stats=[["Residents",", ".join(names) if names else "None"],["Suitable beds","%d of %d"%[ready,rooms.size()]],["Linked storage","%d containers"%boxes.size()],["Wildlife buffer","Active" if Core.eligible(g.difficulty,c.region) and c.active else "Inactive"]]
  for i in stats.size():
@@ -152,13 +160,29 @@ func overview():
  else: label("Maximum coverage reached",103,510,570,20,m.WHITE,true)
  btn("Upgrade" if c.tier<3 else "Max tier",952,516,225,upgrade,available,available)
  label("Place another Core inside the radius to extend coverage.",669,479,507,16,m.SOFT)
- if not g.rescue.residents.core and g.rescue.residents.rescued(): btn("House Issa",669,516,231,house.bind(false),true)
- if g.rescue.cook.stage==g.rescue.cook.ESCORT: btn("House Bodd",912,516,243,house.bind(true),true)
+ var homeless=people().filter(func(p): return p.rescued() and not p.core)
+ for i in homeless.size():
+  btn("House "+homeless[i].person(),[669,669,927][i],[516,562,562][i],[270,245,250][i],house.bind(homeless[i]),true)
 
-func house(is_cook):
- cooking=is_cook
- r=g.rescue.cook if cooking else g.rescue.residents
+func house(who):
+ focus(who)
  select(2)
+
+func glassmaker():
+ panel(102,211,1075,357)
+ tag("03    /    TIK GLASSMAKER",126,234)
+ label("Seven",125,266,435,34,m.WHITE,true)
+ label(r.status(),126,335,900,21,m.WHITE,true)
+ var tip=label(r.problem if r.problem!="" else r.hint(),126,378,1000,17,m.ORANGE if r.problem!="" else m.SOFT)
+ tip.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ tip.size.y=100
+ btn("Housing",126,496,205,select.bind(2),r.rescued() and not r.core,r.rescued())
+ btn("Relocation",343,496,235,select.bind(4),false,r.bed!=null)
+ if r.at_home(c): btn("Release bed",590,496,201,release_glass)
+
+func release_glass():
+ r.release()
+ save("Bed released. Seven is walking with you again.")
 
 func residents():
  panel(102,211,505,357)
@@ -216,8 +240,8 @@ func choose_site(next):
 
 func relocate():
  tag("RELOCATION    /    "+r.person().to_upper(),103,209)
- if cooking and not r.bed:
-  label("Escort Bodd to his first Core and assign his bed under Housing.",103,264,1030,18,m.ORANGE)
+ if (cooking or glass) and not r.bed:
+  label("Bring "+r.person()+" to a first Core and assign a bed under Housing.",103,264,1030,18,m.ORANGE)
   return
  label("Choose a destination, then a bed. Changing settlements clears the current work order.",103,236,1040,18,m.SOFT)
  var sites=g.builder.cores
@@ -240,8 +264,8 @@ func housing(site):
   for it in r.local_beds(site): list.append(r.room(site,it))
   btn("Back to sites",989,202,188,choose_site.bind(null))
  tag("HOUSING    /    "+site.title.to_upper(),103,206,855)
- var station="Outpost stove" if cooking else "Workbench"
- label("Beds within 25 m    /    "+station+" within 12 m for work    /    One resident per bed",103,237,1050,17,m.SOFT)
+ var station="Outpost stove" if cooking else "Neighbour" if glass else "Workbench"
+ label("Beds within 25 m    /    "+("Another resident’s bed within 8 m" if glass else station+" within 12 m for work")+"    /    One resident per bed",103,237,1050,17,m.SOFT)
  page_controls(list.size())
  if list.is_empty():
   panel(102,283,1075,150)
@@ -276,6 +300,9 @@ func assign(site,it):
  if cooking and is_same(site,c):
   select(1)
   save("Bodd moved in. Choose an Outpost stove for him.")
+ elif glass and is_same(site,c):
+  select(1)
+  save("Seven moved in to "+site.title+".")
  else: save(r.person()+" moved into "+site.title+".")
 
 func production():
@@ -297,7 +324,7 @@ func production():
   btn("+ %d"%n,401,414,100,adjust.bind(n),false,r.target<r.LIMIT)
   btn("Stop",513,414,101,adjust.bind(-r.target),false,r.target>0)
  label("One batch per minute, using linked storage only.",102,480,525,17,m.SOFT)
- btn("Bodd’s kitchen",102,522,241,choose_resident.bind(true))
+ btn("Bodd’s kitchen",102,522,241,choose_resident.bind(g.rescue.cook))
  panel(647,210,530,355)
  tag("LINKED STORAGE    /    %d CONTAINERS"%boxes.size(),670,233)
  if not here:
