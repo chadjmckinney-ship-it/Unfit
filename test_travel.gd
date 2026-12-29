@@ -84,7 +84,7 @@ static func verify(g):
  g.climate(0.)
  g.find_target()
  g.save_game()
- print("PASS base portals, outer pads home without a menu, step off to rearm, pad list and names")
+ print("PASS base portals, outer pads home without a menu, step off to rearm, clustered destinations and names")
 
 static func away_build(g,t,rec):
  g.set_player_pos(rec.pos+Vector3(3.,.2,0.))
@@ -92,9 +92,10 @@ static func away_build(g,t,rec):
  g.set_player_pos(rec.pos+Vector3(0.,.2,0.))
  assert(not t.step_pad() and not t.armed)
 
-# The list beside the base map: order, scrolling, picking, names, and keys that stay in the name box
+# The base Waystone opens one destination. A cluster can select any other stop.
 static func verify_list(g,home,put,stand):
  var t=g.trip
+ g.hud.map_layout()
  var chart=g.rescue.chart
  var list=chart.list
  var key=func(code,letter=""):
@@ -103,12 +104,13 @@ static func verify_list(g,home,put,stand):
   e.pressed=true
   if letter!="": e.unicode=letter.unicode_at(0)
   chart.handle(g,e)
- var mouse=func(p,button=MOUSE_BUTTON_LEFT,twice=false):
+ var mouse=func(p):
   var e=InputEventMouseButton.new()
-  e.button_index=button
+  e.button_index=MOUSE_BUTTON_LEFT
   e.pressed=true
-  e.double_click=twice
   e.position=p*g.hud.factor+g.hud.offset_hud
+  chart.handle(g,e)
+  e.pressed=false
   chart.handle(g,e)
  var pads=range(14).map(func(i): return put.call(["transit_pad","waystone_field"][i%2],-150.+i*22.,-150.+(i*37)%90))
  var name_of=func(): return t.pad_record(list.key()).title
@@ -117,17 +119,27 @@ static func verify_list(g,home,put,stand):
  assert(not t.step_pad() and t.armed and stand.call(pads[3],0.) and g.pos.distance_to(home.pos)<.5)
  g.set_player_pos(home.pos+Vector3(4.,.2,0.))
  assert(not t.step_pad() and t.armed and stand.call(home,0.) and g.mode=="map")
- assert(name_of.call()==pads[3].title and list.is_here(t,list.stops[0]) and list.row_at(Vector2(950.,list.y+3.))==list.top)
+ assert(name_of.call()==pads[3].title and list.is_here(t,list.stops[0]) and chart.panel=="travel")
  var far=list.stops.map(func(s): return t.pad(s).distance_to(t.here()))
  for i in far.size()-1: assert(far[i]<=far[i+1])
- # Up and down, the wheel, and a click
- while list.chosen<list.stops.size()-1: key.call(KEY_DOWN)
- assert(list.top==list.stops.size()-list.rows)
- var view=chart.view
- for i in 30: mouse.call(Vector2(950.,list.y+40.),MOUSE_BUTTON_WHEEL_UP)
- assert(list.top==0 and list.chosen==list.stops.size()-1 and chart.zoom==0 and chart.view==view)
- mouse.call(Vector2(950.,list.y+list.ROW*2.5))
- assert(list.chosen==2 and g.mode=="map")
+ # Keyboard, next stop and direct selection in a crowded cluster.
+ key.call(KEY_DOWN)
+ mouse.call(chart.PREV.get_center())
+ assert(name_of.call()==pads[3].title)
+ key.call(KEY_ESCAPE)
+ assert(chart.panel=="" and g.mode=="map")
+ chart.zoom=4
+ chart.markers.collect(chart,g)
+ var group=chart.markers.groups.filter(func(it): return it.items.any(func(m): return m.kind=="pad" and m.id==list.stops[2]))[0]
+ mouse.call(group.at)
+ assert(chart.panel=="cluster")
+ var idx=0
+ for it in chart.markers.choices:
+  if it.kind=="pad" and it.id==list.stops[2]: break
+  idx+=1
+ for i in maxi(0,idx-5): key.call(KEY_DOWN)
+ mouse.call(chart.markers.box.position+Vector2(60,50+32*(idx-chart.markers.top)))
+ assert(list.chosen==2 and g.mode=="map" and chart.panel=="travel")
  # A new name, with letters that are map keys. Escape keeps the old one, and so does an empty box.
  var rec=t.pad_record(list.key())
  var old=rec.title
@@ -135,7 +147,7 @@ static func verify_list(g,home,put,stand):
  for i in 30: key.call(KEY_BACKSPACE)
  key.call(KEY_ENTER)
  assert(rec.title==old and list.typing==null)
- mouse.call(list.rename_spot().get_center())
+ mouse.call(chart.RENAME.get_center())
  key.call(KEY_M,"m")
  key.call(KEY_ESCAPE)
  assert(rec.title==old and g.mode=="map")
@@ -150,7 +162,7 @@ static func verify_list(g,home,put,stand):
  var broken=saved.duplicate(true)
  for row in broken.pieces: if row.get("title","")==rec.title: row.title=4
  assert(g.records.readable(saved) and not g.records.readable(broken))
- # Twice on a row goes there
- mouse.call(Vector2(950.,list.y+list.ROW*2.5),MOUSE_BUTTON_LEFT,true)
+ # Travel still requires confirmation.
+ mouse.call(chart.GO.get_center())
  assert(g.mode=="play" and g.pos.distance_to(rec.pos)<.5)
  for pad in pads: g.builder.remove_piece(pad)

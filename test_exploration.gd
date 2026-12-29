@@ -105,10 +105,53 @@ static func verify(g):
  t.recover()
  assert(g.pos.distance_to(g.SPAWN)<14. and not t.can_jump())
  assert(not g.player.test_move(Transform3D(Basis.IDENTITY,g.player.position),Vector3.UP*.01,null,.001,true))
+ verify_fog(g)
  verify_pins(g)
  t.restore(saved)
  assert(g.save_game())
  print("PASS exploratory signals, station migration, pins, 180 s overdrive, encumbrance, combat and cooldown")
+
+static func verify_fog(g):
+ var t=g.trip
+ var chart=g.rescue.chart
+ var saved=t.serialize()
+ t.restore(null)
+ var far=Vector2(-9200.,7300.)
+ var id=Vector2i((far/t.ATLAS_CELL).floor())
+ var px=chart.pixel_origin(t,id)+Vector2i.ONE*4
+ t.add_pin(far,"Test pin",2,true)
+ t.radio.received=1
+ t.radio.bearing="NORTHWEST"
+ t.radio.listening=g.elapsed+8.
+ assert(chart.sos_direction(t).is_equal_approx(Vector2(-1,-1).normalized()))
+ chart.advance(t,100000)
+ while not chart.backlog.is_empty(): chart.advance(t,100000)
+ var map=chart.surface
+ assert(map.get_pixelv(px).to_html()==chart.FOG.to_html())
+ assert(map.get_pixelv(chart.pixel_origin(t,Vector2i.ZERO)).to_html()!=chart.FOG.to_html())
+ for i in 5:
+  chart.zoom=i
+  chart.view=far
+  chart.advance(t,100)
+  assert(chart.surface==map and chart.backlog.is_empty())
+  assert(chart.BOUNDS.has_point(chart.screen(t.pins[0].p)))
+  assert(chart.ground_at(chart.screen(far)).is_equal_approx(far))
+  if i==4:
+   assert(chart.view==Vector2.ZERO)
+   assert(chart.screen(Vector2.ONE*15000).is_equal_approx(chart.BOUNDS.end))
+   assert(chart.screen(Vector2.ONE*-15000).is_equal_approx(chart.BOUNDS.position))
+ t.radio.listening=g.elapsed
+ assert(chart.sos_direction(t)==Vector2.ZERO)
+ t.reveal(far,370.)
+ while not chart.backlog.is_empty(): chart.advance(t,100000)
+ assert(chart.surface==map and map.get_pixelv(px).to_html()!=chart.FOG.to_html())
+ assert(map.get_pixelv(px+Vector2i(80,0)).to_html()==chart.FOG.to_html())
+ t.reveal(Vector2(14999.,-14999.),370.)
+ while not chart.backlog.is_empty(): chart.advance(t,100000)
+ assert(map.get_pixel(map.get_width()-2,1).to_html()!=chart.FOG.to_html())
+ t.restore(saved)
+ assert(chart.surface==null and chart.texture==null)
+ print("PASS Fog hides unsurveyed land, leaves pins and compass bearings independent, reuses the image at all five scales and resets on restore")
 
 static func verify_pins(g):
  var t=g.trip
@@ -128,25 +171,79 @@ static func verify_pins(g):
   if letter!="": e.unicode=letter.unicode_at(0)
   chart.handle(g,e)
  for n in 2:
-  var at=Vector2(170+n*200,230)
+  var at=chart.BOUNDS.position+Vector2(106+n*200,170)
   mouse.call(at)
   mouse.call(at,false)
   for letter in ["Mine","Camp"][n]: key.call(KEY_M,letter)
-  mouse.call(chart.marks.icon_box(1-n).get_center())
-  mouse.call(chart.marks.SAVE.get_center())
+  mouse.call(chart.editor_offset()+chart.marks.icon_box(1-n).get_center())
+  mouse.call(chart.editor_offset()+chart.marks.SAVE.get_center())
  assert(g.mode=="map" and t.pins.size()==2 and t.pins[0].title=="Mine" and t.pins[0].icon==1)
- mouse.call(Vector2(1200,373))
+ mouse.call(chart.BUTTONS[3].get_center())
+ assert(chart.panel=="pins")
+ mouse.call(chart.pin_box(t).position+Vector2(303,53))
  t.restore(g.records.read_slot(g.save_path).journey)
  assert(not t.pins[0].show and t.pins[1].show)
- mouse.call(Vector2(955,373))
+ mouse.call(chart.pin_box(t).position+Vector2(58,53))
  key.call(KEY_A,"A")
  key.call(KEY_ENTER)
  assert(t.pins[0].title=="A" and not t.pins[0].show)
- mouse.call(Vector2(955,373))
- mouse.call(chart.marks.DELETE.get_center())
+ mouse.call(chart.BUTTONS[3].get_center())
+ mouse.call(chart.pin_box(t).position+Vector2(58,53))
+ mouse.call(chart.editor_offset()+chart.marks.DELETE.get_center())
  assert(t.pins.size()==2)
- mouse.call(chart.marks.DELETE.get_center())
+ mouse.call(chart.editor_offset()+chart.marks.DELETE.get_center())
  assert(t.pins.size()==1 and t.pins[0].title=="Camp")
+ mouse.call(chart.BUTTONS[4].get_center())
+ assert(chart.panel=="legend")
+ key.call(KEY_ESCAPE)
+ assert(chart.panel=="" and g.mode=="map")
+ # Clusters must expose even exactly coincident pins on the last scroll row.
+ var location=Vector2(8350,-5700)
+ for i in 9: t.add_pin(location,"Shared "+str(i),i%5,true)
+ for i in 4: mouse.call(chart.BUTTONS[0].get_center())
+ var point=chart.screen(location)
+ # Check filtering without writing the player's interface preferences.
+ var legend=chart.legend
+ var event=InputEventMouseButton.new()
+ event.button_index=MOUSE_BUTTON_LEFT
+ event.pressed=true
+ var prefs=ConfigFile.new()
+ prefs.set_value(legend.SECTION,"pin",false)
+ prefs.set_value(legend.SECTION,"signal","invalid")
+ legend.read(prefs)
+ assert(not legend.visible("pin") and legend.visible("signal"))
+ chart.markers.collect(chart,g)
+ assert(chart.markers.hit(point)==null)
+ assert(legend.handle(null,event,legend.action(false).get_center()))
+ chart.markers.collect(chart,g)
+ assert(chart.markers.groups.is_empty() and chart.markers.player==chart.screen(t.here()))
+ var pin_row=legend.TYPES.keys().find("pin")
+ assert(legend.handle(null,event,legend.row(pin_row).get_center()))
+ chart.markers.collect(chart,g)
+ assert(chart.markers.hit(point).items.size()==9 and legend.hidden.size()==legend.TYPES.size()-1)
+ assert(legend.handle(null,event,legend.action(true).get_center()))
+ assert(legend.hidden.is_empty() and t.pins.size()==10)
+ print("PASS hidden pins, empty map, cluster counts and restored marker types")
+ mouse.call(point)
+ mouse.call(point,false)
+ assert(chart.panel=="cluster" and chart.markers.choices.size()==9)
+ var wheel=InputEventMouseButton.new()
+ wheel.pressed=true
+ wheel.button_index=MOUSE_BUTTON_WHEEL_DOWN
+ wheel.position=chart.markers.box.get_center()*g.hud.factor+g.hud.offset_hud
+ for i in 4: chart.handle(g,wheel)
+ assert(chart.zoom==4 and chart.markers.top==3)
+ mouse.call(chart.markers.box.end-Vector2(35,21))
+ assert(chart.marks.draft.title=="Shared 8")
+ key.call(KEY_ESCAPE)
+ t.pins.resize(1)
+ mouse.call(chart.PIVOT)
+ mouse.call(chart.PIVOT+Vector2(50,80),false)
+ assert(chart.view==Vector2.ZERO and not chart.marks.draft)
+ chart.change_zoom(-1,point)
+ assert(chart.ground_at(point).is_equal_approx(location))
+ chart.view=Vector2(-1,1)*30000
+ assert(chart.view==Vector2(-7000,7000))
  key.call(KEY_ESCAPE)
  assert(g.mode=="play")
 

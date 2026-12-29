@@ -159,12 +159,12 @@ func draw_search(chart,h):
  var center=chart.screen(area.center)
  var size=area.radius*chart.scale_factor()
  if not chart.BOUNDS.grow(size).has_point(center): return
- h.draw_circle(center,size,Color("ffbd651c"))
+ chart.fill_disk(h,center,size,Color("ffbd651c"))
  for i in 24:
   var angle=i*TAU/24.
-  h.draw_arc(center,size,angle,angle+.165,8,chart.GOLD,1.8,true)
+  chart.ring(h,center,size,angle,angle+.165,8,chart.GOLD,1.8)
  var p=center-Vector2(94,size+6)
- if chart.BOUNDS.grow(-6).has_point(p) and chart.BOUNDS.has_point(p+Vector2(188,0)):
+ if chart.BOUNDS.encloses(Rect2(p-Vector2(0,16),Vector2(188,21))):
   h.draw_rect(Rect2(p-Vector2(0,16),Vector2(188,21)),chart.INK)
   h.txt(p,"KEEPER SEARCH AREA",14,chart.GOLD,h.mono,HORIZONTAL_ALIGNMENT_CENTER,188)
 

@@ -4,14 +4,14 @@ extends RefCounted
 const INK=Color("081829")
 const GOLD=Color("ffbc74")
 const COLORS=[Color("76ffe3"),Color("9cbfff"),Color("b1dc83"),Color("ff8876"),GOLD]
-const LIST=Rect2(909,360,320,192)
+const LIST=Rect2(12,40,320,192)
 const ROW=32
 const ROWS=6
-const NAME=Rect2(909,272,320,40)
-const SHOW=Rect2(909,405,320,34)
-const SAVE=Rect2(909,456,155,40)
-const CANCEL=Rect2(1074,456,155,40)
-const DELETE=Rect2(909,511,320,36)
+const NAME=Rect2(12,48,320,40)
+const SHOW=Rect2(12,181,320,34)
+const SAVE=Rect2(12,232,155,40)
+const CANCEL=Rect2(177,232,155,40)
+const DELETE=Rect2(12,287,320,36)
 var index=-1
 var draft={}
 var top=0
@@ -68,7 +68,7 @@ func type_letter(t,event):
  if draft.title.length()<t.PIN_LIMIT: draft.title+=char(event.unicode)
 
 func icon_box(i):
- return Rect2(909+i*65,332,60,60)
+ return Rect2(12+i*65,108,60,60)
 
 func handle(chart,t,event,p):
  if not event.pressed: return false
@@ -91,7 +91,7 @@ func handle(chart,t,event,p):
     for i in t.PIN_ICONS.size():
      if icon_box(i).has_point(p): draft.icon=i
   return true
- if t.can_jump() or not LIST.has_point(p): return false
+ if not LIST.has_point(p): return false
  if event.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
   top=clampi(top+(1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1),0,maxi(0,t.pins.size()-ROWS))
   return true
@@ -99,7 +99,7 @@ func handle(chart,t,event,p):
  if i>=t.pins.size(): return true
  var pin=t.pins[i]
  if event.button_index==MOUSE_BUTTON_LEFT:
-  if p.x>=1174:
+  if p.x>=277:
    pin.show=not pin.show
    t.g.save_game()
   else:
@@ -130,30 +130,6 @@ static func symbol(h,p,id,r=10.):
  h.draw_colored_polygon(points,tone)
  if id==1: h.draw_line(p+Vector2(0,-r),p+Vector2(0,r),INK,1.5,true)
 
-func draw_world(h,chart,t):
- for s in t.signals.values():
-  var p=chart.screen(s.p)
-  if not chart.BOUNDS.has_point(p): continue
-  h.draw_circle(p,11.,INK)
-  h.draw_arc(p,10.,0.,TAU,24,GOLD,1.,true)
-  h.txt(p+Vector2(-10,6),"?",16,GOLD,h.bold,HORIZONTAL_ALIGNMENT_CENTER,20)
- for i in t.pins.size():
-  if i==index: continue
-  var pin=t.pins[i]
-  var p=chart.screen(pin.p)
-  if not chart.BOUNDS.has_point(p): continue
-  symbol(h,p,pin.icon)
-  if pin.show: h.draw_arc(p,14.,0.,TAU,28,COLORS[pin.icon],1.5,true)
-  if (chart.zoom==0 and chart.screen(t.here()).distance_to(p)>50.) or chart.cursor.distance_to(p)<15.:
-   var width=h.mono.get_string_size(pin.title,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x+16.
-   var pos=Vector2(clampf(p.x-width*.5,50.,848.-width),p.y-40. if p.y>101. else p.y+17.)
-   h.draw_rect(Rect2(pos,Vector2(width,22)),INK)
-   h.txt(pos+Vector2(8,16),pin.title,14,COLORS[pin.icon],h.mono)
- if draft:
-  var p=chart.screen(draft.p)
-  symbol(h,p,draft.icon,12.)
-  h.draw_arc(p,18.,0.,TAU,36,h.PALE,2.,true)
-
 func button(h,r,caption,cursor,tone,primary=false):
  var hot=r.has_point(cursor)
  h.draw_rect(r,tone if primary else Color("284857" if hot else "153041"))
@@ -161,14 +137,14 @@ func button(h,r,caption,cursor,tone,primary=false):
  h.txt(r.position+Vector2(0,r.size.y*.5+6),caption,16,INK if primary else tone,h.bold,HORIZONTAL_ALIGNMENT_CENTER,r.size.x)
 
 func draw_editor(h,t,cursor):
- h.label(909,252,"EDIT PIN" if index>=0 else "NEW PIN",h.ICE)
- h.txt(Vector2(909,252),t.distance_text(t.here().distance_to(draft.p)),15,h.DIM,h.mono,HORIZONTAL_ALIGNMENT_RIGHT,320)
+ h.label(12,28,"EDIT PIN" if index>=0 else "NEW PIN",h.ICE)
+ h.txt(Vector2(12,28),t.distance_text(t.here().distance_to(draft.p)),15,h.DIM,h.mono,HORIZONTAL_ALIGNMENT_RIGHT,320)
  h.draw_rect(NAME,Color("254457" if selected else "142e40"))
  h.draw_rect(NAME,h.ICE,false,1.)
  var title=draft.title
  if title=="": title="Type a name"
  elif not selected and Time.get_ticks_msec()%900<480: title+="|"
- h.txt(Vector2(921,298),title,18,h.DIM if draft.title=="" else h.PALE,h.mono)
+ h.txt(Vector2(24,74),title,18,h.DIM if draft.title=="" else h.PALE,h.mono)
  for i in t.PIN_ICONS.size():
   var rect=icon_box(i)
   h.draw_rect(rect,Color("274558") if rect.has_point(cursor) or draft.icon==i else Color("112a3a"))
@@ -181,26 +157,24 @@ func draw_editor(h,t,cursor):
  if index>=0: button(h,DELETE,"Click again to delete" if confirming else "Delete pin",cursor,COLORS[3])
 
 func draw_list(h,t,cursor):
- h.label(909,348,"MY PINS   /   %d"%t.pins.size(),h.ICE)
- h.txt(Vector2(909,348),"COMPASS",13,h.DIM,h.mono,HORIZONTAL_ALIGNMENT_RIGHT,320)
+ h.label(12,28,"MY PINS   /   %d"%t.pins.size(),h.ICE)
+ h.txt(Vector2(12,28),"COMPASS",13,h.DIM,h.mono,HORIZONTAL_ALIGNMENT_RIGHT,320)
  if t.pins.is_empty():
-  h.txt(Vector2(909,399),"Click the map to add a pin.",18,h.PALE,h.bold)
-  h.txt(Vector2(909,430),"Name it and choose its icon.",16,h.DIM)
-  h.txt(Vector2(909,456),"Toggle each pin on your compass.",16,h.DIM)
+  h.txt(Vector2(12,61),"Click the map to add a pin.",16,h.PALE,h.bold)
   return
  for n in mini(ROWS,t.pins.size()-top):
   var pin=t.pins[top+n]
   var y=LIST.position.y+ROW*n
-  var row=Rect2(909,y,320,30)
+  var row=Rect2(12,y,320,30)
   h.draw_rect(row,Color("224357" if row.has_point(cursor) else "102738"))
-  symbol(h,Vector2(926,y+15),pin.icon,8.)
-  h.txt(Vector2(944,y+20),pin.title,14,h.PALE,h.mono,HORIZONTAL_ALIGNMENT_LEFT,158)
-  h.txt(Vector2(1101,y+20),t.distance_text(t.here().distance_to(pin.p)),13,h.DIM,h.mono,HORIZONTAL_ALIGNMENT_RIGHT,67)
-  h.rect(1174,y,55,30,Color("23505a" if pin.show else "162f40"))
-  h.txt(Vector2(1174,y+20),"ON" if pin.show else "OFF",14,h.ICE if pin.show else h.DIM,h.bold,HORIZONTAL_ALIGNMENT_CENTER,55)
+  symbol(h,Vector2(29,y+15),pin.icon,8.)
+  h.txt(Vector2(47,y+20),pin.title,13,h.PALE,h.mono,HORIZONTAL_ALIGNMENT_LEFT,158)
+  h.txt(Vector2(204,y+20),t.distance_text(t.here().distance_to(pin.p)),13,h.DIM,h.mono,HORIZONTAL_ALIGNMENT_RIGHT,67)
+  h.rect(277,y,55,30,Color("23505a" if pin.show else "162f40"))
+  h.txt(Vector2(277,y+20),"ON" if pin.show else "OFF",14,h.ICE if pin.show else h.DIM,h.bold,HORIZONTAL_ALIGNMENT_CENTER,55)
  if t.pins.size()>ROWS:
-  h.rect(1235,360,3,192,Color("153041"))
-  h.rect(1235,360+192.*top/t.pins.size(),3,192.*ROWS/t.pins.size(),h.ICE)
+  h.rect(338,40,3,192,Color("153041"))
+  h.rect(338,40+192.*top/t.pins.size(),3,192.*ROWS/t.pins.size(),h.ICE)
 
 # Show bearings together, with one label for whichever pin is most directly ahead.
 func compass(h,t):

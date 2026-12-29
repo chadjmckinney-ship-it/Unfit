@@ -32,6 +32,7 @@ var since_herd=Vector2.ZERO
 func setup(game):
  g=game
  radio.setup(g)
+ g.world.terrain_graded.connect(g.rescue.chart.graded.bind(self))
  reveal(Vector2.ZERO,420.)
 
 func powered(): return g.strider.relay
@@ -78,7 +79,9 @@ func reveal(p:Vector2,radius:float):
   for y in range(-reach,reach+1):
    var c=id+Vector2i(x,y)
    if p.distance_to((Vector2(c)+Vector2.ONE*.5)*ATLAS_CELL)<radius+40.:
+    if scanned.has(c): continue
     scanned[c]=true
+    if g.rescue.chart.surface: g.rescue.chart.queue_cell(self,c)
 
 func discover(p):
  if p.distance_squared_to(last_visit)<1.: return
@@ -108,6 +111,7 @@ func add_pin(p,title,icon,show):
  pins.append({"p":g.world.confine(p),"title":title.strip_edges().left(PIN_LIMIT),"icon":icon,"show":show})
 
 func restore(data):
+ g.rescue.chart.reset_survey()
  scanned.clear()
  known.clear()
  visited.clear()
@@ -196,6 +200,7 @@ func tick():
    if fmod(g.elapsed,g.Clock.DAY)<g.Clock.SUNSET-26. and not g.creatures.all.any(func(c):return not c.pet and c.state!="dead" and c.position.distance_to(g.pos)<100.):
     g.creatures.clear_wild(false)
     g.creatures.spawn_herd()
+ if not g.diagnostic: g.rescue.chart.advance(self,900)
  survey(p)
 
 func survey(p):
