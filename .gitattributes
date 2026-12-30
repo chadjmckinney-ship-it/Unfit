@@ -1,0 +1,5 @@
+# Models live in Git LFS from here on. Sounds, icons, art notes and code stay in Git itself.
+# Backups: the post-commit hook saves these files too. Never run "git lfs install --force" or "git lfs migrate" here.
+*.glb filter=lfs diff=lfs merge=lfs -text
+*.scn filter=lfs diff=lfs merge=lfs -text
+models/**/*.res filter=lfs diff=lfs merge=lfs -text
