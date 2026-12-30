@@ -48,7 +48,7 @@ func start():
  actor=preload("res://issa.gd").new()
  root.add_child(actor)
  actor.cold=0.
- await shot("Idle",Vector3(0,1.07,0),4.8,.22,1.)
+ await shot("Idle",Vector3(0,1.07,0),5.1,.22,1.)
  await shot("Profile",Vector3(0,1.72,0),2.15,1.46,1.)
  await shot("Face",Vector3(.02,1.93,.05),.94,.08,1.1)
  await shot("Blink",Vector3(.02,1.93,.05),.94,.08,3.3)
@@ -97,7 +97,7 @@ func landfall():
  var r=g.rescue
  var pod=r.pod.position
  var forward=r.pod.basis.z
- g.set_player_pos(pod+forward*2.95)
+ g.set_player_pos(pod+forward*3.17)
  g.cam.position=g.pos+Vector3.UP*1.66
  g.cam.look_at(pod+Vector3.UP*1.11)
  g.cam.fov=43
@@ -132,27 +132,45 @@ func landfall():
  await snap("Night")
 
 # Independent of the player's saves. Exercise each clip and all gameplay overrides.
+func gaze():
+ var looks=PackedVector2Array()
+ for pair in actor.gaze_controls:
+  looks.append(Vector2(actor.eyes.get_blend_shape_value(pair[0]),actor.eyes.get_blend_shape_value(pair[1])))
+ return looks
+
 func check_rig():
  actor=preload("res://issa.gd").new()
  root.add_child(actor)
  var sk=actor.skeleton
- assert(actor.body.skin==actor.coat.skin and actor.curls.size()==10)
- assert(actor.clips.size()==5)
+ actor.chance.seed=413
+ for part in [actor.lids,actor.eyes,actor.pendant]:
+  assert(part.skin==actor.body.skin and part.get_parent()==sk)
+ assert(actor.body.mesh.resource_name=="Issa - Live Wire 02")
+ assert(actor.curls.size()==10 and actor.clips.size()==8)
+ assert(actor.eyes.get_blend_shape_count()==8 and actor.lids.get_blend_shape_count()==2)
+ var controls={}
+ for pair in actor.gaze_controls:
+  for k in pair:
+   assert(k>=0 and not controls.has(k))
+   controls[k]=true
+ assert(controls.size()==8)
  var total=0
  for clip in actor.clips:
   for frame in actor.clips[clip].frames.size():
-   actor.sample_clip(clip,frame/30.)
-   actor.hands(frame/30.,0.)
+   for rotation in actor.clips[clip].frames[frame]: assert(rotation.is_normalized())
+   assert(actor.clips[clip].roots[frame].is_finite())
+   actor.sample_clip(clip,frame/actor.fps)
+   actor.hands(frame/actor.fps,0.)
    for i in sk.get_bone_count():
     assert(sk.get_bone_global_pose(i).is_finite())
    total+=1
- assert(total==538)
+ assert(total==915)
  actor.cold=0.
  for pair in 2:
   actor.clock=[3.3,2.53][pair]
   actor.pose(self,0.,false,false)
-  assert(actor.body.get_blend_shape_value(pair)>.99)
-  assert(actor.body.get_blend_shape_value(1-pair)<.01)
+  assert(actor.lids.get_blend_shape_value(pair)>.99)
+  assert(actor.lids.get_blend_shape_value(1-pair)<.01)
  # Blinks fall unevenly but always finish, and each pair has its own rhythm.
  for pair in 2:
   var beat=[4.31,5.79][pair]
@@ -173,18 +191,17 @@ func check_rig():
   pos=Vector3(sin(yaw),0,cos(yaw))*1.6
   actor.rotation=Vector3.ZERO
   actor.look_at_player(self,0.,true,0.)
-  var looks=actor.material.get_shader_parameter("gaze")
+  var looks=gaze()
   assert(looks.size()==4)
   for i in 4:
-   var reach=actor.EYES[i/2].reach
-   assert(absf(looks[i].x)<=maxf(reach[0],reach[1])+.001 and looks[i].y>=-reach[2]-.001 and looks[i].y<=reach[3]+.001)
+   assert(looks[i].length()<=1.001)
    if absf(yaw)>.35: assert(signf(looks[i].x)==signf(yaw))
  # A small step moves only her eyes. A big one turns her until she faces the player.
  actor.rotation=Vector3.ZERO
  actor.turning=false
  pos=Vector3(sin(.25),0,cos(.25))*2.
  for frame in 120: actor.pose(self,1./60.,false,false)
- assert(actor.rotation.y==0. and actor.material.get_shader_parameter("gaze")[0].x>.2)
+ assert(actor.rotation.y==0. and gaze()[0].x>.2)
  pos=Vector3(sin(1.6),0,cos(1.6))*2.
  for frame in 180: actor.pose(self,1./60.,false,false)
  assert(absf(actor.rotation.y-1.6)<.06)
@@ -195,7 +212,7 @@ func check_rig():
  var start=null
  for frame in 1800:
   actor.look_at_player(self,1./60.,true,0.)
-  var looks=actor.material.get_shader_parameter("gaze")
+  var looks=gaze()
   if start==null: start=looks[0].x
   assert(absf(looks[0].x-start)<.08)
   if absf(looks[2].x+looks[3].x)>.6: apart+=1
@@ -214,4 +231,18 @@ func check_rig():
  for frame in 25: actor.pose(self,1./30.,false,false)
  assert(actor.speech==0. and actor.gesture==0. and actor.talk_time==0.)
  assert(sk.get_bone_pose_rotation(actor.index.jaw).is_equal_approx(Quaternion.IDENTITY))
- print("PASS Issa, 538 frames, 10 digits, two blink pairs, uneven blinks, four eyes on the player, speech and return to idle")
+ cam=Camera3D.new()
+ root.add_child(cam)
+ cam.position=Vector3(0,1.66,0)
+ actor.pose(self,0.,false,true)
+ var head=actor.joint_world("Head")-cam.position
+ var knee=actor.joint_world("LeftLeg")-cam.position
+ assert(head.x<0. and head.y<0. and head.z>0.)
+ assert(knee.x<0. and knee.y<0. and knee.z<0.)
+ for part in [actor.body,actor.eyes,actor.lids,actor.pendant]:
+  assert(part.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+ actor.position=Vector3.ZERO
+ actor.pose(self,0.,false,false)
+ for part in [actor.body,actor.eyes,actor.lids,actor.pendant]:
+  assert(part.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+ print("PASS Issa, 915 frames, 10 digits, two blink pairs, uneven blinks, four eyes on the player, speech, return to idle and shoulder carry")
