@@ -64,15 +64,19 @@ func bar(h,x,y,w,tall,part,col):
 
 func vitals(h,x,w):
  var c=g.combat
- var part=c.health/c.max_health()
+ var maximum=c.max_health()
+ var part=c.health/maximum
  var tone=RED if c.venom<=0. else VENOM
  if part<.3:
   var beat=.5+.5*sin(now()*6.5)
   h.draw_rect(Rect2(x-5.,-123.,w+10.,24.),Color(tone,.16+.26*beat))
  bar(h,x,-118.,w,14.,part,tone)
  # What a bandage still has to give
- var due=minf(1.-part,g.healing.mending/c.max_health())
+ var due=minf(1.-part,g.healing.mending/maximum)
  if due>0.: h.draw_rect(Rect2(x+w*part,-118.,w*due,14.),Color(RED.lightened(.45),.52+.16*sin(now()*5.)))
+ # Reserve zero for death and full HP for a completed heal.
+ var hp=clampi(floori(c.health),1,int(maximum)) if c.health>0. else 0
+ h.outlined(Vector2(x,-105),"%d / %d HP"%[hp,maximum],18,Color.WHITE,h.bold,HORIZONTAL_ALIGNMENT_CENTER,w)
  # Full stamina is not news
  if g.stamina<g.food.max_stamina()-.5: bar(h,x,-98.,w,6.,g.stamina/g.food.max_stamina(),h.ICE)
 
