@@ -29,6 +29,6 @@ Stay in your lane. If a change needs another lane's files, describe it to Chad i
 7. Keep balance numbers as named constants, not bare literals.
 8. Tone: not for little kids, not adults-only. The planet wants you dead. Gallows humor. No gore for its own sake. Nothing sexual.
 
-## Pending
+## Git LFS
 
-A Git LFS migration for binaries (`.res` / `.scn` / `.glb` / `.png` / audio) is planned. Until Chad announces it, do not add large new binaries without telling him.
+Install git-lfs and run `git lfs install` (without `--force`) once per clone. `models/**/*.res`, `*.glb`, and `*.scn` go through LFS. Ask Chad before adding other large binary types. Never run `git lfs install --force` or `git lfs migrate`. Chad's post-commit hook backs up LFS files.
