@@ -314,7 +314,7 @@ func felt(c,by):
   freeze=.07
   kick=Vector3(.016,0,0)
  var from=g.pos+Vector3.UP*1.35
- var middle=c.position+Vector3.UP*g.creatures.MIDDLE[c.kind][2]
+ var middle=c.position+Vector3.UP*(g.creatures.MIDDLE[c.kind][2]+(g.creatures.lofted(c) if c.kind=="glarewing" else 0.))
  burst(middle+(from-middle).normalized()*.45,"ff8a70",11 if c.state in ["winded","stagger"] else 7)
 
 # Turns one of the maul poses into the way the handle and head point

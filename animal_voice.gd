@@ -1,5 +1,5 @@
 extends AudioStreamPlayer3D
-# The voice of one animal: Fleetling, Shardback, any of the Capwood's five or the Flats' two. Four players, so nothing it does can cut
+# The voice of one animal: Fleetling, Shardback, any of the Capwood's five or the Flats' four. Four players, so nothing it does can cut
 # short a warning: its throat (and whatever it does with all of itself), its pain, its body hitting things, and the bits
 # that come off it. Same calls as grimmaw_voice.gd: creatures.gd doesn't care whose throat it is.
 const CLIPS={
@@ -106,12 +106,32 @@ const CLIPS={
   "munch":[preload("res://audio/harvesting/plant.res")],
   "hurt":[preload("res://audio/fleetling/hurt.res")],
   "greeting":[preload("res://audio/fleetling/murmur_2.res")],
-  "death":[preload("res://audio/fleetling/death.res")]}
+  "death":[preload("res://audio/fleetling/death.res")]},
+ "saltbill":{
+  "rasp":[preload("res://audio/workshop/saw.res")],
+  "murmur":[preload("res://audio/lanternback/call_1.res"),preload("res://audio/lanternback/call_2.res")],
+  "honk":[preload("res://audio/lanternback/hoot_1.res"),preload("res://audio/lanternback/hoot_2.res")],
+  "hurt":[preload("res://audio/lanternback/hurt.res")],
+  "winded":[preload("res://audio/lanternback/winded.res")],
+  "death":[preload("res://audio/lanternback/death.res")]},
+ "glarewing":{
+  "call":[preload("res://audio/fleetling/alarm_2.res")],
+  "cry":[preload("res://audio/fleetling/alarm_1.res")],
+  "whoosh":[preload("res://audio/strider/sweep_3.res")],
+  "stroke":[preload("res://audio/hushcap/gust.res")],
+  "snap":[preload("res://audio/cinderling/bite.res")],
+  "crash":[preload("res://audio/ambermaw/shatter.res")],
+  "land":[preload("res://audio/hushcap/stomp.res")],
+  "flail":[preload("res://audio/cinderling/flail.res")],
+  "hurt":[preload("res://audio/cinderling/hurt.res")],
+  "death":[preload("res://audio/cinderling/death.res")]}
 }
 # How far some of those are slowed
 const DEEP={"drape":{"breath":1.35,"wrap":.8,"bite":.62,"flop":1.2,"flail":.62,"hurt":.55,"death":.6},
  "sicklefin":{"hiss":.72,"rattle":1.08,"burst":.8,"roar":.74,"land":.92,"crash":1.05,"snap":1.15,"dig":.6,"swim":.5,"hurt":.72,"winded":.55,"dazed":.85,"death":.8},
- "weatherjack":{"chirp":1.6,"thump":1.3,"munch":1.5,"hurt":1.5,"greeting":1.7,"death":1.45}}
+ "weatherjack":{"chirp":1.6,"thump":1.3,"munch":1.5,"hurt":1.5,"greeting":1.7,"death":1.45},
+ "saltbill":{"rasp":1.16,"murmur":1.5,"honk":1.4,"hurt":1.25,"winded":1.25,"death":1.2},
+ "glarewing":{"call":.72,"cry":.52,"whoosh":1.2,"stroke":1.35,"snap":.7,"crash":1.1,"land":1.25,"flail":.6,"hurt":.55,"death":.55}}
 # Gain at the source, and how many metres off it can still be heard
 const MIX={
  "fleetling":{"alarm":[0.8,46.],"murmur":[0.95,30.],"hurt":[0.7,30.],"winded":[0.75,20.],"death":[0.8,36.]},
@@ -122,10 +142,12 @@ const MIX={
  "hushcap":{"wake":[1.,50.],"fold":[0.9,40.],"lift":[1.,42.],"tread":[0.8,44.],"heave":[1.,40.],"gust":[0.9,34.],"club":[1.,36.],"stomp":[1.,60.],"uproot":[0.9,36.],"knock":[1.,60.],"breath":[0.95,16.],"hurt":[0.75,34.],"reel":[0.9,40.],"death":[1.,60.]},
  "drape":{"breath":[0.6,11.],"rustle":[1.,16.],"whoosh":[0.9,20.],"wrap":[1.,18.],"bite":[0.8,14.],"tear":[1.,20.],"flop":[0.9,24.],"flail":[0.8,20.],"hurt":[0.8,28.],"death":[0.9,34.]},
  "sicklefin":{"hiss":[1.,26.],"rattle":[1.,34.],"burst":[1.,44.],"roar":[0.95,60.],"land":[1.,60.],"crash":[1.,60.],"snap":[1.,34.],"dig":[1.,36.],"swim":[0.8,22.],"tread":[0.6,26.],"hurt":[0.8,40.],"winded":[0.95,26.],"dazed":[0.7,30.],"death":[1.,60.]},
- "weatherjack":{"chirp":[0.8,20.],"thump":[0.9,34.],"munch":[0.6,12.],"hurt":[0.6,26.],"greeting":[0.75,14.],"death":[0.7,30.]}
+ "weatherjack":{"chirp":[0.8,20.],"thump":[0.9,34.],"munch":[0.6,12.],"hurt":[0.6,26.],"greeting":[0.75,14.],"death":[0.7,30.]},
+ "saltbill":{"rasp":[0.55,62.],"murmur":[0.6,30.],"honk":[0.9,64.],"hurt":[0.75,36.],"winded":[0.7,18.],"death":[0.85,50.]},
+ "glarewing":{"call":[0.6,95.],"cry":[1.,120.],"whoosh":[1.,46.],"stroke":[0.45,40.],"snap":[1.,30.],"crash":[1.,60.],"land":[0.8,50.],"flail":[0.7,28.],"hurt":[0.8,70.],"death":[0.9,80.]}
 }
-const BODY=["stamp","crack","clink","dig","kick","bite","scrape","ram","butt","gust","club","stomp","knock","tear","land","crash","snap","thump"]
-const BITS=["shatter","tap","tread","uproot","whoosh","flop","burst","swim"]
+const BODY=["stamp","crack","clink","dig","kick","bite","scrape","ram","butt","gust","club","stomp","knock","tear","land","crash","snap","thump","rasp"]
+const BITS=["shatter","tap","tread","uproot","whoosh","flop","burst","swim","stroke"]
 const PAIN=["hurt","drop"]
 # Cut to the length of what it is doing at the time
 const TIMED=["curl","rattle","lift","wake","heave"]
@@ -139,7 +161,9 @@ const GOES_ON={
  "hushcap":{"stagger":["reel",.3]},
  "drape":{"stagger":["flail",.1]},
  "sicklefin":{"winded":["winded",.15],"stagger":["dazed",.2]},
- "weatherjack":{}
+ "weatherjack":{},
+ "saltbill":{"winded":["winded",.7]},
+ "glarewing":{"stagger":["flail",.15]}
 }
 # What it says to nobody in particular: how long between, and how near you have to be before it is worth saying
 const QUIET={
@@ -151,9 +175,11 @@ const QUIET={
  "hushcap":{"stump":["breath",13.,16.,12.]},
  "drape":{"hang":["breath",7.,11.,10.]},
  "sicklefin":{},
- "weatherjack":{"roam":["chirp",7.,18.,16.],"munch":["munch",.5,.9,10.]}
+ "weatherjack":{"roam":["chirp",7.,18.,16.],"munch":["munch",.5,.9,10.]},
+ "saltbill":{"comb":["murmur",11.,26.,28.]},
+ "glarewing":{"soar":["call",14.,30.,95.]}
 }
-const HEIGHT={"fleetling":.7,"shardback":.35,"lanternback":1.9,"cinderling":.4,"ambermaw":1.3,"hushcap":2.4,"drape":1.,"sicklefin":1.,"weatherjack":.4}
+const HEIGHT={"fleetling":.7,"shardback":.35,"lanternback":1.9,"cinderling":.4,"ambermaw":1.3,"hushcap":2.4,"drape":1.,"sicklefin":1.,"weatherjack":.4,"saltbill":2.,"glarewing":0.}
 const POLITE=["greeting","murmur","call","snuffle","answer","chatter","munch","breath"]
 
 var kind=""

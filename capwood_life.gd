@@ -36,7 +36,7 @@ const FAST=8.5
 const SLOWS=.45
 const SPENT=8.
 # Only from behind, while it stands there pretending to be a mushroom
-const KICK=34.
+const KICK=29.
 const KICK_TELL=.6
 const KICK_REACH=2.8
 const HERD_AGAIN=300.
@@ -59,7 +59,7 @@ const CLEAR_OF=4.1
 const SPEED=7.2
 # Faster than you walk, slower than you sprint
 const BACKS_OFF=6.2
-const NIP=28.
+const NIP=24.
 const FLARE=.7
 const LEAP=.42
 const HASTY=.16

@@ -16,7 +16,8 @@ const SHADER=preload("res://beast.gdshader")
 const PAINTED=preload("res://beast_painted.gdshader")
 const EYE=preload("res://beast_eye.gdshader")
 # An iris, its paler middle, half the width and height of the pupil, and how far round the ball the iris reaches
-const GAZES={"fleetling":["145a74","56b3c2",Vector2(.64,.19),1.2],"shardback":["a8540f","f2bd4e",Vector2(.22,.44),1.12],"ambermaw":["6e2e08","d8902e",Vector2(.42,.27),1.2],"lanternback":["2e1508","9a5a26",Vector2(.40,.40),1.25],"cinderling":["b84408","ffb840",Vector2(.25,.30),1.25,.55],"stormback":["a84a04","f59a1c",Vector2(.16,.40),1.45,.5],"weatherjack":["1d1408","6b5222",Vector2(.62,.62),1.36,.05],"sicklefin":["5a1d06","c9702a",Vector2(.11,.46),1.42,.06]}
+const GAZES={"fleetling":["145a74","56b3c2",Vector2(.64,.19),1.2],"shardback":["a8540f","f2bd4e",Vector2(.22,.44),1.12],"ambermaw":["6e2e08","d8902e",Vector2(.42,.27),1.2],"lanternback":["2e1508","9a5a26",Vector2(.40,.40),1.25],"cinderling":["b84408","ffb840",Vector2(.25,.30),1.25,.55],"stormback":["a84a04","f59a1c",Vector2(.16,.40),1.45,.5],"weatherjack":["1d1408","6b5222",Vector2(.62,.62),1.36,.05],"sicklefin":["5a1d06","c9702a",Vector2(.11,.46),1.42,.06],
+ "saltbill":["9c3a14","cf6a34",Vector2(.34,.34),1.14,.03],"glarewing":["a33a06","ff9a30",Vector2(.27,.27),1.22,.10]}
 # Where the dye goes on one you have been feeding: half its width, front, back, and how low
 const DYE={"shardback":Vector4(.15,-2.72,-1.3,1.2),"shardback_ball":Vector4(.15,-1.1,1.15,.2),"ambermaw":Vector4(.13,-2.75,-1.3,1.4)}
 static var gazes={}

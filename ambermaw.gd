@@ -14,7 +14,7 @@ const BACKED=11.
 const STOPS=.9
 const HITS=4
 # Either of these kills you on an empty stomach with no armor (60 health). A meal gets you through one.
-const CHARGE=62.
+const CHARGE=60.
 const SPEED=8.
 const FAR=14.
 # It can't pull up on the spot: this hard, so the last few metres are a skid

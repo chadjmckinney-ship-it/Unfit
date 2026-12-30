@@ -58,19 +58,22 @@ func run(game,_home=null):
  var M=preload("res://mothercap.gd")
  # What it takes to put you down: [fewest, most] hits
  var want=[
-  ["spear and supper",b.BITE,3,5],["Basin gear",b.BITE,4,6],["unfed",b.BITE,2,2],
+  ["spear and supper",b.BITE,3,5],["Basin gear",b.BITE,4,6],["unfed",b.BITE,3,3],
   ["Basin gear",g.strider.STOMP_DAMAGE,3,5],["Basin gear",g.strider.CHARGE_DAMAGE,3,4],
   ["spear and supper",s.NIP,3,5],["Scout",s.NIP,7,10],["Amberguard",s.NIP,7,10],
   ["unfed",s.maw.CHARGE,1,1],["unfed",s.maw.SWIPE,1,1],["spear and supper",s.maw.CHARGE,2,2],["spear and supper",s.maw.SWIPE,2,2],["Amberguard",s.maw.SWIPE,4,6],["Scout",s.maw.CHARGE,3,5],["Amberguard",s.maw.CHARGE,4,6],
-  ["spear and supper",s.hush.SWING,2,3],["Scout",s.hush.SWING,4,6],
-  ["spear and supper",s.hush.STOMP,2,2],["Amberguard",s.hush.STOMP,3,5],
+  ["spear and supper",s.hush.SWING,3,4],["Scout",s.hush.SWING,4,6],
+  ["spear and supper",s.hush.STOMP,2,3],["Amberguard",s.hush.STOMP,3,5],
   ["Scout",M.SLAM,3,5],["Amberguard",M.SLAM,4,6],["Amberguard",M.BLAST,3,5],
   ["unfed",b.flats.fin.BITE,1,2],["spear and supper",b.flats.fin.LUNGE,1,2],["Amberguard",b.flats.fin.LUNGE,2,3],["Amberguard",b.flats.fin.BITE,3,5],["Dunewalker",b.flats.fin.LUNGE,2,4],["Tileguard",b.flats.fin.LUNGE,3,4],["Tileguard",b.flats.fin.BITE,4,7],
+  ["unfed",b.flats.wing.RAKE,1,2],["spear and supper",b.flats.wing.RAKE,2,3],["Amberguard",b.flats.wing.RAKE,3,5],["Dunewalker",b.flats.wing.RAKE,3,5],["Tileguard",b.flats.wing.RAKE,4,6],
   ["Amberguard at level 3",s.NIP,8,12],["Amberguard at level 3",s.maw.CHARGE,4,6],["Amberguard at level 3",s.hush.STOMP,4,5],["Amberguard at level 3",M.SLAM,5,7]]
+ var off=[]
  for w in want:
   var n=survives(w[0],w[1])
   print("%s  %d  ->  %d hits"%[w[0],w[1],n])
-  assert(n>=w[2] and n<=w[3],"%s survives %d hits of %d, wanted %d to %d"%[w[0],n,w[1],w[2],w[3]])
+  if n<w[2] or n>w[3]: off.append("%s survives %d hits of %d, wanted %d to %d"%[w[0],n,w[1],w[2],w[3]])
+ assert(off.is_empty(),"\n".join(off))
  # Run from a Grimmaw in a straight line and it bites you. Keep dodging as it jumps and it doesn't
  g.gear={"spear":true}
  g.mode="play"

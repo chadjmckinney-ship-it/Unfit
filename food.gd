@@ -16,8 +16,8 @@ const LAST_COFFEE="That was the last coffee on this planet. I've recorded the da
 const BASIC=["roast","seared","ribs"]
 const CINDERCAP=["cinder_steak","spore_ribs","glowcap_medley","stuffed_capfruit","hunter_stew","glowcap_nectar","spore_tonic","ember_rush"]
 # One plain cut of each animal, over any heat. You see one once you have had some of the meat
-const SEARS=["seared_grimmaw","seared_shardback","seared_cinderling","seared_lanternback","seared_ambermaw","seared_strider","seared_sicklefin"]
-const FLATS=["salt_sicklefin"]
+const SEARS=["seared_grimmaw","seared_shardback","seared_cinderling","seared_lanternback","seared_ambermaw","seared_strider","seared_sicklefin","seared_saltbill","seared_glarewing"]
+const FLATS=["salt_sicklefin","salt_ribs"]
 # Not a meal: it takes up no plate and no cup, and does one thing
 const CURE="antivenom"
 const RECIPES={"heater":BASIC+[CURE]+SEARS,"outpost_range":BASIC+["stew","broth","mash","ember_tea"]+CINDERCAP+["health_drink",CURE]+FLATS+SEARS}
@@ -43,6 +43,9 @@ const FOODS=[
  {"id":"seared_ambermaw","name":"Seared Ambermaw","short":"AMBERM","need":{"ambermaw_meat":1},"stamina":0,"health":55,"recovery":0.,"cold":0.,"secs":COOKED,"tag":"ambermaw"},
  {"id":"seared_strider","name":"Seared Strider","short":"STRIDE","need":{"strider_meat":1},"stamina":0,"health":60,"recovery":0.,"cold":0.,"secs":COOKED,"tag":"strider"},
  {"id":"seared_sicklefin","name":"Seared Sicklefin","short":"SICKLE","need":{"sicklefin_meat":1},"stamina":0,"health":65,"recovery":0.,"cold":0.,"secs":COOKED,"tag":"sicklefin"},
+ {"id":"seared_saltbill","name":"Seared Saltbill","short":"SALTBI","need":{"saltbill_meat":1},"stamina":15,"health":52,"recovery":0.,"cold":0.,"secs":COOKED,"tag":"saltbill"},
+ {"id":"seared_glarewing","name":"Seared Glarewing","short":"GLAREW","need":{"glarewing_meat":1},"stamina":30,"health":45,"recovery":0.,"cold":0.,"secs":COOKED,"tag":"glarewing"},
+ {"id":"salt_ribs","name":"Salt-crusted ribs","short":"SALTRB","need":{"saltbill_meat":2,"salt":2,"capfruit":2},"health":60,"stamina":45,"secs":CINDER_MEAL,"tag":"salt_ribs"},
  {"id":"salt_sicklefin","name":"Salt-baked Sicklefin","short":"SALTED","need":{"sicklefin_meat":2,"salt":3,"emberroot":1},"stamina":15,"health":85,"secs":CINDER_MEAL,"tag":"salted"},
  {"id":"ember_tea","name":"Emberroot tea","short":"TEA","drink":true,"need":{"emberroot":1,"capfruit":1},"stamina":20,"recovery":0.,"cold":.2,"secs":DRINK,"tag":""},
  {"id":"cinder_steak","name":"Cinder-seared steak","short":"STEAK","need":{"ambermaw_meat":2,"glowcap":2,"emberroot":1},"health":65,"stamina":10,"secs":CINDER_MEAL,"tag":"cinder_steak"},
@@ -59,10 +62,10 @@ const FOODS=[
  {"id":"bandage","name":"Bandage","short":"WRAP","need":{},"stamina":0,"secs":0.,"tag":"","heals":40.,"over":8.,"wrap":3.,"wait":60.,"stack":10},
  {"id":"health_drink","name":"Health drink","short":"HEAL","drink":true,"need":{"glowcap":3,"resin":2,"spore_powder":1},"stamina":0,"secs":0.,"tag":"","heals":60.,"over":0.,"wrap":0.,"wait":120.,"stack":5}]
 # Carried but never eaten as they are: what each animal is made of. A Fleetling's is still called what all of it was once
-const PARTS={"haunch":"Fleetling meat","grimmaw_meat":"Grimmaw meat","shardback_meat":"Shardback meat","strider_meat":"Strider meat","cinderling_meat":"Cinderling meat","lanternback_meat":"Lanternback meat","ambermaw_meat":"Ambermaw meat","sicklefin_meat":"Sicklefin meat"}
-const MEAT={"fleetling":"haunch","grimmaw":"grimmaw_meat","shardback":"shardback_meat","strider":"strider_meat","cinderling":"cinderling_meat","lanternback":"lanternback_meat","ambermaw":"ambermaw_meat","sicklefin":"sicklefin_meat"}
+const PARTS={"haunch":"Fleetling meat","grimmaw_meat":"Grimmaw meat","shardback_meat":"Shardback meat","strider_meat":"Strider meat","cinderling_meat":"Cinderling meat","lanternback_meat":"Lanternback meat","ambermaw_meat":"Ambermaw meat","sicklefin_meat":"Sicklefin meat","saltbill_meat":"Saltbill meat","glarewing_meat":"Glarewing meat"}
+const MEAT={"fleetling":"haunch","grimmaw":"grimmaw_meat","shardback":"shardback_meat","strider":"strider_meat","cinderling":"cinderling_meat","lanternback":"lanternback_meat","ambermaw":"ambermaw_meat","sicklefin":"sicklefin_meat","saltbill":"saltbill_meat","glarewing":"glarewing_meat"}
 const CUTS={"haunch":"Ember ribs need it, and so does a Grimmaw you mean to make friends with.","grimmaw_meat":"Dark and tough.","shardback_meat":"Pale and sweet, like shellfish.","strider_meat":"Long, lean muscle, all of it for running.",
- "cinderling_meat":"Small and hot. Hunter’s stew starts with it.","lanternback_meat":"Tender, and faintly lit. For Spore-crusted ribs and Breakwater Roast.","ambermaw_meat":"Heavy and rich, and it smells of resin. For a Cinder-seared steak.","sicklefin_meat":"White, firm and salty already. Bake it in more salt at a Salvaged Range."}
+ "cinderling_meat":"Small and hot. Hunter’s stew starts with it.","lanternback_meat":"Tender, and faintly lit. For Spore-crusted ribs and Breakwater Roast.","ambermaw_meat":"Heavy and rich, and it smells of resin. For a Cinder-seared steak.","sicklefin_meat":"White, firm and salty already. Bake it in more salt at a Salvaged Range.","saltbill_meat":"Dark, and brined from the inside. For Salt-crusted ribs.","glarewing_meat":"There is not much on it, and all of it is wing."}
 const SEASONING="That substance is classified as a respiratory toxin. You’ve added it to the meat."
 const FIRST={
  "feast":"Bodd called that a family roast. I told him you were eating alone. He started another one.",
@@ -79,6 +82,9 @@ const FIRST={
  "ambermaw":"Four tonnes of livestock, and you have asked whether there is any more.",
  "strider":"The survey lists that animal as terrain. You have described it as ‘a bit chewy.’",
  "sicklefin":"It spent its whole life waiting under the sand for something to walk past. I believe this is called irony, medium rare.",
+ "saltbill":"It licked rocks for a living. You can taste the career.",
+ "glarewing":"It came out of the sun to kill you, and now it’s lunch. Chew smugly.",
+ "salt_ribs":"Salted ribs, off a salted bird, from a salt flat. Your kidneys have asked me to pass something on.",
  "salted":"You have baked an ambush predator in the ground it was hiding from. It smells wonderful. I am unsettled by both.",
  "capfruit":"That compound is lethal to eleven registered species. You’ve gone back for seconds.",
  "emberroot":"It is chemically identical to an industrial irritant. You’re calling it spicy.",

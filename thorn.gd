@@ -4,7 +4,7 @@ const LF=preload("res://living_filter.gd")
 const ID="mothers_thorn"
 # How far round to each side it bites, as the cosine of the angle
 const WIDE=.34
-const GIRTH={"hushcap":.55,"ambermaw":.55,"shardback":.25,"lanternback":.35,"sicklefin":.35}
+const GIRTH={"hushcap":.55,"ambermaw":.55,"shardback":.25,"lanternback":.35,"sicklefin":.35,"saltbill":.25,"glarewing":.3}
 # A right-hander's scythe: the left hand holds the end of the shaft and the right hand is
 # further up it, toward the blade. His body does the sweeping: it turns under a still head,
 # to the right to wind up and to the left to follow through, and the arms ride on it. While
@@ -55,7 +55,7 @@ static func caught(g,reach):
  for c in g.creatures.all:
   if c.pet or c.state in ["dead","gone"]: continue
   var to=g.creatures.nearest(c,g.pos)-g.pos
-  if absf(to.y)>2.2 or (c.kind=="drape" and c.high-g.pos.y>2.4): continue
+  if absf(to.y)>2.2 or (c.kind in ["drape","glarewing"] and c.high-g.pos.y>2.4): continue
   to.y=0.
   var far=to.length()-GIRTH.get(c.kind,.1)
   if far>reach or (far>.6 and g.aim.dot(to.normalized())<WIDE): continue

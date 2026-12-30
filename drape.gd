@@ -24,13 +24,13 @@ const GLIDE=6.
 const COMMITS=1.1
 const CATCH=1.15
 # Over your head: health a second, how often you feel it, how many pulls it takes, and how much it slows you
-const SQUEEZE=12.
+const SQUEEZE=10.
 const EVERY=.5
 const PULLS=3
 const PULL_GAP=.26
 const DRAG=.55
 # Venom: health a second, and for how long. Armor doesn't stop it. Somewhere warm it burns off this much faster
-const VENOM=1.5
+const VENOM=1.25
 const LASTS=60.
 const WARM=3.
 # On the ground: how long it is helpless after you throw it, or after a stone brings it down

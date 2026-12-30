@@ -31,7 +31,7 @@ func run(g):
   assert(d.tag=="" or f.FIRST.has(d.tag),d.id)
   assert(d.short.length()<=6 and not d.name.contains("haunch"))
  # Ribs come off the grazers
- assert(f.def("ribs").need.has(f.MEAT.fleetling) and f.def("spore_ribs").need.has(f.MEAT.lanternback))
+ assert(f.def("ribs").need.has(f.MEAT.fleetling) and f.def("spore_ribs").need.has(f.MEAT.lanternback) and f.def("salt_ribs").need.has(f.MEAT.saltbill))
  # You see a plain cut of something once you have had some
  for station in ["heater","outpost_range"]: assert(not f.cooked(station).any(func(d): return d.id in f.SEARS or d.id in f.FLATS))
  assert(f.cooked("heater").any(func(d): return d.id=="seared"))
@@ -69,6 +69,12 @@ func run(g):
  inv.give("salt",3)
  inv.give("emberroot",1)
  assert(f.cook(f.def("salt_sicklefin"),"outpost_range") and f.pantry.salt_sicklefin==1 and f.pantry.sicklefin_meat==0 and inv.stash("salt")==0)
+ f.butchered("saltbill",2)
+ inv.give("salt",2)
+ inv.give("capfruit",2)
+ inv.sync()
+ assert(not f.cook(f.def("salt_ribs"),"heater") and f.cook(f.def("salt_ribs"),"outpost_range") and f.pantry.salt_ribs==1 and f.pantry.saltbill_meat==0 and inv.stash("salt")==0)
+ assert(f.def("salt_ribs").health>f.def("spore_ribs").health and f.first_line("salt_ribs")!="")
  # The best of each is better than the last one's
  assert(f.def("salt_sicklefin").health>f.def("breakwater_roast").health)
  # Seasoning is a remark about meat, whichever meat it is

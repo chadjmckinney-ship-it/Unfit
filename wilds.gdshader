@@ -97,7 +97,8 @@ void fragment(){
   EMISSION=light*woodland*(1.-water)*(1.-smoothstep(12.,34.,length(VERTEX)));
  }
  ROUGHNESS=mix(1.,.24,water);
+ SPECULAR=.5;
  if(field.x>.015 && water<.45){
-  salt_ground(p,field,length(VERTEX),mat3(INV_VIEW_MATRIX)*(-VIEW),mat3(VIEW_MATRIX),ALBEDO,NORMAL,ROUGHNESS,EMISSION);
+  salt_ground(p,field,length(VERTEX),mat3(INV_VIEW_MATRIX)*(-VIEW),mat3(VIEW_MATRIX),SCREEN_UV,SPECULAR,ALBEDO,NORMAL,ROUGHNESS,EMISSION);
  }
 }

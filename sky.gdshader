@@ -114,6 +114,11 @@ void sky(){
  if(flats.x>.001){
   vec3 clear_sky=mix(vec3(1.33,.79,.53),vec3(.038,.196,.59),1.-exp(-h*9.));
   clear_sky=mix(col,max(vec3(.0),mix(clear_sky,col,.13)+rings*.73),day);
+  // The sun the salt throws back at you, where the light really comes from
+  if(!AT_CUBEMAP_PASS && LIGHT0_ENABLED){
+   float off=length(d-LIGHT0_DIRECTION);
+   clear_sky+=day*(vec3(7.,6.3,5.2)*(1.-smoothstep(.046,.060,off))+vec3(1.,.8,.54)*(.042/(off+.05)+.36*exp(-off*5.)));
+  }
   float front=flats.y;
   float mass=clamp(fb(cloud*.42+drift*.33)*1.45+thick*.37+w*.27-.48,0.,1.);
   float shelf=smoothstep(.015,.088,h+.058*(mass-.5));

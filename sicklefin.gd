@@ -7,8 +7,8 @@ extends RefCounted
 const Body=preload("res://sicklefin_body.gd")
 const HP=620.
 # Out of the sand at you, and a snap once it is lying there. With no armor and nothing in you, the first is the end of it.
-const LUNGE=95.
-const BITE=58.
+const LUNGE=80.
+const BITE=49.
 # How much of a lunge gets through a block, and how fast it throws you back
 const LEAK=.35
 const SHOVED=11.

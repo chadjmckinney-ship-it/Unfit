@@ -1726,6 +1726,18 @@ func verify():
   DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
   get_tree().quit()
   return
+ if "--mirror-only" in OS.get_cmdline_user_args():
+  begin()
+  if test_arg=="--capture":
+   await load("res://view_mirror.gd").new().run(self)
+   DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+   get_tree().quit()
+   return
+  assert(save_game())
+  await preload("res://test_mirror.gd").new().run(self)
+  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+  get_tree().quit()
+  return
  if "--balance-only" in OS.get_cmdline_user_args():
   begin()
   assert(save_game())
@@ -2024,6 +2036,7 @@ func verify():
  await preload("res://test_healing.gd").new().run(self)
  await preload("res://test_belt.gd").new().run(self)
  await preload("res://test_dunes.gd").new().run(self)
+ await preload("res://test_mirror.gd").new().run(self)
  await preload("res://test_balance.gd").new().run(self)
  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
  print("PASS harvest trees/rocks, pickups, timber/stone build, workbench, gear, build tabs, snapping, dismantle, physics, shelter, heater, beacon, food, creatures, combat, save and reload")

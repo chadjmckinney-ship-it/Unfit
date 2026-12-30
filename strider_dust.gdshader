@@ -2,6 +2,9 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
 uniform vec3 shade=vec3(.21,.115,.088);
 uniform vec3 lit=vec3(.86,.57,.32);
+// On ground as smooth as the salt you can see where each puff is cut off, so there it thins out instead
+uniform float soft=0.;
+uniform sampler2D depth_ : hint_depth_texture, filter_nearest, repeat_disable;
 varying vec4 puff;
 void vertex(){
  puff=INSTANCE_CUSTOM;
@@ -25,4 +28,8 @@ void fragment(){
  float edge=length(p)+(.55-billow)*.35;
  ALBEDO=mix(shade,lit,billow)*puff.w;
  ALPHA=(1.-smoothstep(.05,.45,edge))*(1.-puff.x)*puff.z*smoothstep(.2,1.4,-VERTEX.z);
+ if(soft>0.){
+  vec4 v=INV_PROJECTION_MATRIX*vec4(SCREEN_UV*2.-1.,texture(depth_,SCREEN_UV).r,1.);
+  ALPHA*=smoothstep(0.,soft,-v.z/v.w+VERTEX.z);
+ }
 }

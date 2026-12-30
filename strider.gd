@@ -86,10 +86,10 @@ var rumbling=1.
 var pose_dead=0.
 var knock=0.
 
-const STOMP_DAMAGE=42.
-const CHARGE_DAMAGE=52.
+const STOMP_DAMAGE=36.
+const CHARGE_DAMAGE=44.
 const KICK_REACH=5.3
-const KICK_DAMAGE=34.
+const KICK_DAMAGE=29.
 const ROAR_TIME=1.65
 var furious=false
 var follow_up=false

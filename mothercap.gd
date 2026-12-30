@@ -27,10 +27,10 @@ const MOVES=[2,3,4]
 const HANG=4.6
 # Long enough to walk to a tree if you have no breath left to run
 const INHALE=3.4
-const SLAM=50.
+const SLAM=43.
 const SLAM_WIDE=2.
-const SWEEP=35.
-const BLAST=64.
+const SWEEP=30.
+const BLAST=54.
 const BLAST_FAR=17.
 const BLAST_SPEED=24.
 # Chambers of the heart, in metres from the middle of her: where, and how big
