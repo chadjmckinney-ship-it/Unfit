@@ -21,6 +21,8 @@ var dart=Vector2.ZERO
 var dart_goal=Vector2.ZERO
 var dart_wait=0.
 var asleep=false
+# Lying down, but not asleep
+var awake=false
 const RADIUS=.24
 # Her feet meet the ground at these speeds
 const WALK=1.55
@@ -80,7 +82,7 @@ func pose(dt,seen=null):
  player.advance(dt*rate)
  look(dt,null if asleep else seen)
  if not asleep: swing(dt)
- body.set("blend_shapes/blink",1. if asleep else blink(clock))
+ body.set("blend_shapes/blink",1. if asleep and not awake else blink(clock))
 
 func blink(t):
  var turn_=floorf(t/4.7)

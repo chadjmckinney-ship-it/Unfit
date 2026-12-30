@@ -289,7 +289,7 @@ func orders():
  g.set_player_pos(rec.pos+Vector3(6.,.1,9.))
  see(g.pos+Vector3(5,1,5))
  step(150)
- assert(r.actor.position.distance_to(r.bedside)<.1 and not r.at_kiln() and r.firing(rec))
+ assert(r.errands.there and r.errands.spot.key in ["home","fire"] and not r.at_kiln() and r.firing(rec),"%s %s"%[r.errands.spot,r.errands.there])
  assert(g.save_game() and g.load_game())
  b=g.builder
  r=g.rescue.seven
@@ -301,7 +301,7 @@ func orders():
  rec.ready.clear()
  assert(b.remove_piece(rec)!=null)
  step(90)
- assert("Build a Kiln" in r.batch() and r.on_duty and r.actor.position.distance_to(r.bedside)<.1)
+ assert("Build a Kiln" in r.batch() and r.on_duty and not r.at_kiln())
  r.set_target("brick",0)
  r.set_target("roof_tile",0)
  r.set_target("stormglass_pane",0)

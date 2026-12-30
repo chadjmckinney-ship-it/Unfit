@@ -22,7 +22,37 @@ var problem=""
 var fallback=Vector3.ZERO
 var refit_on_load=false
 
+# Where she spends the day, and how she gets there
+var errands=preload("res://errands.gd").new()
+var walk_pace=1.4
+var girth=.29
+var rise=1.9
+
 func person(): return "Issa"
+func body(): return g.rescue.issa
+func anchor(): return g.rescue.home
+func hour(): return fmod(g.elapsed,g.Clock.DAY)
+func rise_up(_dt): return true
+func eye_line(): return 1.36
+
+func haunts():
+ var h=hour()
+ if h<50. or h>1350.: return ["home"]
+ if h>1000.: return ["fire","home","fire"]
+ return ["bench","bench","forge","bench","brick_forge","bench"] if on_duty else ["bench","forge","fire","bench","brick_forge","home"]
+
+func place_for(key):
+ match key:
+  "home": return {"p":anchor(),"turn":body().rotation.y}
+  "fire": return dry(errands.round_fire(g.builder.nearest_heat(anchor(),10.)))
+  "bench": return dry(errands.beside(errands.nearest("workbench"),[Vector2(-.5,.86),Vector2(.5,.86),Vector2(0,.88),Vector2(-1.3,.2),Vector2(1.3,.2)]))
+  "forge": return dry(errands.beside(errands.nearest("forge"),[Vector2(.55,1.2),Vector2(-.55,1.2),Vector2(0,1.22),Vector2(1.38,.2),Vector2(-1.4,.2)]))
+  "brick_forge": return dry(errands.beside(errands.nearest("brick_forge"),[Vector2(.6,.96),Vector2(-.6,.96),Vector2(0,1.)]))
+ return null
+
+# Nobody stands out in the rain or an ash storm
+func dry(at):
+ return null if at!=null and g.rescue.foul() and g.rescue.open_sky(at.p) else at
 func station_id(): return "workbench"
 func others(): return [g.rescue.residents,g.rescue.cook,g.rescue.seven].filter(func(p): return p!=self)
 # Who sleeps where decides who has a neighbour
@@ -146,6 +176,7 @@ func place(p):
  refit_on_load=false
  g.rescue.home=p
  g.rescue.issa.position=p
+ errands.settle(p,g.rescue.issa.rotation.y)
 
 func assign(c,it):
  var b=g.builder
@@ -284,6 +315,7 @@ func locate(pieces,xyz):
  return null
 
 func restore(data):
+ errands.reset()
  refit_on_load=false
  core=null
  bed=null

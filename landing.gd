@@ -814,17 +814,18 @@ func find_target():
  if gate_target:
   prompt="E    "+("Close " if gate_target.swing else "Open ")+builder.piece_def(gate_target.id).name
   return
- container_target=builder.Storage.aimed(self)
+ # Somebody standing at a chest, a forge or a kiln is who you mean, if you look at them
+ var met=rescue.faced()
+ container_target=null if met else builder.Storage.aimed(self)
  if container_target:
   prompt="E    Open "+container_target.title
   return
- if not builder.forges.is_empty():
+ if not builder.forges.is_empty() and not met:
   forge_target=forge.aimed(self)
   if forge_target:
    prompt=forge.prompt(forge_target,elapsed)
    return
- # Someone standing at the Kiln is who you mean
- if not builder.kilns.is_empty() and not rescue.seven.speaks():
+ if not builder.kilns.is_empty() and not met and not rescue.seven.speaks():
   kiln_target=kiln.aimed(self)
   if kiln_target:
    prompt=kiln.prompt(self,kiln_target)
@@ -1638,6 +1639,21 @@ func verify():
   DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
   get_tree().quit()
   return
+ if "--errands-only" in OS.get_cmdline_user_args():
+  begin()
+  assert(save_game())
+  await preload("res://test_errands.gd").new().run(self)
+  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+  get_tree().quit()
+  return
+ if "--company-only" in OS.get_cmdline_user_args():
+  begin()
+  assert(save_game())
+  await preload("res://test_company.gd").new().run(self)
+  await preload("res://test_errands.gd").new().run(self)
+  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+  get_tree().quit()
+  return
  if "--armor-only" in OS.get_cmdline_user_args():
   begin()
   assert(save_game())
@@ -1962,6 +1978,8 @@ func verify():
  await preload("res://test_bodd_home.gd").verify(self)
  await preload("res://test_seven_rescue.gd").new().run(self)
  await preload("res://test_lantern.gd").run(self)
+ await preload("res://test_company.gd").new().run(self)
+ await preload("res://test_errands.gd").new().run(self)
  await preload("res://test_kiln.gd").new().run(self)
  await preload("res://test_brick_forge.gd").new().run(self)
  await preload("res://test_iron_weapons.gd").new().run(self)

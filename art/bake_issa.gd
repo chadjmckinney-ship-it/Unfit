@@ -3,6 +3,7 @@ extends SceneTree
 # Convert the GLB once. Play.cmd needs no editor import or external textures.
 const OUT="res://models/issa.res"
 const FPS=24.
+const Hands=preload("res://art/issa_hands.gd")
 # Sole offsets in metres, measured from the lowest point in each source take.
 const FLOOR={"Idle_7":.0285,"Idle_6":.0335,"Hand_on_Hip_Gesture":.031,
  "Walking":-.016,"Walking_Woman":-.022,"Running":-.015,
@@ -54,6 +55,23 @@ func motions(sk,player):
   clips[key]={"frames":frames,"roots":roots}
  return clips
 
+# The fingers follow Seven's in the same takes. See issa_hands.gd.
+func fingers(clips):
+ Hands.joints(bones,index)
+ var her=load("res://models/seven.scn").instantiate()
+ root.add_child(her)
+ var sk=her.find_children("*","Skeleton3D",true,false)[0]
+ var player=her.find_children("*","AnimationPlayer",true,false)[0]
+ player.playback_default_blend_time=0.
+ for key in clips:
+  var from=Hands.OTHER.get(key,key)
+  player.play(from)
+  var length=player.get_animation(from).length
+  for f in clips[key].frames.size():
+   player.seek(minf(f/FPS,length-.0001) if from==key else 0.,true)
+   Hands.pose(Hands.bends(sk),clips[key].frames[f],index)
+ her.free()
+
 func pack_material(mat):
  mat.metallic_specular=.24
  mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
@@ -97,6 +115,7 @@ func body_mesh(mesh):
  var mat=mesh.surface_get_material(0)
  pack_material(mat)
  fit_head(a)
+ Hands.skin(a,bones,index)
  var model=ImporterMesh.new()
  model.add_surface(Mesh.PRIMITIVE_TRIANGLES,a,[],{},mat)
  model.generate_lods(60.,25.,[])
@@ -120,6 +139,7 @@ func bake():
  var sk=scene.find_children("*","Skeleton3D",true,false)[0]
  var player=scene.find_children("*","AnimationPlayer",true,false)[0]
  var clips=motions(sk,player)
+ fingers(clips)
  bone("jaw",index.Head,Vector3(0,1.689,.011))
  for s in [-1,1]: bone("fin"+str(s),index.Head,Vector3(.076*s,1.727,-.035))
  var model

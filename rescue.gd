@@ -16,6 +16,9 @@ var home=Vector3.ZERO
 var cook=preload("res://bodd_rescue.gd").new()
 var seven=preload("res://seven_rescue.gd").new()
 var residents=preload("res://residency.gd").new()
+var company=preload("res://company.gd").new()
+# Off, everybody stays by their bed
+var roam=true
 var spotted=false
 var warned=false
 var chart=preload("res://basin_map.gd").new()
@@ -25,6 +28,11 @@ func setup(g):
  residents.g=g
  cook.g=g
  seven.g=g
+ company.g=g
+ residents.errands.setup(g,residents,0.)
+ cook.errands.setup(g,cook,55.)
+ seven.errands.setup(g,seven,105.)
+ company.home=self
  w=g.world
  pod=w.group(self,w.ground(w.ISSA_SITE.x,w.ISSA_SITE.y))
  pod.rotation.y=Pod.heading(w)
@@ -61,7 +69,7 @@ func reset_state():
 
 func serialize():
  var state=residents.serialize()
- return {"stage":stage,"spotted":spotted,"home":[home.x,home.y,home.z],"residency":state,"bodd":cook.serialize(),"seven":seven.serialize()}
+ return {"stage":stage,"spotted":spotted,"home":[home.x,home.y,home.z],"residency":state,"bodd":cook.serialize(),"seven":seven.serialize(),"company":company.serialize()}
 
 func restore(data):
  stage=STRANDED
@@ -77,6 +85,55 @@ func restore(data):
  residents.restore(data.get("residency") if data is Dictionary else null)
  cook.restore(data.get("bodd") if data is Dictionary else null)
  seven.restore(data.get("seven") if data is Dictionary else null)
+ company.restore(data.get("company") if data is Dictionary else null)
+
+# ---- Everybody at home
+
+func people():
+ var out=[]
+ if stage==SAFE: out.append(residents)
+ for p in [cook,seven]:
+  if p.stage==p.HOME: out.append(p)
+ return out
+
+func foul():
+ var s=game.weather
+ return s.rain>.2 or s.storm>.2 or s.bloom.storm_front>.2 or w.wilds.flats.weather.storm>.2
+
+func fair():
+ var s=game.weather
+ return game.day>.8 and s.rain<.05 and s.fog<.4 and s.cloud<.75 and not foul()
+
+func open_sky(p): return game.creatures.ray(p+Vector3.UP*2.2,p+Vector3.UP*14.).is_empty()
+
+# You have walked up to them and are looking at them
+func asked(p):
+ var to=p.body().position-game.pos
+ to.y=0.
+ return game.mode=="play" and to.length()<2.6 and game.aim.dot(to.normalized())>.9
+
+func talking(p):
+ return company.speaker!="" and company.cast.has(p.person().to_upper())
+
+# Somebody looked in the face, whatever stands behind them
+func faced():
+ return people().any(func(p): return p.body().position.distance_to(game.pos)<2.7 and in_the_eye(p.body(),p.eye_line()))
+
+func in_the_eye(who,height):
+ var target=who.global_position+Vector3.UP*height
+ if (-game.cam.global_basis.z).dot(game.cam.global_position.direction_to(target))<=.965: return false
+ var sight=PhysicsRayQueryParameters3D.create(game.cam.global_position,target,3)
+ return game.get_world_3d().direct_space_state.intersect_ray(sight).is_empty()
+
+# Issa's day. The other two look after their own.
+func about(dt):
+ var e=residents.errands
+ var talk=talking(residents)
+ e.tick(dt,talk,asked(residents))
+ issa.stride=e.pace if stage==SAFE else 0.
+ var busy=e.there and e.spot.key in ["bench","forge","brick_forge"] and not talk and not (asked(residents) and e.asked_for>.6)
+ issa.working=busy
+ issa.heading=e.heading if e.walking() else e.spot.turn if busy else null
 
 func here()->Vector2:
  return Vector2(game.pos.x,game.pos.z)
@@ -90,7 +147,9 @@ func known():
 func tick(dt=0.):
  if stage==SAFE:
   residents.tick(dt)
+  about(dt)
   cook.tick(dt)
+  company.tick(dt)
   seven.tick(dt)
  var p=here()
  if stage==STRANDED and not known() and (p.distance_to(w.ISSA_SITE)<34. or (game.scanner>0 and p.distance_to(w.ISSA_SITE)<game.scan_range())):
@@ -110,24 +169,35 @@ func warm_target():
 func can_deliver():
  return game.pos.distance_to(game.WRECK_POS)<7.5 or game.builder.has_heater_near(game.pos,3.5)
 
+# Straight ahead with nothing else in reach, or looked in the face among the furniture
+func meets(who,height):
+ var to=who.position-game.pos
+ to.y=0.
+ if to.length()>=2.7: return false
+ var facing=game.aim.dot(to.normalized())
+ if facing>.83 and game.near_fixture()=="": return true
+ return facing>.96 and in_the_eye(who,height)
+
 func interaction():
  if stage==STRANDED and game.pos.distance_to(issa.position)<3.5: return "E    Carry Issa to warmth"
  if stage==CARRYING and can_deliver(): return "E    Set Issa down and repair the suit"
- if stage==SAFE and game.pos.distance_to(issa.position)<2.7:
-  var to=issa.position-game.pos
-  to.y=0.
-  var facing=game.aim.dot(to.normalized())
-  if facing>.83 and game.near_fixture()=="": return "E    Talk to Issa"
-  if residents.bed and facing>.96:
-   var target=issa.global_position+Vector3.UP*1.36
-   if (-game.cam.global_basis.z).dot(game.cam.global_position.direction_to(target))>.965:
-    var sight=PhysicsRayQueryParameters3D.create(game.cam.global_position,target,3)
-    if game.get_world_3d().direct_space_state.intersect_ray(sight).is_empty(): return "E    Talk to Issa"
- return seven.prompt() if stage==SAFE and seven.rescued() else ""
+ if stage!=SAFE: return ""
+ if company.prompt()!="": return company.prompt()
+ if game.pos.distance_to(issa.position)<2.7 and meets(issa,1.36): return company.issa_prompt()
+ if cook.stage==cook.HOME and meets(cook.actor,.95): return "E    Talk to Bodd"
+ return seven.prompt() if seven.rescued() else ""
 
 func interact():
- if interaction()=="": return false
- if stage==SAFE and interaction()==seven.prompt(): return seven.interact()
+ var what=interaction()
+ if what=="": return false
+ if stage==SAFE:
+  if company.prompt()!="":
+   company.press()
+   return true
+  if what=="E    Talk to Bodd":
+   company.bodd()
+   return true
+  if what==seven.prompt(): return seven.interact()
  match stage:
   STRANDED:
    stage=CARRYING
@@ -139,6 +209,7 @@ func interact():
    home=game.pos
    game.say("Suit fixed. You’re free to roam. I added a Settlement Core to your plans. B, then Tab, then Stations.",10.,"ISSA   /   VELN ENGINEER")
   SAFE:
+   if company.issa(): return true
    if not game.strider.relay:
     game.say("See the orange light walking the rim? That’s your long-range relay, stuck in something very large. MARA needs it to hear distant signals. You can’t catch it. You can make it regret running.",9.,"ISSA   /   VELN ENGINEER")
     return true

@@ -1611,6 +1611,10 @@ func sync_grass_decks():
 	# Nor through anything standing in the yard
 	for rec in pieces:
 		if YardModel.has(rec.id) and not _on_deck(rec.pos): decks.append(Vector4(rec.pos.x, rec.pos.z, cos(rec.rot_y), sin(rec.rot_y)))
+	# Nor through the blanket Seven has spread out
+	var g = world.get_parent()
+	var mat = g.rescue.seven.mat if g and "rescue" in g and g.rescue else null
+	if is_instance_valid(mat): decks.push_front(Vector4(mat.position.x, mat.position.z, cos(mat.rotation.y), sin(mat.rotation.y)))
 	world.set_grass_decks(decks)
 
 func _on_deck(p):

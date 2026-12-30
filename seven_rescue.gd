@@ -11,6 +11,7 @@ const NEIGHBOUR=8.
 const EVENING=1000.
 const SEAT="Sit_Cross_Legged_on_Floor"
 const RISE="Stand_Up3"
+const UP="Wake_Up"
 const MEETING=[
  "I thought I was the only one left. Come in out of the sun before you fall over.",
  "I’m Seven. I make glass. Twenty years of it, and the last few weeks for nobody at all.",
@@ -34,6 +35,10 @@ const ROAD=["Go at your own pace. I’ll keep up.","I should have packed more. I
 const AT_HOME=["It’s warm, it’s dry, and somebody snores through that wall. I haven’t slept this well since the crash.",
  "If you’re going back to the Flats, go early. By midday the sand will cook you.",
  "I think about that lamp some nights. Then I remember it’s lit."]
+const IN_THE_SUN=["You’re standing in my sun. Lie down or move left.",
+ "I spent weeks hiding from the sun under a broken hull. Now I get to like it.",
+ "It’s not idling. Glass is mostly waiting. I’m practising.",
+ "There’s room for two on this blanket. The wall will still need building in an hour."]
 const AT_WORK=["Mind the door. It’s hotter than it looks.",
  "The salt turns the tile pale. It also gets into everything I own.",
  "Stormglass wants a slow fire. Rush it and you get very expensive gravel."]
@@ -61,12 +66,12 @@ var outside=false
 # How many of each to keep in store, and where she stands to make them
 var targets={}
 var post=null
-var post_for=[]
 var hot=false
 var glance=0.
-var goal=null
-var clear_way=false
-var arrived=false
+# Lying in the sun: getting down, down, or getting up
+var rest=""
+var rest_left=0.
+var mat
 
 func person(): return "Seven"
 func station_id(): return "kiln"
@@ -75,7 +80,15 @@ func products(): return Kiln.ITEMS.keys()
 func quantity(): return Kiln.ITEMS[product].make
 func needs(): return Kiln.ITEMS[product].need
 func outputs(): return ["fired_stack"] if product in g.inventory.STACKED else g.inventory.CHESTS
-func home_position(): return actor.position if actor else g.pos
+func home_position(): return bedside if stage==HOME else actor.position if actor else g.pos
+func body(): return actor
+func anchor(): return bedside
+func eye_line(): return .35 if lying() else 1.36
+
+func _init():
+ walk_pace=Seven.WALK
+ girth=Seven.RADIUS+.04
+ rise=1.72
 func rescued(): return stage>=ESCORT
 func away(): return actor.position.distance_to(g.pos) if actor else INF
 func settled(): return stage==HOME or told.has("housed")
@@ -182,7 +195,7 @@ func interact():
   _:
    if seated() and talk_ready(): speak(TALKS[talks],"talk")
    else:
-    var list=ROAD if stage!=HOME else AT_WORK if at_kiln() else AT_HOME
+    var list=ROAD if stage!=HOME else IN_THE_SUN if lying() else AT_WORK if at_kiln() else AT_HOME
     speak([list[turn%list.size()]])
     turn+=1
  g.save_game()
@@ -354,7 +367,7 @@ func follow(dt):
 
 func fits(p):
  for o in others():
-  if o.rescued() and p.distance_to(o.home_position())<.75: return false
+  if o.rescued() and p.distance_to(o.body().position)<.75: return false
  var hull=CapsuleShape3D.new()
  hull.radius=actor.RADIUS
  hull.height=1.6
@@ -402,6 +415,7 @@ func join(dt):
  if not sitting: tried=false
  if seat.is_empty():
   if not sitting or tried: return false
+  if away()<9. and not rise_up(dt): return true
   tried=true
   if away()>9.: return false
   var p=spot()
@@ -438,6 +452,7 @@ func join(dt):
     last=g.pos
     was=g.pos
     path.clear()
+    errands.resume()
     return stage==HOME
  return true
 
@@ -473,9 +488,10 @@ func place(p):
  bedside=p
  refit_on_load=false
  seat={}
- goal=null
+ lie_flat("")
  actor.position=p
  if bed: actor.rotation.y=bed.rot_y
+ errands.settle(p,actor.rotation.y)
  actor.pace=0.
  actor.play("Idle_4",0.)
 
@@ -487,6 +503,7 @@ func release():
  stop_order()
  problem=""
  seat={}
+ lie_flat("")
  stir()
  last=g.pos
  was=g.pos
@@ -545,17 +562,18 @@ func production_sound(sound):
 # Is she the reason this one is lit? It burns through the night, whoever is minding it.
 func firing(rec): return stage==HOME and hot and is_same(rec,kiln())
 
-func at_kiln(): return stage==HOME and post!=null and actor.position.distance_to(post)<.12
+func at_kiln(): return stage==HOME and errands.at("kiln")
 
 # Someone in the way of the Kiln's door is who you mean
 func speaks():
  if not actor or stage!=HOME: return false
  if lines: return away()<5.5
+ if not at_kiln(): return false
  var to=actor.position-g.pos
  to.y=0.
  return to.length()<2.7 and g.aim.dot(to.normalized())>.95
 
-func working_hours(): return fmod(g.elapsed,g.Clock.DAY)<EVENING
+func working_hours(): return hour()<EVENING
 
 # In front of the mouth, or a step to either side
 func find_post():
@@ -568,45 +586,127 @@ func find_post():
   if absf(p.y-rec.pos.y)<.45 and fits(p): return p
  return null
 
-func in_sight(p):
- var eye=g.cam.position
- var to=p+Vector3.UP*1.1-eye
- if to.length()>45.: return false
- return to.length()<1.5 or (-g.cam.basis.z).dot(to.normalized())>.5 and g.creatures.ray(eye,p+Vector3.UP*1.1).is_empty()
+# Days at the Kiln while there is something to fire, with an hour in the sun when it is out. Evenings by the heater.
+func haunts():
+ var h=hour()
+ if h<40. or h>1350.: return ["home"]
+ if h>EVENING: return ["fire","fire","home"]
+ var sun=h>280. and h<950. and g.rescue.fair()
+ if hot: return ["kiln","kiln","sun","kiln"] if sun else ["kiln"]
+ return ["sun","sun","kiln","sun","fire"] if sun else ["kiln","fire","home"]
 
-# Days at the Kiln, evenings by her bed. She walks where the way is clear. Round walls and
-# doors she goes while you are not looking.
+func place_for(key):
+ match key:
+  "home": return {"p":bedside,"turn":bed.rot_y if bed else actor.rotation.y}
+  "fire": return dry(errands.round_fire(g.builder.nearest_heat(bedside,10.)))
+  "kiln":
+   post=find_post()
+   if post==null: return null
+   var rec=kiln()
+   var to=rec.pos+Basis(Vector3.UP,rec.rot_y)*Kiln.Model.MOUTH-post
+   return dry({"p":post,"turn":atan2(to.x,to.z)})
+  "sun": return sunny()
+ return null
+
+# ---- An hour in the sun
+
+func lying(): return rest!=""
+
+# Somewhere flat with nothing overhead, near enough to be called in. On a rug, if you have put one out.
+func along_of(turned): return Vector3(sin(turned),0,cos(turned))
+
+# The sun reaches all of her, head to feet: no roof, wall or tree in the way
+func lit(p,along):
+ var to=g.world.sun.global_basis.z*40.
+ return g.rescue.open_sky(p) and [-.8,0.,.8].all(func(k): return g.creatures.ray(p+along*k+Vector3.UP*.25,p+along*k+Vector3.UP*.25+to,3).is_empty())
+
+func sunny():
+ for rec in g.builder.pieces:
+  if rec.id=="rug" and rec.pos.distance_to(bedside)<16. and lit(rec.pos,along_of(rec.rot_y+PI*.5)):
+   return {"p":rec.pos+Vector3.UP*.02,"turn":rec.rot_y+PI*.5,"rug":true}
+ for reach in [5.,7.,9.,11.,13.]:
+  for i in 12:
+   var p=bedside+Vector3.BACK.rotated(Vector3.UP,TAU*(i+.5)/12.)*reach
+   p.y=floor_at(p)
+   if absf(p.y-bedside.y)>1.6 or not g.creatures.clear_at(p,1.2): continue
+   var to=bedside-p
+   var turn_=atan2(to.x,to.z)
+   var along=Vector3(sin(turn_),0,cos(turn_))
+   var out=along.cross(Vector3.UP)
+   if not [along*1.05,-along*1.05,out*.5,-out*.5].all(func(o): return absf(floor_at(p+o)-p.y)<.07): continue
+   if g.builder.pieces.any(func(it): return Vector2(it.pos.x-p.x,it.pos.z-p.z).length()<2.3): continue
+   if not errands.roomy(p) or not fits(p+along*.7) or not fits(p-along*.7) or not lit(p,along): continue
+   return {"p":p,"turn":turn_}
+ return null
+
+func lie_flat(how):
+ if how==rest: return
+ rest=how
+ if rest=="":
+  if is_instance_valid(mat): mat.queue_free()
+  mat=null
+  if g and g.builder: g.builder.sync_grass_decks()
+  if is_instance_valid(actor):
+   actor.awake=false
+   actor.play("Idle_4",0.)
+  return
+ if rest!="down" or errands.spot.get("rug",false): return
+ mat=preload("res://seven_blanket.gd").new()
+ g.rescue.add_child(mat)
+ mat.spread(actor.position,actor.rotation.y)
+ g.builder.sync_grass_decks()
+
+# Down onto her back, and up again before she goes anywhere
+func sunbathe(dt):
+ var body_=actor.player
+ if rest=="":
+  lie_flat("down")
+  body_.play_backwards(UP,.5)
+  rest_left=body_.current_animation_length
+ elif rest=="down":
+  rest_left-=dt*1.25
+  if rest_left<=.1:
+   rest="flat"
+   actor.play("Sleep",.9)
+ actor.rate=1.25 if rest=="down" else 1.
+ actor.awake=rest!="flat" or speaking>0. or away()<3.5
+
+func rise_up(dt):
+ if rest=="": return true
+ if dt>100.:
+  lie_flat("")
+  return true
+ if rest!="up":
+  rest="up"
+  actor.awake=true
+  actor.asleep=false
+  actor.player.play(UP,.6)
+  rest_left=actor.player.current_animation_length
+ rest_left-=dt*1.25
+ actor.rate=1.25
+ if rest_left>.05: return false
+ lie_flat("")
+ return true
+
 func at_home_now(dt):
  glance-=dt
  if glance<=0.:
   glance=2.
   hot=on_duty and problem=="" and batch()==""
-  var key=[kiln(),g.builder.housing_revision]
-  if key!=post_for:
-   post_for=key
-   post=find_post()
-  var next=post if hot and working_hours() and post!=null else bedside
-  if goal==null or goal.distance_to(next)>.01 or not clear_way:
-   goal=next
-   clear_way=actor.position.distance_to(goal)<14. and walkable(actor.position,goal)
- if goal==null: return
- if actor.position.distance_to(goal)>.08:
-  if not arrived or not in_sight(actor.position) and not in_sight(goal):
-   actor.position=goal
-   actor.pace=0.
-   if goal==bedside: actor.rotation.y=bed.rot_y
-  elif clear_way:
-   walk_to(goal,dt)
-   return
- arrived=true
- if at_kiln() and speaking<=0.:
-  var rec=kiln()
-  if rec:
-   face(rec.pos+Basis(Vector3.UP,rec.rot_y)*Kiln.Model.MOUTH-actor.position,dt,5.)
-   actor.rate=1.
-   actor.play("Work",.4)
-   return
- if away()<5.: face(g.pos-actor.position,dt,2.)
+ var other=g.rescue.company.eyes("SEVEN")
+ var met=g.rescue.asked(self)
+ errands.tick(dt,speaking>0. or not lines.is_empty() or g.rescue.talking(self),met)
+ if errands.walking(): return actor.stride(dt,errands.pace)
+ if errands.at("sun"): return sunbathe(dt)
+ if rest!="": return
+ if at_kiln() and speaking<=0. and other==null:
+  face(Vector3(sin(errands.spot.turn),0,cos(errands.spot.turn)),dt,5.)
+  actor.rate=1.
+  actor.play("Work",.4)
+  return
+ if other!=null: face(other-actor.position,dt,2.4)
+ elif speaking>0. or away()<4.: face(g.pos-actor.position,dt,2.)
+ elif errands.there: face(Vector3(sin(errands.spot.turn),0,cos(errands.spot.turn)),dt,2.)
  gesture()
 
 func tick(dt):
@@ -620,7 +720,8 @@ func tick(dt):
    else: at_home_now(dt)
  else: camp(dt)
  if actor and (stage<ESCORT or actor.position.distance_squared_to(g.pos)<10000.):
-  actor.pose(dt,g.pos+Vector3.UP*(1.62-g.comfort.drop()) if away()<8. and stage!=FIRING and (speaking>0. or not at_kiln()) else null)
+  var other=g.rescue.company.eyes("SEVEN")
+  actor.pose(dt,other if other!=null else g.pos+Vector3.UP*(1.62-g.comfort.drop()) if away()<8. and stage!=FIRING and not lying() and (speaking>0. or not at_kiln()) else null)
  var hull=pod()
  if hull: hull.tick(dt,lamp(),stage==FIRING,g)
 
@@ -634,6 +735,7 @@ func serialize():
  return state
 
 func restore(data):
+ lie_flat("")
  if is_instance_valid(actor): actor.free()
  actor=null
  stage=WAITING
@@ -646,10 +748,7 @@ func restore(data):
  lines=[]
  speaking=0.
  seat={}
- goal=null
  post=null
- post_for=[]
- arrived=false
  glance=0.
  super.restore(null)
  if not g.world.rescued or not data is Dictionary: return

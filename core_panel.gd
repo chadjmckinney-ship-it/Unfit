@@ -432,7 +432,6 @@ func assign_stove(it):
 
 func pause_cook():
  r.on_duty=false
- r.position_cook()
  save("Kitchen orders paused.")
 
 func release_cook():

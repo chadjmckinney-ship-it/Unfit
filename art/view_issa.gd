@@ -146,7 +146,7 @@ func check_rig():
  for part in [actor.lids,actor.eyes,actor.pendant]:
   assert(part.skin==actor.body.skin and part.get_parent()==sk)
  assert(actor.body.mesh.resource_name=="Issa - Live Wire 02")
- assert(actor.curls.size()==10 and actor.clips.size()==8)
+ assert(actor.curls.size()==10 and actor.clips.size()==9)
  assert(actor.eyes.get_blend_shape_count()==8 and actor.lids.get_blend_shape_count()==2)
  var controls={}
  for pair in actor.gaze_controls:
@@ -164,7 +164,7 @@ func check_rig():
    for i in sk.get_bone_count():
     assert(sk.get_bone_global_pose(i).is_finite())
    total+=1
- assert(total==915)
+ assert(total==1242)
  actor.cold=0.
  for pair in 2:
   actor.clock=[3.3,2.53][pair]
@@ -245,4 +245,4 @@ func check_rig():
  actor.pose(self,0.,false,false)
  for part in [actor.body,actor.eyes,actor.lids,actor.pendant]:
   assert(part.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
- print("PASS Issa, 915 frames, 10 digits, two blink pairs, uneven blinks, four eyes on the player, speech, return to idle and shoulder carry")
+ print("PASS Issa, 1242 frames, 10 digits, two blink pairs, uneven blinks, four eyes on the player, speech, return to idle and shoulder carry")

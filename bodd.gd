@@ -7,6 +7,9 @@ const OFFSET=Vector2(1.53,2.76)
 const RADIUS=.276
 const BLEND=.32
 const HEIGHT=1.25
+const STIR="Stir"
+# His feet meet the ground at this speed
+const STROLL=.6
 var actor=MODEL.instantiate()
 var player=actor.get_node("AnimationPlayer")
 var chance=RandomNumberGenerator.new()
@@ -21,6 +24,8 @@ func _init(solid_body=true):
  # Like Issa, he yields to the player while following and inside tight rooms.
  if solid_body: add_collision()
  chance.randomize()
+ var clips=player.get_animation_library("")
+ if not clips.has_animation(STIR): clips.add_animation(STIR,preload("res://models/home_clips.res").get_meta("bodd"))
  player.play(IDLE)
  player.advance(0.)
  remaining=chance.randf_range(6.,15.)
@@ -89,9 +94,31 @@ func fit_mask(w):
 func unmask(off):
  if mask: mask.visible=not off
 
-func tick(dt):
+# At home he takes his time
+func stroll(dt,speed):
+ if player.current_animation!="Walking":
+  player.get_animation("Walking").loop_mode=Animation.LOOP_LINEAR
+  player.play("Walking",.3)
+ player.advance(dt*clampf(speed/STROLL,.5,1.7))
+
+func stir(dt):
+ if player.current_animation==LOOK and remaining>0.: return tick(dt)
+ if player.current_animation!=STIR: player.play(STIR,.45)
+ player.advance(dt)
+
+# Caught by something he would rather not have heard
+func startle():
+ if player.current_animation not in [IDLE,STIR]: return
+ player.play(LOOK,BLEND)
+ remaining=player.get_animation(LOOK).length-BLEND
+
+# Attending: somebody is talking to him, so he does not turn round to look about
+func tick(dt,attending=false):
  if dt<=0.: return
- remaining-=dt
+ if player.current_animation not in ([IDLE] if attending else [IDLE,LOOK]):
+  player.play(IDLE,.35)
+  remaining=chance.randf_range(8.,20.)
+ remaining=maxf(remaining-dt,4.) if attending else remaining-dt
  if remaining<=0.:
   if player.current_animation==IDLE:
    player.play(LOOK,BLEND)

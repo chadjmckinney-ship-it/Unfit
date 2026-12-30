@@ -9,14 +9,58 @@ const VOICE="BODD   /   ORRUN COOK"
 var stage=WAITING
 var stove
 var bedside=Vector3.ZERO
-var at_stove=false
-var work_revision=-1
+var at_stove:
+ get: return errands.at("stove")
 var order_list=[]
 
 func person(): return "Bodd"
 func station_id(): return "outpost_range"
 func duty_name(): return "cook"
-func home_position(): return actor.position if actor else g.pos
+func home_position(): return bedside if stage==HOME else actor.position if actor else g.pos
+func body(): return actor
+func anchor(): return bedside
+func eye_line(): return .95
+
+func _init():
+ walk_pace=.88
+ girth=Bodd.RADIUS+.02
+ rise=Bodd.HEIGHT
+
+func haunts():
+ var h=hour()
+ if h<40. or h>1350.: return ["home"]
+ # Supper
+ if h>850. and h<1100.: return ["stove","fire"]
+ if h>=1100.: return ["fire","stove","fire"]
+ return ["stove","stove","stove","pantry"] if on_duty and stove else ["stove","pantry","stove","press","stove","fire"]
+
+func place_for(key):
+ match key:
+  "home": return {"p":bedside,"turn":bed.rot_y if bed else actor.rotation.y}
+  "fire": return dry(errands.round_fire(g.builder.nearest_heat(bedside,10.)))
+  "press": return dry(errands.beside(errands.nearest("juice_press"),[Vector2(-.4,.78),Vector2(.4,.78),Vector2(0,.8)]))
+  "stove":
+   var rec=stove if stove else errands.nearest(station_id(),WALK)
+   return dry(errands.beside(rec,[Vector2(.53,1.18),Vector2(-.53,1.18),Vector2(0,1.18)],Vector3(.18,0,.4)))
+  "pantry":
+   for id in g.inventory.CABINETS+g.inventory.CHESTS:
+    var at=dry(errands.beside(errands.nearest(id,12.),[Vector2(-.3,.88),Vector2(.3,.88)]))
+    if at!=null: return at
+ return null
+
+# His day: to the stove and back, a look in the larder, supper, the fire, bed
+func about(dt):
+ var talk=g.rescue.talking(self)
+ var met=g.rescue.asked(self)
+ errands.tick(dt,talk,met)
+ if errands.walking(): return actor.stroll(dt,errands.pace)
+ var other=g.rescue.company.eyes("BODD")
+ var turn=errands.spot.get("turn",actor.rotation.y) if errands.there else actor.rotation.y
+ if other!=null: turn=atan2(other.x-actor.position.x,other.z-actor.position.z)
+ elif talk or met and (not at_stove or errands.asked_for>.8): turn=atan2(g.pos.x-actor.position.x,g.pos.z-actor.position.z)
+ actor.rotation.y=lerp_angle(actor.rotation.y,turn,1.-exp(-3.5*dt))
+ if at_stove and not talk: actor.stir(dt)
+ else: actor.tick(dt,talk or met)
 func rescued(): return stage>=ESCORT
 func products():
  if order_list.is_empty(): order_list=[SPECIAL]+g.food.CINDERCAP+g.food.BASIC+["stew","broth","mash","ember_tea"]
@@ -131,11 +175,10 @@ func assign(c,it):
 
 func place(p):
  bedside=p
- at_stove=false
- work_revision=-1
  refit_on_load=false
  actor.position=p
  actor.rotation.y=bed.rot_y
+ errands.settle(p,bed.rot_y)
  actor.stride(.01,0.)
 
 func release():
@@ -163,8 +206,7 @@ func set_stove(it):
  if not bed or problem!="" or it not in available_stoves(): return false
  stove=it
  on_duty=true
- work_revision=-1
- position_cook()
+ errands.look=0.
  return true
 
 func sync():
@@ -172,39 +214,6 @@ func sync():
  if stove and stove not in g.builder.pieces:
   stove=null
   on_duty=false
-
-# Keep his bed position independent of his shift. Recheck clearance after
-# construction, never put him in the range, in a worktop or across a wall.
-func position_cook():
- if not bed: return
- var working=on_duty and stove!=null and problem==""
- if not working:
-  if at_stove: place(bedside)
-  return
- if work_revision==g.builder.housing_revision: return
- var shape=CapsuleShape3D.new()
- shape.radius=Bodd.RADIUS
- shape.height=Bodd.HEIGHT
- var test=PhysicsShapeQueryParameters3D.new()
- test.shape=shape
- test.collision_mask=3
- var space=g.get_world_3d().direct_space_state
- at_stove=false
- var front=Vector3.BACK.rotated(Vector3.UP,stove.rot_y)
- var right=Vector3.RIGHT.rotated(Vector3.UP,stove.rot_y)
- for side in [.53,-.53,0.]:
-  var p=stove.pos+front*1.18+right*side
-  p.y=g.creatures.floor_at(p)
-  if absf(p.y-stove.pos.y)>.4 or p.distance_to(g.rescue.home)<.75: continue
-  test.transform=Transform3D(Basis.IDENTITY,g.to_global(p+Vector3.UP*(Bodd.HEIGHT*.5+.035)))
-  if not space.intersect_shape(test,1).is_empty(): continue
-  if not g.creatures.ray(p+Vector3.UP*.82,stove.pos+front*.8+Vector3.UP*.82).is_empty(): continue
-  actor.position=p
-  actor.rotation.y=stove.rot_y+PI+side*.7
-  at_stove=true
-  break
- if not at_stove: place(bedside)
- work_revision=g.builder.housing_revision
 
 func work_problem():
  if not on_duty or not stove: return "Assign a stove under Residents."
@@ -225,9 +234,8 @@ func tick(dt):
  if stage==HOME:
   super.tick(dt)
   if stage==HOME:
-   position_cook()
    breathe()
-   if actor.position.distance_squared_to(g.pos)<10000.: actor.tick(dt)
+   about(dt)
    return
  follow(dt)
 
@@ -242,8 +250,6 @@ func serialize():
  return state
 
 func restore(data):
- at_stove=false
- work_revision=-1
  if is_instance_valid(actor): actor.free()
  actor=null
  stage=WAITING

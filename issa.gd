@@ -3,7 +3,14 @@ extends Node3D
 const MODEL=preload("res://models/issa.res")
 const IDLE="Idle_7"
 const TALK="Hand_on_Hip_Gesture"
+const WALK="Walking_Woman"
+const WORK="Work"
+# Her feet meet the ground at this speed
+const WALK_SPEED=1.97
 const EYE_HEIGHT=1.94
+# How far each joint of a finger closes round her own arm
+const HOLD=[.72,.68,.42]
+const HOLD_THUMB=[-.27,.02,.16]
 # Centres in the Head joint's local axes, in the same order as the gaze controls.
 const EYES=[Vector3(-.044,.0677,.1136),Vector3(.044,.0677,.1136),
  Vector3(-.051,.0987,.1144),Vector3(.051,.0987,.1144)]
@@ -14,7 +21,7 @@ var eyes=MeshInstance3D.new()
 var pendant=MeshInstance3D.new()
 var material=ShaderMaterial.new()
 var index={}
-var clips=MODEL.get_meta("clips")
+var clips=MODEL.get_meta("clips").merged({WORK:preload("res://models/home_clips.res").get_meta("issa")})
 var fps=MODEL.get_meta("fps")
 var gaze_controls=[]
 var curls=[]
@@ -33,6 +40,16 @@ var dart_wait=0.
 var glance=Vector2.ZERO
 var glance_wait=4.
 var glance_time=0.
+# Somebody other than the player she is listening to or teasing
+var attend=null
+# How fast she is walking, whether her hands are busy, and which way she has to face for it
+var stride=0.
+var working=false
+var heading=null
+var walk=0.
+var walk_time=0.
+var busy=0.
+var busy_time=0.
 var away=0.
 var chance=RandomNumberGenerator.new()
 
@@ -60,11 +77,14 @@ func _init():
    var suffix="_"+pair+"_"+side
    gaze_controls.append([eyes.find_blend_shape_by_name("GazeX"+suffix),eyes.find_blend_shape_by_name("GazeZ"+suffix)])
  for side in ["Left","Right"]:
-  var arm=rest[index[side+"Hand"]]-rest[index[side+"ForeArm"]]
-  var axis=arm.cross(arm.cross(Vector3.BACK)).normalized()*(1. if side=="Left" else -1.)
+  # Each finger folds toward the palm around its own knuckle, and the thumb across it
+  var across=rest[index[side+"HandIndex1"]]-rest[index[side+"HandPinky1"]]
+  var palm=(rest[index[side+"HandMiddle1"]]-rest[index[side+"Hand"]]).cross(across).normalized()*(1. if side=="Left" else -1.)
   for finger in ["Pinky","Ring","Middle","Index","Thumb"]:
    var base=side+"Hand"+finger
-   curls.append([[index[base+"1"],index[base+"2"],index[base+"3"]],axis,finger=="Thumb"])
+   var line=rest[index[base+"3"]]-rest[index[base+"2"]]
+   var fold=palm if finger!="Thumb" else palm*.8-across.normalized()*.6
+   curls.append([[index[base+"1"],index[base+"2"],index[base+"3"]],line.cross(fold).normalized(),finger=="Thumb"])
  var skin=skeleton.create_skin_from_rest_transforms()
  for part in [body,lids,eyes,pendant]:
   skeleton.add_child(part)
@@ -80,7 +100,7 @@ func sample_clip(name,time,amount=1.):
  var f=fposmod(time*fps,clip.frames.size()-1)
  var k=floori(f)
  var root=clip.roots[k].lerp(clip.roots[k+1],f-k)
- if name!=TALK: skeleton.set_bone_pose_position(0,root)
+ if name!=TALK: skeleton.set_bone_pose_position(0,root if amount>=1. else skeleton.get_bone_pose_position(0).lerp(root,amount))
  var a=clip.frames[k]
  var b=clip.frames[k+1]
  for i in a.size():
@@ -94,15 +114,13 @@ func pose_joint(joint,q,amount=1.):
  skeleton.set_bone_pose_rotation(i,skeleton.get_bone_pose_rotation(i).slerp(q,amount))
 
 func hands(t,grip):
- # The Meshy fingers share skin at the webbing. Dampen the large spread in
- # the talk take while keeping the curl and individual finger movement.
+ # The takes carry the fingers, which never keep quite still. In the cold they close round her arms.
  for data in curls:
-  var i=data[0][0]
-  if gesture>0.:
-   for j in data[0]:
-    skeleton.set_bone_pose_rotation(j,skeleton.get_bone_pose_rotation(j).slerp(Quaternion.IDENTITY,.76*gesture))
-  var angle=(.026*sin(t*2.1+i*.35)+grip*.21)*(.5 if data[2] else 1.)
-  skeleton.set_bone_pose_rotation(i,skeleton.get_bone_pose_rotation(i)*Quaternion(data[1],angle))
+  var stir=.026*sin(t*2.1+data[0][0]*.35)*(.5 if data[2] else 1.)
+  for k in 3:
+   var rot=skeleton.get_bone_pose_rotation(data[0][k])
+   if grip>0.: rot=rot.slerp(Quaternion(data[1],(HOLD_THUMB if data[2] else HOLD)[k]),grip)
+   skeleton.set_bone_pose_rotation(data[0][k],rot*Quaternion(data[1],stir*[1.,.8,.5][k]))
 
 # 1 when shut. Each pair keeps its own beat, but where a blink falls in that beat
 # wanders, and about one in seven is a double. Eyes shut faster than they open.
@@ -121,7 +139,7 @@ func lid_shut(since):
 # upper pair looks elsewhere for a moment. Out of reach they all drift.
 func look_at_player(g,dt,near,down):
  var head=skeleton.global_transform*skeleton.get_bone_global_pose(index.Head)
- var seen=g.cam.global_position if g.cam else g.pos+Vector3.UP*1.66
+ var seen=g.to_global(attend) if attend!=null else g.cam.global_position if g.cam else g.pos+Vector3.UP*1.66
  var target=head.affine_inverse()*seen
  var ahead=target-Vector3(0,.083,.114)
  var facing=near and ahead.z>0. and absf(atan2(ahead.x,ahead.z))<1.2
@@ -167,8 +185,12 @@ func pose(g,dt,stranded,held):
  var down=.085
  if held:
   down=0.
+ elif heading!=null:
+  rotation.y=rotate_toward(rotation.y,heading,dt*4.)
+  turning=false
+  if working: down=.34
  elif distance<14.:
-  var to=g.pos-position
+  var to=(attend-Vector3.UP*1.66 if attend!=null else g.pos)-position
   var horizontal=Vector2(to.x,to.z).length()
   if horizontal>.05:
    var target=atan2(to.x,to.z)
@@ -187,6 +209,14 @@ func pose(g,dt,stranded,held):
  if held or stranded: gesture=0.
  talk_time=talk_time+dt if gesture>0. else 0.
  sample_clip(IDLE,t)
+ busy=move_toward(busy,1. if working and stride<.05 else 0.,dt*2.4)
+ if busy>0.:
+  busy_time+=dt
+  sample_clip(WORK,busy_time,smoothstep(0.,1.,busy))
+ walk=move_toward(walk,clampf(stride*2.,0.,1.) if not held and not stranded else 0.,dt*4.5)
+ if walk>0.:
+  walk_time+=dt*maxf(stride,.35)/WALK_SPEED
+  sample_clip(WALK,walk_time,smoothstep(0.,1.,walk))
  if gesture>0.: sample_clip(TALK,talk_time,smoothstep(0.,1.,gesture))
  var hunch=0. if held else .095*cold+.009*shake+.009*breath
  if cold>0.:
@@ -205,14 +235,14 @@ func pose(g,dt,stranded,held):
   # Keep a relaxed wrist without erasing the gesture.
   pose_joint(side+"Hand",Quaternion.IDENTITY,.63-.38*gesture)
   if cold>0.:
-   var shoulder=Quaternion.from_euler(Vector3(-.42+.012*shake,0,-s*.32))
-   # Cross the left arm over the watch and tuck the right hand under the elbow.
-   var forearm=Quaternion.from_euler(Vector3(-1.404,2.134,2.734) if s>0 else Vector3(-1.38,1.204,.414))
+   # She hugs herself: the left hand round the right arm, the right one under the left elbow.
+   var shoulder=Quaternion.from_euler((Vector3(-.674,-.174,-.139) if s>0 else Vector3(-.297,-.095,.405))+Vector3(.012*shake,0,0))
+   var forearm=Quaternion.from_euler(Vector3(-1.238,-2.701,1.038) if s>0 else Vector3(-.148,-.537,2.198))
    pose_joint(side+"Arm",shoulder,cold)
    pose_joint(side+"ForeArm",shoulder.inverse()*forearm,cold)
-   pose_joint(side+"Hand",Quaternion(Vector3.UP,.33 if s>0 else .27),cold)
+   pose_joint(side+"Hand",Quaternion.from_euler(Vector3(.139,.113,-.176) if s>0 else Vector3(-.214,-.157,.192)),cold)
  if held: shoulder_carry(g,breath)
- hands(t,cold)
+ hands(t,0. if held else cold)
  lids.set("blend_shapes/Blink_Lower",blink_at(t,4.31,3.3,12.9898))
  lids.set("blend_shapes/Blink_Upper",blink_at(t,5.79,2.53,78.233))
  look_at_player(g,dt,held or distance<14.,down)

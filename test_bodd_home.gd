@@ -148,7 +148,16 @@ static func verify(g):
   if child is Button and child.text.begins_with("Stove 01"):
    child.pressed.emit()
    break
- assert(r.on_duty and is_same(r.stove,stove) and r.at_stove)
+ assert(r.on_duty and is_same(r.stove,stove))
+ # The heater stands in the doorway of this cabin, so he goes while you look the other way
+ g.elapsed=g.Clock.DAY*4.+300.
+ g.yaw=PI
+ g.update_camera()
+ for i in 900:
+  if r.at_stove: break
+  g.elapsed+=1./30.
+  r.about(1./30.)
+ assert(r.at_stove,str(r.errands.spot))
  assert(r.actor.position.distance_to(stove.pos)<1.6)
  await g.shot("Bodd-Residents")
  Homes.click(menu,"Kitchen orders")
@@ -197,8 +206,10 @@ static func verify(g):
  assert(r.batch(true).contains("Store") and inv.total(box.stock,"haunch")==bill.haunch)
  box.stock.assign(before)
  g.set_player_pos(g.world.ground(420.,110.))
+ g.elapsed=g.Clock.DAY*5.+300.
  r.tick(43.)
- assert(r.at_stove)
+ r.tick(.1)
+ assert(r.at_stove,str(r.errands.spot))
  assert(inv.slots==pack and inv.used(box.stock)==0 and inv.total(cabinet.stock,Cook.SPECIAL)==1)
  assert(r.batch(true).contains("target met"))
  assert(inv.transfer(cabinet,true,0)==false)
