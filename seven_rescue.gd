@@ -3,6 +3,7 @@ extends "res://escort.gd"
 enum { WAITING, ASKED, FIRING, READY, ESCORT, HOME }
 const Seven=preload("res://seven.gd")
 const Pod=preload("res://seven_pod.gd")
+const Kiln=preload("res://kiln.gd")
 const VOICE="SEVEN   /   TIK GLASSMAKER"
 const LENS={"stormglass":4,"clay":4,"salt":3}
 const FIRE_TIME=14.
@@ -33,6 +34,9 @@ const ROAD=["Go at your own pace. I’ll keep up.","I should have packed more. I
 const AT_HOME=["It’s warm, it’s dry, and somebody snores through that wall. I haven’t slept this well since the crash.",
  "If you’re going back to the Flats, go early. By midday the sand will cook you.",
  "I think about that lamp some nights. Then I remember it’s lit."]
+const AT_WORK=["Mind the door. It’s hotter than it looks.",
+ "The salt turns the tile pale. It also gets into everything I own.",
+ "Stormglass wants a slow fire. Rush it and you get very expensive gravel."]
 var stage=WAITING
 var talks=0
 var talk_day=-1
@@ -54,14 +58,27 @@ var side=1.
 var detour=0.
 var look=0.
 var outside=false
+# How many of each to keep in store, and where she stands to make them
+var targets={}
+var post=null
+var post_for=[]
+var hot=false
+var glance=0.
+var goal=null
+var clear_way=false
+var arrived=false
 
 func person(): return "Seven"
 func station_id(): return "kiln"
 func duty_name(): return "glass"
-func products(): return ["brick"]
+func products(): return Kiln.ITEMS.keys()
+func quantity(): return Kiln.ITEMS[product].make
+func needs(): return Kiln.ITEMS[product].need
+func outputs(): return ["fired_stack"] if product in g.inventory.STACKED else g.inventory.CHESTS
 func home_position(): return actor.position if actor else g.pos
 func rescued(): return stage>=ESCORT
 func away(): return actor.position.distance_to(g.pos) if actor else INF
+func settled(): return stage==HOME or told.has("housed")
 func shading(): return stage==ESCORT and away()<10.
 
 func status():
@@ -81,7 +98,7 @@ func hint():
   FIRING: return "She is firing the lens at her pod."
   READY: return "Go back to her pod and fit the lens with her."
   ESCORT: return "Take her to an online Settlement Core. Give her a warm, enclosed room with a bed within 8 m of another resident’s."
-  _: return "She lives here. Sit by the fire or her bed in the evening and she will join you."
+  _: return "She lives here. Order brick, tile and glass at the Core under Production. Sit by the fire or her bed in the evening and she will join you."
 
 func objective():
  match stage:
@@ -165,7 +182,7 @@ func interact():
   _:
    if seated() and talk_ready(): speak(TALKS[talks],"talk")
    else:
-    var list=AT_HOME if stage==HOME else ROAD
+    var list=ROAD if stage!=HOME else AT_WORK if at_kiln() else AT_HOME
     speak([list[turn%list.size()]])
     turn+=1
  g.save_game()
@@ -184,6 +201,9 @@ func notice():
  if missed and away()<7. and g.message_time<=0. and not lines:
   missed=false
   speak(["You’re late. I’m not worried, I just happened to be standing at the door."])
+ if stage==HOME and kiln():
+  if hot: remark("firing","First load out of a new kiln and nothing cracked. I’m keeping one of these.")
+  else: remark("kiln","That’s a proper kiln. Fill the stores with clay and timber, then tell me at the Core what you need.")
  if stage!=ESCORT: return
  var flats=g.world.wilds.flats.weather
  if flats.heat>.25: remark("heat","Stay close to me. There’s shade out here if you know where to walk.")
@@ -386,7 +406,7 @@ func join(dt):
   if away()>9.: return false
   var p=spot()
   if p==null: return false
-  seat={"part":"go","at":p}
+  seat={"part":"go","at":p,"from":actor.position}
  if away()>24.:
   seat={}
   if stage==HOME: place(bedside)
@@ -411,7 +431,7 @@ func join(dt):
    seat.left-=dt
    if seat.left<=0.: seat.part="back"
   "back":
-   if stage!=HOME or walk_to(bedside,dt):
+   if stage!=HOME or walk_to(seat.from,dt):
     seat={}
     actor.stride(dt,0.)
     actor.play("Idle_4",.3)
@@ -445,13 +465,15 @@ func assign(c,it):
  stage=HOME
  path.clear()
  seen=g.elapsed
- if first: speak(["A door, four walls and a neighbour. You have no idea. Thank you."])
+ told.housed=true
+ if first: speak(["A door, four walls and a neighbour. You have no idea. Thank you.","I can’t sit still, though. Put up a kiln near my bed and I’ll make you brick, tile and window glass. Twelve clay, eight ironstone, four Blackstone."])
  return ""
 
 func place(p):
  bedside=p
  refit_on_load=false
  seat={}
+ goal=null
  actor.position=p
  if bed: actor.rotation.y=bed.rot_y
  actor.pace=0.
@@ -471,6 +493,122 @@ func release():
  path.clear()
  if away()>10.: actor.position=regroup(g.pos)
 
+# ---- The Kiln
+
+# Keep each at what was asked for. The one furthest short goes in next.
+func set_target(id,n):
+ targets[id]=clampi(n,0,LIMIT)
+ on_duty=targets.values().any(func(v): return v>0)
+ if not on_duty: progress=0.
+ target=most()
+ glance=0.
+
+func most(): return targets.values().max() if targets else 0
+
+func stop_order():
+ super.stop_order()
+ targets={}
+ hot=false
+
+func kiln(): return g.builder.nearest_piece(bed.pos,Kiln.Model.ID,WALK+.001) if bed else null
+func work_problem(): return "" if kiln() else "Build a Kiln within 12 m of her bed."
+
+func batch(commit=false):
+ sync()
+ if not core or problem!="": return super.batch(commit)
+ if work_problem()!="": return work_problem()
+ if not on_duty: return "Nothing on order."
+ var boxes=g.inventory.network(core.pos)
+ var short_=[]
+ for id in targets:
+  if targets[id]==0: continue
+  product=id
+  var have=count_stock(boxes)
+  if have<targets[id]: short_.append([float(have)/targets[id],id])
+ short_.sort()
+ var first="" if short_ else "Everything you asked for is in store."
+ for row in short_:
+  product=row[1]
+  target=targets[product]
+  var issue=super.batch(commit)
+  if issue=="":
+   target=most()
+   return ""
+  if first=="": first=issue
+ target=most()
+ return first
+
+func production_sound(sound):
+ var rec=kiln()
+ if rec and sound.audible(g,rec.pos): sound.fired(product,rec.pos+Vector3.UP*.8)
+
+# Is she the reason this one is lit? It burns through the night, whoever is minding it.
+func firing(rec): return stage==HOME and hot and is_same(rec,kiln())
+
+func at_kiln(): return stage==HOME and post!=null and actor.position.distance_to(post)<.12
+
+# Someone in the way of the Kiln's door is who you mean
+func speaks():
+ if not actor or stage!=HOME: return false
+ if lines: return away()<5.5
+ var to=actor.position-g.pos
+ to.y=0.
+ return to.length()<2.7 and g.aim.dot(to.normalized())>.95
+
+func working_hours(): return fmod(g.elapsed,g.Clock.DAY)<EVENING
+
+# In front of the mouth, or a step to either side
+func find_post():
+ var rec=kiln()
+ if not rec: return null
+ var turn_=Basis(Vector3.UP,rec.rot_y)
+ for x in [0.,.32,.6]:
+  var p=rec.pos+turn_*Vector3(Kiln.Model.MOUTH.x+x,0,1.36)
+  p.y=floor_at(p+Vector3.UP*.3)
+  if absf(p.y-rec.pos.y)<.45 and fits(p): return p
+ return null
+
+func in_sight(p):
+ var eye=g.cam.position
+ var to=p+Vector3.UP*1.1-eye
+ if to.length()>45.: return false
+ return to.length()<1.5 or (-g.cam.basis.z).dot(to.normalized())>.5 and g.creatures.ray(eye,p+Vector3.UP*1.1).is_empty()
+
+# Days at the Kiln, evenings by her bed. She walks where the way is clear. Round walls and
+# doors she goes while you are not looking.
+func at_home_now(dt):
+ glance-=dt
+ if glance<=0.:
+  glance=2.
+  hot=on_duty and problem=="" and batch()==""
+  var key=[kiln(),g.builder.housing_revision]
+  if key!=post_for:
+   post_for=key
+   post=find_post()
+  var next=post if hot and working_hours() and post!=null else bedside
+  if goal==null or goal.distance_to(next)>.01 or not clear_way:
+   goal=next
+   clear_way=actor.position.distance_to(goal)<14. and walkable(actor.position,goal)
+ if goal==null: return
+ if actor.position.distance_to(goal)>.08:
+  if not arrived or not in_sight(actor.position) and not in_sight(goal):
+   actor.position=goal
+   actor.pace=0.
+   if goal==bedside: actor.rotation.y=bed.rot_y
+  elif clear_way:
+   walk_to(goal,dt)
+   return
+ arrived=true
+ if at_kiln() and speaking<=0.:
+  var rec=kiln()
+  if rec:
+   face(rec.pos+Basis(Vector3.UP,rec.rot_y)*Kiln.Model.MOUTH-actor.position,dt,5.)
+   actor.rate=1.
+   actor.play("Work",.4)
+   return
+ if away()<5.: face(g.pos-actor.position,dt,2.)
+ gesture()
+
 func tick(dt):
  speaking=maxf(0.,speaking-dt)
  if lines and away()>7.: lines=[]
@@ -479,12 +617,10 @@ func tick(dt):
   notice()
   if not join(dt):
    if stage==ESCORT: follow(dt)
-   else:
-    if away()<5.: face(g.pos-actor.position,dt,2.)
-    gesture()
+   else: at_home_now(dt)
  else: camp(dt)
  if actor and (stage<ESCORT or actor.position.distance_squared_to(g.pos)<10000.):
-  actor.pose(dt,g.pos+Vector3.UP*(1.62-g.comfort.drop()) if away()<8. and stage!=FIRING else null)
+  actor.pose(dt,g.pos+Vector3.UP*(1.62-g.comfort.drop()) if away()<8. and stage!=FIRING and (speaking>0. or not at_kiln()) else null)
  var hull=pod()
  if hull: hull.tick(dt,lamp(),stage==FIRING,g)
 
@@ -493,6 +629,7 @@ func serialize():
  var state={"stage":stage,"talks":talks,"talk_day":talk_day,"fire":fire,"told":told.keys(),"seen":seen}
  if stage==HOME:
   state.room=room
+  state.targets=targets.duplicate()
   state.at=[bedside.x,bedside.y,bedside.z]
  return state
 
@@ -509,6 +646,11 @@ func restore(data):
  lines=[]
  speaking=0.
  seat={}
+ goal=null
+ post=null
+ post_for=[]
+ arrived=false
+ glance=0.
  super.restore(null)
  if not g.world.rescued or not data is Dictionary: return
  var s=data.get("stage")
@@ -529,6 +671,12 @@ func restore(data):
   super.restore(data.get("room"))
   if bed and bedside.distance_to(bed.pos)<3.:
    actor.rotation.y=bed.rot_y
+   var saved=data.get("targets")
+   if saved is Dictionary:
+    for id in saved:
+     if Kiln.ITEMS.has(id) and g.records.is_number(saved[id]): targets[id]=clampi(int(saved[id]),0,LIMIT)
+   on_duty=most()>0
+   target=most()
    return
   release()
  else:

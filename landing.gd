@@ -35,8 +35,13 @@ const RECIPES=[
  {"id":"cinder_hatchet","bench":2,"group":"Weapons","name":"Cinder Hatchet","desc":"{Damage} damage, 5 stamina. Quick one-handed chops at close range.","cost":[0,0,0,12,0,0],"parts":{"cinderwood":30,"resin":8},"line":"I see we’ve reached the part of survival where you want something with a better grip."},
  {"id":"breaker_maul","bench":2,"group":"Weapons","name":"Breaker Maul","desc":"{Damage} damage, 16 stamina. A slow two-handed strike with heavy knockback.","cost":[0,0,0,20,0,0],"parts":{"cinderwood":30,"blackstone":45},"line":"I calculated the force of that swing. Please keep it away from the reactor."},
  {"id":"mothers_thorn","bench":2,"group":"Weapons","name":"Mother’s Thorn","desc":"{Damage} damage to everything in front of you, 12 stamina. Two-handed, and it never hits your own animals.","cost":[0,0,0,0,0,0],"parts":{"heart_amber":2,"cinderwood":50,"mycelium_fiber":30},"after":"mother","line":"You took part of her home and put a handle on it. I have no category for this."},
+ {"id":"iron_spear","bench":3,"group":"Weapons","name":"Iron Spear","desc":"{Damage} damage, 8 stamina. A long forged point, and wings to keep what is on it from reaching you.","cost":[0,0,0,0,0,12],"parts":{"iron":20,"cinderwood":30},"line":"Third stick. The point is now longer than my patience. I admit the progress is linear."},
+ {"id":"iron_cleaver","bench":3,"group":"Weapons","name":"Iron Cleaver","desc":"{Damage} damage, 5 stamina. Quick, heavy and one-handed, so a shield fits beside it.","cost":[0,0,0,0,0,12],"parts":{"iron":18,"cinderwood":15},"line":"That is a kitchen implement. Do not tell me what you intend to cook."},
+ {"id":"iron_maul","bench":3,"group":"Weapons","name":"Iron Maul","desc":"{Damage} damage, 18 stamina. Ironstone in iron bands. What it hits goes somewhere else.","cost":[0,0,0,0,0,0],"parts":{"iron":30,"ironstone":36,"cinderwood":20},"line":"You have tied a boulder to a stick. I have checked, and the physics is entirely in your favor."},
+ {"id":"bolt_thrower","bench":3,"group":"Weapons","name":"Bolt Thrower","desc":"{Damage} damage, one iron bolt every 2.2 s. Stays loaded while you move or use something else.","cost":[0,0,0,0,0,0],"parts":{"iron":20,"cinderwood":30,"mycelium_fiber":18},"line":"A machine that stays angry for you until you need it. This may be your species’ defining invention."},
  {"id":"wooden_arrow","group":"Weapons","name":"Wooden Arrows ×12","quantity":12,"desc":"Sharpened timber shafts for the Canopy Bow. {Damage} damage at full draw.","cost":[10,0,0,0,0,0]},
  {"id":"arrow","bench":2,"group":"Weapons","name":"Alloy Arrows ×12","quantity":12,"desc":"Fiber-bound Cinderwood shafts with alloy tips. {Damage} damage at full draw.","cost":[0,0,0,2,0,0],"parts":{"cinderwood":10,"mycelium_fiber":4}},
+ {"id":"iron_bolt","bench":3,"group":"Weapons","name":"Iron Bolts ×12","quantity":12,"desc":"Short, square-pointed bolts. The Bolt Thrower takes nothing else. {Damage} damage.","cost":[0,0,0,0,0,0],"parts":{"iron":3,"cinderwood":10}},
  {"id":"scout_hood","bench":2,"group":"Armor","name":"Scout Hood","desc":"{Armor} armor. 20% slower spore buildup.","cost":[0,0,0,0,0,12],"parts":{"spore_leather":6,"mycelium_fiber":24}},
  {"id":"scout_vest","bench":2,"group":"Armor","name":"Scout Vest","desc":"{Armor} armor. 15% slower spore buildup.","cost":[0,0,0,0,0,24],"parts":{"spore_leather":12,"mycelium_fiber":30}},
  {"id":"scout_legs","bench":2,"group":"Armor","name":"Scout Leggings","desc":"{Armor} armor. 10% slower spore buildup.","cost":[0,0,0,0,0,18],"parts":{"spore_leather":8,"mycelium_fiber":24}},
@@ -47,6 +52,15 @@ const RECIPES=[
  {"id":"amber_legs","bench":2,"group":"Armor","name":"Amberguard Greaves","desc":"{Armor} armor. 6% less knockback.","cost":[0,0,0,12,0,0],"parts":{"hardcap":20,"resin":24}},
  {"id":"amber_boots","bench":2,"group":"Armor","name":"Amberguard Boots","desc":"{Armor} armor. 8% less knockback.","cost":[0,0,0,8,0,0],"parts":{"hardcap":12,"resin":16}},
  {"id":"amber_shield","bench":2,"group":"Armor","name":"Amberguard Shield","desc":"{Armor} armor. {Block strength}% block for {Block cost} stamina. 0.25 s parry window.","cost":[0,0,0,16,0,0],"parts":{"hardcap":24,"resin":24}},
+ {"id":"dune_hood","bench":3,"group":"Armor","name":"Dunewalker Hood","desc":"{Armor} armor. Heat builds 20% slower.","cost":[0,0,0,0,0,12],"parts":{"salt":12,"mycelium_fiber":24},"line":"A wet scarf and some shade. Your ancestors solved this one before they had numbers."},
+ {"id":"dune_vest","bench":3,"group":"Armor","name":"Dunewalker Vest","desc":"{Armor} armor. Heat builds 15% slower.","cost":[0,0,0,0,0,24],"parts":{"salt":24,"mycelium_fiber":36}},
+ {"id":"dune_legs","bench":3,"group":"Armor","name":"Dunewalker Leggings","desc":"{Armor} armor. Heat builds 10% slower.","cost":[0,0,0,0,0,18],"parts":{"salt":18,"mycelium_fiber":24}},
+ {"id":"dune_boots","bench":3,"group":"Armor","name":"Dunewalker Boots","desc":"{Armor} armor. Heat builds 5% slower.","cost":[0,0,0,0,0,12],"parts":{"salt":12,"mycelium_fiber":12}},
+ {"id":"tile_helm","bench":3,"group":"Armor","name":"Tileguard Helm","desc":"{Armor} armor. 8% less lightning damage, 3% less knockback. Heat builds 5% faster.","cost":[0,0,0,0,0,12],"parts":{"iron":8,"roof_tile":16}},
+ {"id":"tile_plate","bench":3,"group":"Armor","name":"Tileguard Plate","desc":"{Armor} armor. 16% less lightning damage, 8% less knockback. Heat builds 10% faster.","cost":[0,0,0,0,0,24],"parts":{"iron":20,"roof_tile":32},"line":"You are wearing a roof. I have looked for the flaw in this, and it is mostly the weight."},
+ {"id":"tile_legs","bench":3,"group":"Armor","name":"Tileguard Greaves","desc":"{Armor} armor. 8% less lightning damage, 6% less knockback. Heat builds 6% faster.","cost":[0,0,0,0,0,18],"parts":{"iron":14,"roof_tile":22}},
+ {"id":"tile_boots","bench":3,"group":"Armor","name":"Tileguard Boots","desc":"{Armor} armor. 8% less lightning damage, 8% less knockback. Heat builds 4% faster.","cost":[0,0,0,0,0,12],"parts":{"iron":8,"roof_tile":14}},
+ {"id":"mirror_shield","bench":3,"group":"Armor","name":"Mirror Shield","desc":"{Armor} armor. {Block strength}% block for {Block cost} stamina. 0.32 s parry window, and what you parry stays dazzled 1 s longer.","cost":[0,0,0,0,0,12],"parts":{"iron":16,"stormglass_pane":6},"line":"You have taken a window into a fight. Let it see itself coming."},
  {"id":"hushcap_pack","bench":2,"group":"Armor","name":"Hushcap Pack","desc":"32 extra pack slots and 200 kg more carrying capacity","cost":[0,0,0,0,0,24],"parts":{"hushcap_crown":2,"spore_leather":12},"line":"You killed two of them and moved in. I have stopped asking what your species considers luggage."},
  {"id":"bandage","group":"Healing","name":"Bandages ×3","quantity":3,"desc":"Heals 40 over 8 seconds.","cost":[0,0,4,0,0,2]}]
 const INTRO=[
@@ -92,6 +106,8 @@ var cap_target=null
 var workbench=preload("res://workbench.gd").new()
 var forge=preload("res://field_forge.gd").new()
 var forge_target=null
+var kiln=preload("res://kiln.gd").new()
+var kiln_target=null
 var elapsed=0.
 var last_day_num=0
 var warmth=100.
@@ -159,6 +175,8 @@ func _ready():
  workbench.setup(self)
  add_child(forge)
  forge.setup(self)
+ add_child(kiln)
+ kiln.setup(self)
  if diagnostic: save_path="user://verify_"+str(OS.get_process_id())+".json"
  touchdown=diagnostic
  if not diagnostic:
@@ -239,6 +257,9 @@ func shut(r):
  var need=r.get("bench",1)
  # Away from a bench nothing can be made anyway, so only a bench you are standing at says no
  if level>0 and level<need: return "Needs a "+builder.bench_model.NAMES[need-1]
+ if r.has("near"):
+  var bench=builder.nearest_piece(pos,"workbench",3.2)
+  if bench and not builder.nearest_piece(bench.pos,r.near,builder.bench_model.NEAR): return "Needs a "+builder.piece_def(r.near).name+" within %d m"%builder.bench_model.NEAR
  return "Beat Old Mother Cap" if r.get("after","")=="mother" and not mother.won else ""
 func shut_text(r):
  var why=shut(r)
@@ -280,6 +301,9 @@ func upgrade_bench():
  var rec=builder.nearest_piece(pos,"workbench",3.2)
  var r=bench_upgrade()
  if not rec or r.is_empty(): return false
+ if shut(r)!="":
+  say(shut_text(r)+".",3.,"WORKBENCH")
+  return false
  if not can_craft(r):
   say(need_text(r),3.,"WORKBENCH")
   return false
@@ -342,6 +366,8 @@ func setup_world(key,revision=BASIN.Layout.VERSION):
  inventory.setup(self)
  world.wilds.cap.wearer=inventory
  forge.first_ingot=false
+ forge.first_iron=false
+ kiln.first_load=false
  food.inventory=inventory
  container_target=null
  add_child(rescue)
@@ -457,6 +483,8 @@ func resume_play():
  workbench.hide()
  forge.hide()
  forge.station=null
+ kiln.hide()
+ kiln.station=null
  mode="play"
  brick_kit()
  if menu: menu.hide()
@@ -761,6 +789,7 @@ func find_target():
  gate_target=null
  cap_target=null
  forge_target=null
+ kiln_target=null
  target=null
  beast=null
  carcass=null
@@ -793,6 +822,12 @@ func find_target():
   forge_target=forge.aimed(self)
   if forge_target:
    prompt=forge.prompt(forge_target,elapsed)
+   return
+ # Someone standing at the Kiln is who you mean
+ if not builder.kilns.is_empty() and not rescue.seven.speaks():
+  kiln_target=kiln.aimed(self)
+  if kiln_target:
+   prompt=kiln.prompt(self,kiln_target)
    return
  prompt=trip.prompt()
  if prompt!="": return
@@ -1120,8 +1155,11 @@ func dismantle_aimed():
   return
  var rec=builder.aim_dismantle
  var d=builder.piece_def(rec.id)
- if rec.id=="forge" and rec.queued+rec.ready>0:
-  say("Finish or cancel the queue and collect the alloy before dismantling.",4.)
+ if forge.WORKS.has(rec.id) and rec.queued+rec.ready>0:
+  say("Finish or cancel the queue and collect the %s before dismantling."%forge.WORKS[rec.id].name,4.)
+  return
+ if rec.id=="kiln" and kiln.busy(rec):
+  say("Finish or cancel the queue and collect the ledge before dismantling.",4.)
   return
  if rec.has("stock") and inventory.used(rec.stock)>0:
   say("Empty "+rec.title+" before dismantling it.",3.)
@@ -1160,6 +1198,10 @@ func interact():
    say("Settlement Core placed. Leave Build Mode and press E at the Core to check its status.",6.)
   elif d.id=="forge":
    say("Leave build mode and aim at the forge. Press E to smelt Capwood ore with timber.",6.)
+  elif d.id=="brick_forge":
+   say("Leave build mode and aim at the Brick Forge. Press E to smelt iron ore with Cinderwood. It keeps working while you are out.",7.)
+  elif d.id=="kiln":
+   say("Leave build mode and aim at the Kiln. Press E to fire a load, or order from Seven at the Core under Production.",7.)
   elif d.id=="workbench":
    say("Workbench ready. Exit build mode (B) and press E at the bench to craft tools, weapons and armor. You can upgrade it there too.",6.)
   elif builder.pieces.size()==1:
@@ -1200,6 +1242,10 @@ func interact():
  if forge_target:
   open_screen("forge")
   forge.open(forge_target)
+  return
+ if kiln_target:
+  open_screen("forge")
+  kiln.open(kiln_target)
   return
  if trip.interact() or rescue.interact():
   find_target()
@@ -1352,11 +1398,13 @@ func _process(delta):
  if mode in ["pack","cook","bench"] and message!=food.LAST_COFFEE: message_time-=delta
  if not diagnostic and mode=="forge":
   forge.tick(self,delta)
+  kiln.tick(self,delta,delta)
   return
  if diagnostic or mode!="play": return
  var dt=min(delta,.06)
  elapsed+=dt
  if not builder.forges.is_empty(): forge.tick(self)
+ if not builder.kilns.is_empty(): kiln.tick(self,dt)
  played+=delta
  move_player(dt,walk_input(),Input.is_key_pressed(KEY_SHIFT))
  rescue.tick(dt)
@@ -1402,6 +1450,7 @@ func save_game():
 
 func persist():
  if not builder.forges.is_empty(): forge.tick(self)
+ if not builder.kilns.is_empty(): kiln.tick(self,0.)
  var cargo=inventory.serialize()
  var taken=[]
  for i in world.nodes.size():
@@ -1421,6 +1470,8 @@ func persist():
  data["flats"]=world.wilds.flats.serialize()
  data["capwood"]=world.wilds.cap.serialize()
  data["first_ingot"]=forge.first_ingot
+ data["first_iron"]=forge.first_iron
+ data["first_load"]=kiln.first_load
  data["strider"]=strider.serialize()
  data["mother"]=mother.serialize()
  data["stormback"]=stormback.serialize()
@@ -1509,6 +1560,8 @@ func load_game():
  trip.restore(data.get("journey"))
  world.wilds.cap.restore(world.wilds,data.get("capwood"),last_day_num)
  forge.first_ingot=data.get("first_ingot",false)==true
+ forge.first_iron=data.get("first_iron",false)==true
+ kiln.first_load=data.get("first_load",false)==true
  recoveries=int(data.recoveries)
  update_camera()
  var spilled=inventory.restore(data.get("inventory"))
@@ -1582,6 +1635,32 @@ func verify():
   assert(save_game())
   await preload("res://test_seven_rescue.gd").new().run(self)
   await preload("res://test_lantern.gd").run(self)
+  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+  get_tree().quit()
+  return
+ if "--armor-only" in OS.get_cmdline_user_args():
+  begin()
+  assert(save_game())
+  preload("res://test_cinder_armor.gd").verify(self)
+  await preload("res://test_flats_armor.gd").new().run(self)
+  await preload("res://test_levels.gd").new().run(self)
+  await preload("res://test_bench.gd").new().run(self)
+  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+  get_tree().quit()
+  return
+ if "--iron-only" in OS.get_cmdline_user_args():
+  begin()
+  assert(save_game())
+  await preload("res://test_brick_forge.gd").new().run(self)
+  await preload("res://test_iron_weapons.gd").new().run(self)
+  await preload("res://test_flats_armor.gd").new().run(self)
+  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+  get_tree().quit()
+  return
+ if "--kiln-only" in OS.get_cmdline_user_args():
+  begin()
+  assert(save_game())
+  await preload("res://test_kiln.gd").new().run(self)
   DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
   get_tree().quit()
   return
@@ -1883,6 +1962,10 @@ func verify():
  await preload("res://test_bodd_home.gd").verify(self)
  await preload("res://test_seven_rescue.gd").new().run(self)
  await preload("res://test_lantern.gd").run(self)
+ await preload("res://test_kiln.gd").new().run(self)
+ await preload("res://test_brick_forge.gd").new().run(self)
+ await preload("res://test_iron_weapons.gd").new().run(self)
+ await preload("res://test_flats_armor.gd").new().run(self)
  # The settlement test ends with an intentionally unplayable Hardcore slot.
  await preload("res://test_cinder_sites.gd").verify(self)
  preload("res://test_settlement.gd").verify(self)

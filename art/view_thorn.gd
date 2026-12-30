@@ -9,8 +9,7 @@ func run():
  stage.camera.projection=Camera3D.PROJECTION_ORTHOGONAL
  stage.actor.rotation=Vector3.ZERO
  stage.dress([])
- stage.pieces.base.hide()
- stage.pieces.titan.hide()
+ for o in stage.actor.get_children(): o.hide()
  var item=preload("res://living_filter.gd").show("mothers_thorn")
  item.basis=Basis.from_euler(Vector3(.05,.25,-.62),EULER_ORDER_XYZ)
  stage.actor.add_child(item)

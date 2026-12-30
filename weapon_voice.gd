@@ -4,6 +4,9 @@ extends Node3D
 # A parry can ring under a counterattack without cutting off animal calls.
 const CLIPS={
  "bow":preload("res://audio/weapons/bow.res"),
+ "bolt":preload("res://audio/weapons/bow.res"),
+ # The claw locking the string back
+ "latch":preload("res://audio/construction/ironclose.res"),
  "sling":preload("res://audio/weapons/sling.res"),
  "stab":preload("res://audio/weapons/spear.res"),
  "hatchet_swing":preload("res://audio/combat/hatchetswing.res"),
@@ -19,7 +22,9 @@ const CLIPS={
  "damage":preload("res://audio/combat/damage.res"),
  "dodge":preload("res://audio/combat/dodge.res")
 }
-const MIX={"bow":.8,"sling":.8,"stab":1.,
+# A heavier string is a deeper one
+const PITCH={"bolt":.74}
+const MIX={"bow":.8,"bolt":.95,"latch":.5,"sling":.8,"stab":1.,
  "hatchet_swing":.61,"hatchet_hit":.88,"maul_swing":.68,"maul_hit":.88,
  "thrust":.59,"miss":.59,"arrow_hit":.92,"stone_hit":.92,
  "block":.76,"parry":.68,"damage":.72,"dodge":.64}
@@ -77,7 +82,7 @@ func play(id,at=null):
  # One exhale is enough when several attackers land blows together.
  if id=="damage" and player.playing: return
  if player.stream!=CLIPS[id]: player.stream=CLIPS[id]
- player.pitch_scale=rng.randf_range(.95,1.06)
+ player.pitch_scale=rng.randf_range(.95,1.06)*PITCH.get(id,1.)
  player.volume_db=linear_to_db(MIX[id]*volume)
  player.play()
  set_process(true)

@@ -7,16 +7,21 @@ const SUIT=["Visor","Cutter mod","Relay"]
 const SLOT={
  "scout_hood":"Head","scout_vest":"Body","scout_legs":"Legs","scout_boots":"Boots","canopy_buckler":"Off hand",
  "amber_helm":"Head","amber_plate":"Body","amber_legs":"Legs","amber_boots":"Boots","amber_shield":"Off hand",
+ "dune_hood":"Head","dune_vest":"Body","dune_legs":"Legs","dune_boots":"Boots",
+ "tile_helm":"Head","tile_plate":"Body","tile_legs":"Legs","tile_boots":"Boots","mirror_shield":"Off hand",
  "cutter_mk2":"Cutter mod","scanner_mk2":"Visor","hide_vest":"Body",
  "hide_cloak":"Cape","field_pack":"Pack","hushcap_pack":"Pack","shell_guard":"Off hand",
  "canopy_bow":"Main hand","alloy_spear":"Main hand","cinder_hatchet":"Main hand","breaker_maul":"Main hand","mothers_thorn":"Main hand",
+ "iron_spear":"Main hand","iron_cleaver":"Main hand","iron_maul":"Main hand","bolt_thrower":"Main hand",
  "spear":"Main hand","sling":"Main hand","capwood_sling":"Main hand","grader":"Main hand"}
-# The bowstring and the maul swing need a completely bare off arm.
-const CLEAR_ARM=["canopy_bow","breaker_maul","mothers_thorn"]
-const TWO_HANDED=["sling","capwood_sling","grader","canopy_bow","breaker_maul","mothers_thorn"]
+# The bowstring, the crossbow and the maul swing need a completely bare off arm.
+const CLEAR_ARM=["canopy_bow","breaker_maul","mothers_thorn","iron_maul","bolt_thrower"]
+const TWO_HANDED=["sling","capwood_sling","grader","canopy_bow","breaker_maul","mothers_thorn","iron_maul","bolt_thrower"]
 # "arrow" is the alloy stack in existing saves.
 # Damage by the level of the bow that shoots them.
 const ARROWS={"wooden_arrow":{"label":"Wooden","min":[6,8,10],"max":[17,22,27]},"arrow":{"label":"Alloy","min":[9,12,15],"max":[25,32,39]}}
+# Weapons that shoot one thing only, and what
+const LOADS={"sling":"stone","capwood_sling":"stone","bolt_thrower":"iron_bolt"}
 const TOP=3
 # What each level changes; everything else about an item stays as STATS has it.
 # The first level of a new area sits between the second and third of the area before,
@@ -26,9 +31,14 @@ const LEVELS={
  "alloy_spear":{"Damage":[22,29,36]},"capwood_sling":{"Damage":[14,18,22]},
  "cinder_hatchet":{"Damage":[17,22,27]},"breaker_maul":{"Damage":[43,55,67]},
  "canopy_bow":{"Damage":ARROWS.arrow.max},"mothers_thorn":{"Damage":[26,34,42]},
+ "iron_spear":{"Damage":[32,41,50]},"iron_cleaver":{"Damage":[24,31,38]},
+ "iron_maul":{"Damage":[61,77,93]},"bolt_thrower":{"Damage":[60,75,90]},
  "hide_vest":{"Armor":[5,7,9]},"hide_cloak":{"Cold protection":[40,50,60]},
  "scout_hood":{"Armor":[1,2,3]},"scout_vest":{"Armor":[8,10,12]},"scout_legs":{"Armor":[2,3,4]},"scout_boots":{"Armor":[1,2,3]},
  "amber_helm":{"Armor":[2,3,4]},"amber_plate":{"Armor":[8,11,14]},"amber_legs":{"Armor":[2,3,4]},"amber_boots":{"Armor":[1,2,3]},
+ "dune_hood":{"Armor":[2,3,4]},"dune_vest":{"Armor":[11,14,17]},"dune_legs":{"Armor":[4,5,6]},"dune_boots":{"Armor":[2,4,5]},
+ "tile_helm":{"Armor":[4,5,6]},"tile_plate":{"Armor":[12,15,18]},"tile_legs":{"Armor":[4,5,6]},"tile_boots":{"Armor":[3,4,5]},
+ "mirror_shield":{"Armor":[1,2,3],"Block strength":[93,94,95],"Block cost":[5,4,3]},
  "shell_guard":{"Block strength":[90,91,92],"Block cost":[5,4,3]},
  "canopy_buckler":{"Block strength":[85,86,87],"Block cost":[4,3,2]},
  "amber_shield":{"Armor":[1,2,3],"Block strength":[95,96,97],"Block cost":[6,5,4]}}
@@ -43,11 +53,26 @@ const STATS={
  "amber_legs":{"Armor":2,"Knockback resist":6},
  "amber_boots":{"Armor":1,"Knockback resist":8},
  "amber_shield":{"Armor":1,"Block strength":95,"Block cost":6,"Parry window":0.25},
+ # Heat builds this much slower, and under tile, faster
+ "dune_hood":{"Armor":2,"Heat resistance":20},
+ "dune_vest":{"Armor":11,"Heat resistance":15},
+ "dune_legs":{"Armor":4,"Heat resistance":10},
+ "dune_boots":{"Armor":2,"Heat resistance":5},
+ "tile_helm":{"Armor":4,"Knockback resist":3,"Lightning resistance":8,"Heat resistance":-5},
+ "tile_plate":{"Armor":12,"Knockback resist":8,"Lightning resistance":16,"Heat resistance":-10},
+ "tile_legs":{"Armor":4,"Knockback resist":6,"Lightning resistance":8,"Heat resistance":-6},
+ "tile_boots":{"Armor":3,"Knockback resist":8,"Lightning resistance":8,"Heat resistance":-4},
+ # Whatever it parries is dazzled, and stays open this much longer
+ "mirror_shield":{"Armor":1,"Block strength":93,"Block cost":5,"Parry window":.32,"Dazzle":1.},
  "canopy_bow":{"Damage":ARROWS.arrow.max[0],"Stamina cost":7,"Attack delay":.48},
  "alloy_spear":{"Damage":22,"Stamina cost":8,"Attack delay":.62},
  "cinder_hatchet":{"Damage":17,"Stamina cost":5,"Attack delay":.4},
  "breaker_maul":{"Damage":43,"Stamina cost":16,"Attack delay":1.1},
  "mothers_thorn":{"Damage":26,"Stamina cost":12,"Attack delay":.85},
+ "iron_spear":{"Damage":32,"Stamina cost":8,"Attack delay":.62},
+ "iron_cleaver":{"Damage":24,"Stamina cost":5,"Attack delay":.4},
+ "iron_maul":{"Damage":61,"Stamina cost":18,"Attack delay":1.1},
+ "bolt_thrower":{"Damage":60,"Stamina cost":8,"Attack delay":2.2},
  "hide_vest":{"Armor":5,"Cold protection":25},
  "hide_cloak":{"Cold protection":40},
  "scanner_mk2":{"Scan range":55},
@@ -63,7 +88,7 @@ const STATS={
 # Values on an unmodified suit, used when comparing against an empty slot.
 const BASE={"Scan range":32,"Pack slots":24,"Carry limit":300,"Gather speed":1,
  "Block strength":75,"Block cost":10,"Parry window":.25}
-const UNITS={"Parry window":" s","Spore resistance":"%","Knockback resist":"%","Cold protection":"%","Block strength":"%",
+const UNITS={"Parry window":" s","Spore resistance":"%","Knockback resist":"%","Cold protection":"%","Block strength":"%","Heat resistance":"%","Lightning resistance":"%","Dazzle":" s",
  "Scan range":" m","Carry limit":" kg","Weight":" kg","Gather speed":"x","Attack delay":" s"}
 const LOWER=["Weight","Block cost","Stamina cost","Attack delay"]
 

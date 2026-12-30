@@ -470,7 +470,7 @@ func finish_drag(src,dst):
   var id=stack(src)[0]
   var slot=dst[1] if dst[0]=="equip" else ("Ammo" if dst[0]=="ammo" else Gear.slot(dst[1]))
   if slot=="Ammo":
-   if inv.worn("Ammo")=="stone": notify("The sling uses stone straight from your pack.")
+   if inv.worn("Ammo") in Gear.LOADS.values(): notify("The sling uses stone straight from your pack." if inv.worn("Ammo")=="stone" else "The Bolt Thrower loads iron bolts straight from your pack.")
    elif src[0]=="pack" and id in Gear.ARROWS: choose_arrow(id)
    else: notify("Drag wooden or alloy arrows here.")
   elif not inv.accepts_gear(slot,id):
@@ -587,7 +587,7 @@ func choose_arrow(id):
  if not inv.select_arrow(id):
   notify("Craft more at the workbench or take some from storage.")
   return
- selected=["ammo",id] if tab in [0,4] and not box and inv.worn("Ammo")!="stone" else []
+ selected=["ammo",id] if tab in [0,4] and not box and inv.worn("Ammo") not in Gear.LOADS.values() else []
  save(Gear.ARROWS[id].label+" arrows selected for the Canopy Bow")
 
 # Food, drink and healing go down on one click. With a chest open a click only picks them out,
@@ -1021,7 +1021,7 @@ func equipment():
  var s=stack(selected)
  var focus=stack(pressed) if dragging else s
  var highlight=Gear.slot(focus[0]) if focus else ""
- if focus and focus[0] in Gear.ARROWS and inv.worn("Ammo")!="stone": highlight="Ammo"
+ if focus and focus[0] in Gear.ARROWS and inv.worn("Ammo") not in Gear.LOADS.values(): highlight="Ammo"
  var choosing=selected and selected[0]=="ammo" and selected[1] in Gear.ARROWS
  var labels=Gear.WORN+Gear.HANDS+Gear.SUIT
  for i in labels.size():
@@ -1036,7 +1036,7 @@ func equipment():
    if slot=="Ammo": ref=["ammo",id]
   regions.append([r,ref])
   var lit=slot==highlight or (r.has_point(pointer) and not dragging)
-  var switchable=slot=="Ammo" and id!="stone"
+  var switchable=slot=="Ammo" and id not in Gear.LOADS.values()
   if switchable and choosing: lit=true
   var border=ICE if lit else EDGE
   if busy and lit: border=GOLD
@@ -1089,8 +1089,8 @@ func summary():
   var f=g.combat
   readout([["Damage reduction","%d%%"%f.damage_reduction()],
    ["Spore resistance","%d%%"%roundi(100*g.world.wilds.cap.spore_resistance())],
-   ["Knockback resistance","%d%%"%Gear.bonus(inv,"Knockback resist")],
-   ["Cold resistance",cold_rating()],["Block strength","%d%%"%f.block_strength()],
+   ["Knockback   /   lightning","%d%%   /   %d%%"%[Gear.bonus(inv,"Knockback resist"),Gear.bonus(inv,"Lightning resistance")]],
+   ["Cold   /   heat",weathering()],["Block strength","%d%%"%f.block_strength()],
    ["Block cost","%d stamina"%f.block_cost()],["Parry window","%.2f s"%f.parry_window()]],444)
   txt(751,650,"Shield unavailable with this weapon." if inv.off_hand_busy() else "Select gear in your pack to compare.",16,DIM)
   return
@@ -1106,6 +1106,8 @@ func summary():
 func cold_rating():
  return "%d%%"%roundi(100*(1.-(1.-g.food.cold_resist())*g.cold_mult()))
 
+func weathering(): return cold_rating()+"   /   %d%%"%Gear.bonus(inv,"Heat resistance")
+
 func readout(rows,y):
  for i in rows.size():
   if i%2==0: panel(Rect2(748,y+i*29-19,460,27),TILE)
@@ -1120,7 +1122,7 @@ func comparison(id):
  if id in Gear.TWO_HANDED: tag(750,444,"TWO HANDS",GOLD)
  if id in Gear.CLEAR_ARM and inv.worn("Off hand")!="": tag(750,468,"Stows shield",GOLD)
  elif id=="canopy_bow": tag(750,468,Gear.ARROWS[inv.arrow_type()].label+" arrows",DIM)
- elif id in ["sling","capwood_sling"]: tag(750,468,"Uses stone",DIM)
+ elif Gear.LOADS.has(id): tag(750,468,"Uses stone" if Gear.LOADS[id]=="stone" else "Uses iron bolts",DIM)
  for col in 2:
   var item=current if col==0 else id
   var x=993+col*150
@@ -1181,7 +1183,7 @@ func character():
  var rows=[["Health","%d / %d"%[g.combat.health,g.combat.max_health()]],["Stamina","%d / %d"%[g.stamina,g.food.max_stamina()]],
   ["Health recovery","%.2f / s"%g.combat.recovering()],
   ["Stamina recovery","%.1f / s"%(15.*g.food.stamina_recovery()*g.world.wilds.cap.recovery())],
-  ["Spore exposure","%d%%"%roundi(100*g.world.wilds.cap.exposure)],["Cold resistance",cold_rating()],
+  ["Spore exposure","%d%%"%roundi(100*g.world.wilds.cap.exposure)],["Cold   /   heat resistance",weathering()],
   ["Damage reduction","%d%%"%g.combat.damage_reduction()],["Block stamina","%d"%g.combat.block_cost()],
   ["Scan range","%d m"%g.scan_range()],["Carry limit","%d kg"%inv.max_kg()]]
  readout(rows,163)

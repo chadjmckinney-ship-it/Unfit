@@ -101,7 +101,7 @@ func contact_sheet(labels,title):
  print(title," ",error_string(sheet.save_png(dest.path_join(title+".png"))))
 
 func spears():
- for i in [1,fight.ALLOY_SPEAR]:
+ for i in fight.SPEARS:
   var id=fight.WEAPONS[i].id
   fight.held=i
   for j in 40: fight.pose(1./60.)
@@ -176,6 +176,7 @@ func wrists():
    for frame in 41:
     if pose=="attack":
      if i==fight.BOW: fight.tension=frame/40.
+     elif i==fight.BOLT_THROWER: fight.wind=fight.Thrower.LOAD*(1.-frame/40.)
      elif i==0:
       g.gear.cutter_mk2=true
       g.beam.show()
@@ -187,7 +188,7 @@ func wrists():
     fight.blocking=pose=="block"
     if fight.blocking: fight.tension=0.
     fight.pose(1./60.)
-    if i in [1,fight.ALLOY_SPEAR]:
+    if i in fight.SPEARS:
      var shaft=fight.models[i].transform
      assert(a.arms.r.grip_point.is_equal_approx(shaft*Vector3(0,0,.20)))
      if pose in ["idle","attack"]:
@@ -201,7 +202,7 @@ func wrists():
       assert(thumb.z<hand.grip_point.z-.09)
       assert(thumb.x<hand.grip_point.x and thumb.y>hand.grip_point.y)
      if pose=="attack" and frame==17:
-      var length_m=1.43 if i==fight.ALLOY_SPEAR else 1.415
+      var length_m=fight.SPEARS[i]
       var point=fight.view.transform*(shaft*(Vector3.FORWARD*length_m))
       var target=Vector3(.07,-.17,-1.02)+Basis(Vector3.RIGHT,.05)*(Vector3.FORWARD*length_m)
       assert(point.distance_to(target)<.003) # Only idle breathing moves the tip.
@@ -211,8 +212,9 @@ func wrists():
       var span=fight.view.basis*(a.arms.r.grip_point-a.arms.l.grip_point)
       assert(absf(span.length()-.70)<.0001 and span.x>=a.RIGHT.x-a.LEFT.x)
     var angle=Vector2(a.bent.l if a.arms.l.visible else 0.,a.bent.r if a.arms.r.visible else 0.)
-    # Hands locked on the maul cannot turn on its handle, so its wrists hinge further than the rest.
-    var stop=rad_to_deg(a.HINGE)+.1 if i==fight.MAUL else 17.1
+    # Hands locked on a maul cannot turn on its handle, so its wrists hinge further than the rest.
+    # So does the hand that hauls back the crossbow's string.
+    var stop=rad_to_deg(a.HINGE)+.1 if i in fight.MAULS or i==fight.BOLT_THROWER else 17.1
     assert(angle.is_finite() and angle.x<stop and angle.y<stop)
     if i==2: assert(angle.length()<.01)
     assert(a.band.visible==a.arms.l.visible)

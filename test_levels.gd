@@ -35,7 +35,7 @@ func run(game):
  inv.slots=inv.empty(inv.capacity())
  g.mother.won=true
  var rec=g.builder.place_piece("workbench",g.pos+Vector3.FORWARD*1.6,0.)
- g.builder.set_bench(rec,2)
+ g.builder.set_bench(rec,3)
  every()
  screen()
  bow()
@@ -51,7 +51,9 @@ func numbers():
    var way=-1 if key in Gear.LOWER else 1
    assert(v.size()==3 and v[0]==Gear.STATS[id][key] and (v[1]-v[0])*way>0 and (v[2]-v[1])*way>0,id+" "+key)
  # A new area starts between the old second and third, and its second beats the old third
- for pair in [["spear","alloy_spear","Damage"],["sling","capwood_sling","Damage"],["hide_vest","scout_vest","Armor"],["hide_vest","amber_plate","Armor"]]:
+ for pair in [["spear","alloy_spear","Damage"],["sling","capwood_sling","Damage"],["hide_vest","scout_vest","Armor"],["hide_vest","amber_plate","Armor"],
+  ["alloy_spear","iron_spear","Damage"],["cinder_hatchet","iron_cleaver","Damage"],["breaker_maul","iron_maul","Damage"],
+  ["scout_vest","dune_vest","Armor"],["amber_plate","tile_plate","Armor"]]:
   var a=Gear.LEVELS[pair[0]][pair[2]]
   var b=Gear.LEVELS[pair[1]][pair[2]]
   assert(b[0]>a[1] and b[0]<a[2] and b[1]>a[2],str(pair))
@@ -69,12 +71,16 @@ func numbers():
  var amber=["amber_helm","amber_plate","amber_legs","amber_boots","amber_shield"]
  assert([1,2,3].map(func(n): return Gear.protection(sums.call(scout,n)))==[12,17,22],str([1,2,3].map(func(n): return Gear.protection(sums.call(scout,n)))))
  assert([1,2,3].map(func(n): return Gear.protection(sums.call(amber,n)))==[14,21,28],str([1,2,3].map(func(n): return Gear.protection(sums.call(amber,n)))))
+ var dune=["dune_hood","dune_vest","dune_legs","dune_boots"]
+ var tile=["tile_helm","tile_plate","tile_legs","tile_boots","mirror_shield"]
+ assert([1,2,3].map(func(n): return Gear.protection(sums.call(dune,n)))==[19,26,32],str([1,2,3].map(func(n): return Gear.protection(sums.call(dune,n)))))
+ assert([1,2,3].map(func(n): return Gear.protection(sums.call(tile,n)))==[24,31,38],str([1,2,3].map(func(n): return Gear.protection(sums.call(tile,n)))))
  for id in Gear.LEVELS:
   assert(Gear.stat(id,"Block strength",3,0)<98)
  # Carried on at this pace, the tenth biome's best set still lets four hits in ten through
  assert(Gear.protection(28+8*10)<60)
  # Tools, packs and arrows have no levels
- for id in ["cutter_mk2","scanner_mk2","grader","field_pack","hushcap_pack","wooden_arrow","arrow","respirator"]: assert(not Gear.LEVELS.has(id))
+ for id in ["cutter_mk2","scanner_mk2","grader","field_pack","hushcap_pack","wooden_arrow","arrow","iron_bolt","respirator"]: assert(not Gear.LEVELS.has(id))
  print("PASS Level numbers: every step helps, areas overlap as planned, armor stops short of 70%")
 
 # Make each one, take it to the top, and pay exactly what the rule says

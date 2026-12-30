@@ -354,7 +354,7 @@ func sweep(c,way,d,dt):
    "blocked": g.combat.shove=h.flat(across+way*.6)*6.
    "parried":
     c.state="stagger"
-    c.t=OPENED
+    c.t=OPENED+g.combat.dazzle()
     c.since=0.
     c.slot=0
     shake(c,.03)

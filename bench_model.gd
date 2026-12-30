@@ -2,9 +2,12 @@ extends RefCounted
 # The workbench at each of its three levels. art/benches.gd carves them into models/bench_1.res to bench_3.res.
 const SurfaceCollision=preload("res://surface_collision.gd")
 const NAMES=["Field bench","Capwood bench","Fired bench"]
-# What the next level up costs, by the level it takes you to. The Fired bench waits for the Glass Flats.
+# What the next level up costs, by the level it takes you to, and what has to stand near it.
 const NEXT={2:{"id":"bench_2","group":"Bench","name":"Capwood bench","desc":"Makes Capwood weapons, shields, armor and alloy arrows, and takes them up in level.","cost":[0,0,0,8,0,0],
- "parts":{"cinderwood":45,"blackstone":30},"line":"You have built a better table to build better things to hit things with. I see the pattern now."}}
+ "parts":{"cinderwood":45,"blackstone":30},"line":"You have built a better table to build better things to hit things with. I see the pattern now."},
+ 3:{"id":"bench_3","group":"Bench","name":"Fired bench","desc":"Makes the iron weapons of the Glass Flats, and takes them up in level. A Brick Forge has to stand within 12 m of it.","cost":[0,0,0,0,0,0],
+ "parts":{"brick":40,"iron":12,"stormglass_pane":4},"near":"brick_forge","line":"Brick, iron and glass. You are three bad decisions away from a village."}}
+const NEAR=12.
 # Where MARA's slate sits: middle of its foot, turn, width and height of the picture
 const SLATE=[[Vector3(.38,.932,-.055),-.16],[Vector3(.50,.932,-.085),-.20],[Vector3(.275,.932,-.030),-.16]]
 const LAMPS=[null,Vector3(.80,1.33,-.16),null]

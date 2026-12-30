@@ -42,11 +42,12 @@ static func placement(d):
   if id.begins_with("outpost_") or id.begins_with("pen_outpost_"): return "Brace"
   if id in ["stairs","floor","plank_wall","plank_half_wall","gable","slope_wall","slope_wall_r"]: return "Plank"
   return "Log"
+ if id in ["kiln","brick_forge"]: return "Stone"
  if d.cat=="station" and id not in ["bed","outpost_bed","workbench","juice_press"]: return "Station"
  return "Furniture"
 
 static func removal(d):
- if d.id in ["waystone_field","waystone_pad","outpost_hearth","forge"]: return "PullStone"
+ if d.id in ["waystone_field","waystone_pad","outpost_hearth","forge","kiln","brick_forge"]: return "PullStone"
  if d.id in ["large_chest","outpost_cabinet","outpost_rack","outpost_bin"]: return "PullIron"
  match placement(d):
   "Stone": return "PullStone"

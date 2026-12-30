@@ -10,7 +10,7 @@ const LOOKS=[[Surfaces.BARK,Vector2(7.,1.9),.55,.115],[Surfaces.BASALT,Vector2(3
 # Shoulders, in camera space
 const RIGHT=Vector3(.36,-.60,.10)
 const LEFT=Vector3(-.32,-.60,.06)
-# Both spear models point down -Z. Keep the hands 70 cm apart on the wraps.
+# Every spear points down -Z. Keep the hands 70 cm apart on the wraps.
 const REAR_GRIP=Vector3(0,0,.20)
 const FRONT_GRIP=Vector3(0,0,-.50)
 # A shallow angle leaves 69.5 cm across the 68 cm shoulder line.
@@ -31,9 +31,8 @@ var supporting=false
 var slings={}
 var bent={}
 var better
-const Guards=preload("res://models/cinder_shields.res")
+const Figure=preload("res://armor_preview.gd")
 var shell
-var guard_paint=ShaderMaterial.new()
 var current_guard=""
 var guard=0.
 # The two halves of raising the spear to block
@@ -50,12 +49,8 @@ var struck=Vector3(0,0,-3.)
 func show_guard(id):
  if current_guard==id: return
  current_guard=id
- if id=="shell_guard":
-  shell.mesh=preload("res://models/shell_guard.res")
-  shell.material_override=preload("res://beast.gd").coat("shell_guard",false)
- else:
-  shell.mesh=Guards.get_meta(id)
-  shell.material_override=guard_paint
+ shell.mesh=load("res://models/wear_%s.res"%id)
+ shell.material_override=Figure.fabric(shell.mesh)
 
 static func look(kind):
  if looks.is_empty():
@@ -85,7 +80,6 @@ func setup(combat):
   c.view.add_child(arms[s])
  c.view.add_child(band)
  shell=MeshInstance3D.new()
- guard_paint.shader=preload("res://cinder_armor.gdshader")
  c.view.add_child(shell)
  # Broaden the cutter housing and lengthen its handle. Keep the nozzle
  # at the same depth so the beam still meets the muzzle.
@@ -176,6 +170,8 @@ func hold(side,on,at=Transform3D(),key="shaft",straight=false,elbow=Vector3.ZERO
  arm.visible=on
  if side=="l":
   band.visible=on
+  # Loaded when it is put on, not the first time it comes up
+  if c.guard_active(): show_guard(c.shield_id())
   shell.visible=on and c.guard_active() and not supporting
  if not on: return
  var to_view=c.view.transform.affine_inverse()
@@ -194,13 +190,10 @@ func hold(side,on,at=Transform3D(),key="shaft",straight=false,elbow=Vector3.ZERO
   band.transform=frame*Transform3D(Basis(Vector3.BACK,atan2(-up.x,up.y)),Vector3.ZERO)
   band.update_link(c.g)
   if shell.visible:
-   show_guard(c.shield_id())
    var out=frame.basis.inverse()*(to_view.basis*Vector3(-.25,.45,-1.))
    var turn=Basis(Vector3.BACK,atan2(-out.x,out.y))
-   if current_guard=="shell_guard":
-    shell.transform=frame*Transform3D(turn.scaled_local(Vector3(1.98,1.98,.79)),Vector3(0,0,.087))
-   else:
-    shell.transform=frame*Transform3D(turn,turn*Vector3(0,.122,.074))
+   # Its top goes up, and on a raised arm up is toward the hand, so it turns about its middle
+   shell.transform=frame*Transform3D(turn,turn*Vector3(0,.122,.074))*Transform3D(Basis(Vector3.UP,PI),Vector3(0,0,.23))
 
 func shift(node,p,turn=Vector3.ZERO):
  node.position=p
@@ -254,7 +247,7 @@ func follow(dt):
    var up=smoothstep(0.,1.,guard) if c.guard_active() else 0.
    var fist=grip(to*REST.lerp(Vector3(-.045,-.17,-.52),up),to.basis*Vector3(-.13,1.,.1),to.basis*Vector3(-1.,-.3,.45))
    hold("l",shown and up>0.,fist,"guard",false,to.basis*Vector3(-.02,.36,-.22)*up)
-  1,c.ALLOY_SPEAR:
+  1,c.ALLOY_SPEAR,c.IRON_SPEAR:
    # The arm leads the spear, so the wrist stays straight. The hand is locked on the rear
    # wrap and only comes square to the shaft as it goes across his body on guard.
    var up=smoothstep(0.,1.,guard)
@@ -305,8 +298,8 @@ func follow(dt):
    var fist=grip(Vector3(0,0,-.36),Vector3.FORWARD,Vector3(-.90,-.43,0.))
    fist.basis=fist.basis.rotated(fist.basis.x,Titan.SLANT)
    hold("l",shown,m.transform*fist,"carry",false,Vector3(.25,-.40,0.))
-  c.HATCHET,c.MAUL:
-   if i==c.MAUL:
+  c.HATCHET,c.MAUL,c.IRON_CLEAVER,c.IRON_MAUL:
+   if i in c.MAULS:
     # Right hand under the head, left hand on the end of the handle, both locked on it.
     # The hands stay well apart. The right one slides a little way down as the maul comes down.
     # His shoulders turn under the view with his body.
@@ -325,6 +318,7 @@ func follow(dt):
    var ease=Vector3(0.,-.25,.05)*(1.-c.cocked)
    hold("r",shown,haft_grip(Vector3(0,.44,0),c.cocked,SNATH,"snath"),"snath",false,ease+swung(RIGHT,c.turned),0.,HINGE,c.cocked)
    hold("l",shown,haft_grip(Vector3.ZERO,c.cocked,-SNATH,"butt"),"butt",false,ease+swung(LEFT,c.turned),0.,HINGE,c.cocked)
+  c.BOLT_THROWER: c.thrower.follow(self,c,shown)
   c.BOW:
    var ready=c.arrows()>0 and c.cooldown<.19 and not c.blocking
    var nock=forged.bend(c.tension,ready,g.inventory.arrow_type())

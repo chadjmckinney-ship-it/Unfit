@@ -255,6 +255,19 @@ static func verify(g):
   if not climate.in_shadow(g): break
  g.climate(13.)
  assert(not climate.cooling and climate.heat>.5 and climate.recovery()<1.)
+ # Dunewalker halves how fast it builds, and tile makes it worse
+ var wore=g.gear.duplicate()
+ var gained=[]
+ for set_ in [[],["dune_hood","dune_vest","dune_legs","dune_boots"],["tile_helm","tile_plate","tile_legs","tile_boots"]]:
+  for id in ["dune_hood","dune_vest","dune_legs","dune_boots","tile_helm","tile_plate","tile_legs","tile_boots"]: g.gear.erase(id)
+  for id in set_: g.gear[id]=true
+  g.inventory.publish()
+  climate.heat=.2
+  g.climate(3.)
+  gained.append(climate.heat-.2)
+ assert(gained[0]>0. and is_equal_approx(gained[1]/gained[0],.5) and is_equal_approx(gained[2]/gained[0],1.25),str(gained))
+ g.gear=wore
+ g.inventory.publish()
  g.food.drinks={"juice":200.}
  g.climate(13.)
  assert(climate.heat<.01)

@@ -41,7 +41,9 @@ func levels():
  # Bodd's rescue never waits for a better bench
  for id in ["cutter_mk2","scanner_mk2","grader","spear","sling","hide_vest","hide_cloak","shell_guard","field_pack","wooden_arrow","respirator"]:
   assert(g.shut(g.RECIPES[ids.find(id)])=="",id)
- var higher=g.RECIPES.filter(func(r): return r.get("bench",1)>1)
+ var higher=g.RECIPES.filter(func(r): return r.get("bench",1)==2)
+ var iron=g.RECIPES.filter(func(r): return r.get("bench",1)==3)
+ assert(iron.map(func(r): return r.id)==["iron_spear","iron_cleaver","iron_maul","bolt_thrower","iron_bolt","dune_hood","dune_vest","dune_legs","dune_boots","tile_helm","tile_plate","tile_legs","tile_boots","mirror_shield"])
  assert(higher.size()==18,str(higher.size()))
  pack([["cinderwood",50],["blackstone",50],["resin",60],["glowcap",5],["hull_alloy",40],["hide",40],["mycelium_fiber",30],["hardcap",30],["spore_leather",30]])
  for r in higher:
@@ -62,10 +64,11 @@ func levels():
  assert(w.action.disabled and not w.craft() and not g.upgrade_bench() and rec.level==1 and has("cinderwood")==50)
  g.inventory.give("blackstone",25)
  w.refresh()
- assert(w.craft() and rec.level==2 and not w.improving and not w.upgrade_button.visible)
+ assert(w.craft() and rec.level==2 and not w.improving and w.upgrade_button.visible)
  assert(has("cinderwood")==5 and has("blackstone")==20 and has("resin")==60 and has("glowcap")==5 and has("hull_alloy")==32)
- assert(g.bench_upgrade().is_empty() and not g.upgrade_bench())
+ assert(g.bench_upgrade().id=="bench_3" and not g.upgrade_bench() and rec.level==2)
  for r in higher: assert(not g.shut(r).begins_with("Needs"),r.id)
+ for r in iron: assert(g.shut(r)=="Needs a Fired bench",r.id)
  g.resume_play()
  # Two reloads keep it, and taking it down gives back everything that went in
  for i in 2: rec=reload()
@@ -84,7 +87,7 @@ func levels():
  print("PASS Workbench levels: shut recipes, upgrade, refund, two reloads and benches from older saves")
 
 func solid():
- for level in [1,2]:
+ for level in [1,2,3]:
   var rec=b.place_piece("workbench",g.pos+Vector3.FORWARD*1.6,0.)
   b.set_bench(rec,level)
   assert(rec.body.get_child_count()==1 and rec.body.get_child(0).shape==b.bench_model.solid(level) and rec.node.find_children("Bench","MeshInstance3D",false,false).size()==1)

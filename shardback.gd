@@ -311,7 +311,7 @@ func roll(c,to,d,dt):
   var met=g.combat.take(HIT,c.position)
   if int(g.elapsed/h.Clock.DAY)!=today: return # you went down, and the day was cleared
   match met:
-   "parried": flip(c,FLIPPED)
+   "parried": flip(c,FLIPPED+g.combat.dazzle())
    "blocked": flip(c,KNOCKED)
    "hit":
     g.combat.shove=c.goal*8.

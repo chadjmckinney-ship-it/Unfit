@@ -851,7 +851,7 @@ func run_grimmaw(c,dt,night):
       c.push=flat(c.position-g.pos)*8.
       if not wear(c,PARRIED):
        c.state="stagger"
-       c.t=1.7
+       c.t=1.7+g.combat.dazzle()
       return
      if int(g.elapsed/Clock.DAY)!=day_was: return # the player went down and the night was cleared
    if c.t<=0.:

@@ -59,10 +59,20 @@ func readable(d):
   if not piece.get("title","") is String: return false
   if piece.id in Inventory.STORAGE:
    if not piece.get("title","") is String or not Inventory.valid_slots(piece.get("stock"),Inventory.STORAGE[piece.id],piece.id): return false
-  if piece.id=="forge":
+  if preload("res://field_forge.gd").WORKS.has(piece.id):
    if not numbers([piece.get("queued"),piece.get("ready"),piece.get("due")]): return false
    if piece.queued<0 or piece.queued!=floor(piece.queued) or piece.ready<0 or piece.ready!=floor(piece.ready): return false
    if piece.queued+piece.ready>preload("res://field_forge.gd").LIMIT or piece.due<0: return false
+  if piece.id=="kiln":
+   var Kiln=preload("res://kiln.gd")
+   if not is_number(piece.get("due")) or piece.due<0 or not piece.get("queue") is Array or not piece.get("ready") is Dictionary: return false
+   var loads=piece.queue.size()
+   for id in piece.queue:
+    if not id is String or not Kiln.ITEMS.has(id): return false
+   for id in piece.ready:
+    if not Kiln.ITEMS.has(id) or not is_number(piece.ready[id]) or piece.ready[id]<=0 or fmod(piece.ready[id],Kiln.ITEMS[id].make)!=0.: return false
+    loads+=int(piece.ready[id])/Kiln.ITEMS[id].make
+   if loads>Kiln.LIMIT: return false
   if piece.id=="core":
    var tier=piece.get("tier",0)
    if not is_number(tier) or tier!=floor(tier) or tier<0 or tier>3: return false

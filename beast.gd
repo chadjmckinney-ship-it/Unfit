@@ -3,7 +3,7 @@ extends Node3D
 # The game keeps turning its plain hip, head and tail nodes; follow() copies those onto the
 # skeleton and adds what they can't do: knees, hocks, paws, jaw and breathing.
 
-const MODELS={"shardback":preload("res://models/shardback.res"),"shardback_ball":preload("res://models/shardback_ball.res"),"shell_guard":preload("res://models/shell_guard.res"),"grimmaw":preload("res://models/grimmaw.res"),"fleetling":preload("res://models/fleetling.res"),"strider":preload("res://models/strider.res"),"strider_bones":preload("res://models/strider_bones.res"),"relay":preload("res://models/relay.res")}
+const MODELS={"shardback":preload("res://models/shardback.res"),"shardback_ball":preload("res://models/shardback_ball.res"),"grimmaw":preload("res://models/grimmaw.res"),"fleetling":preload("res://models/fleetling.res"),"strider":preload("res://models/strider.res"),"strider_bones":preload("res://models/strider_bones.res"),"relay":preload("res://models/relay.res")}
 # How each one moves. Pairs are walk then run. toe runs from the last leg joint to the ball of the foot, front then hind.
 const WAYS={
  "grimmaw":{"toe":[Vector3(0,-.16,-.115),Vector3(0,-.33,-.155)],"runs":[2.9,6.],"stride":[1.15,2.5],"trot":0.,"top":6.5,"duty":[.62,.3],"lift":[.17,.3,.24],"bounce":.05,"pitch":.09,"arch":.13,"gallop":[.5,0.,.62,.12],"lie":{"f":[-.22,1.3,-1.08],"h":[1.07,-1.53,.46]}},

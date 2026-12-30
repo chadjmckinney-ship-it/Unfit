@@ -1,6 +1,8 @@
 extends RefCounted
+# The weapons of the Capwood, and the iron ones of the Glass Flats.
 # Local +Y points from the lower grip to the business end on every tool.
 const PARTS=preload("res://models/cinder_weapons.res")
+const IRON=preload("res://models/iron_weapons.res")
 const Arms=preload("res://arms.gd")
 const TIP=Vector3(0,.627,.158)
 const LENGTH=.846
@@ -11,7 +13,8 @@ static func aim(): return Vector3(.017,.038,-1).normalized()
 
 static func mount(parent,id):
  var o=MeshInstance3D.new()
- o.mesh=PARTS.get_meta("parts")[id]
+ var parts=PARTS.get_meta("parts")
+ o.mesh=parts[id] if parts.has(id) else IRON.get_meta("parts")[id]
  for i in o.mesh.get_surface_count():
   o.set_surface_override_material(i,Arms.look(int(o.mesh.surface_get_name(i))))
  parent.add_child(o)
@@ -22,9 +25,9 @@ var strings=[]
 var arrows={}
 
 func setup(c):
- mount(c.models[c.ALLOY_SPEAR],"alloy_spear").basis=Basis(Vector3.RIGHT,-PI*.5)*Basis(Vector3.UP,1.29)
- mount(c.models[c.HATCHET],"cinder_hatchet")
- mount(c.models[c.MAUL],"breaker_maul")
+ for i in [c.ALLOY_SPEAR,c.IRON_SPEAR]: mount(c.models[i],c.WEAPONS[i].id).basis=Basis(Vector3.RIGHT,-PI*.5)*Basis(Vector3.UP,1.29)
+ for i in c.HELVES+c.MAULS: mount(c.models[i],c.WEAPONS[i].id)
+ c.thrower.mount(c.models[c.BOLT_THROWER])
  c.Thorn.mount(c.models[c.THORN])
  var bow=c.models[c.BOW]
  mount(bow,"bow_grip")

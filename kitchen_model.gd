@@ -23,8 +23,8 @@ static func box_of(id):
  return AABB(Vector3(-r[0],r[1],r[3]),Vector3(r[0]*2.,r[2]-r[1],r[4]-r[3]))
 
 # How far a point on the floor is from a placed piece
-static func gap(rec,p):
- var box=box_of(rec.id)
+static func gap(rec,p,box=null):
+ if box==null: box=box_of(rec.id)
  var at=(p-rec.pos).rotated(Vector3.UP,-rec.rot_y)
  if at.y<box.position.y-1.6 or at.y>box.end.y: return INF
  return Vector2(maxf(box.position.x-at.x,at.x-box.end.x),maxf(box.position.z-at.z,at.z-box.end.z)).max(Vector2.ZERO).length()

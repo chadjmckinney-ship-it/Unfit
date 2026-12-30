@@ -17,6 +17,10 @@ const BossGround = preload("res://boss_ground.gd")
 const Storage = preload("res://storage.gd")
 const Inventory = preload("res://inventory.gd")
 const Forge = preload("res://field_forge.gd")
+const Kiln = preload("res://kiln.gd")
+const BrickForge = preload("res://brick_forge_model.gd")
+# Brick stations: the room each takes
+const MASONRY = {"kiln": Kiln.Model.ROOM, "brick_forge": BrickForge.ROOM}
 const WOOD_SHADER = preload("res://build_wood.gdshader")
 const OUTPOST_SHADER = preload("res://build_outpost.gdshader")
 const WALL_LOG_TONES = ["log_a", "log_b", "log_c"]
@@ -94,6 +98,8 @@ const PIECES = [
 	{"id": "outpost_eave",       "name": "Outpost Overhang",   "short": "OUT EAVE",   "cat": "structure", "subcategory": "Roofs",    "cost":[1,0,0,0,0,0],"parts":{"cinderwood":1},"old_cost":[1,0,0,0,0,0], "snaps": ["wall_edge"], "snap_rot": PI},
 	{"id": "workbench",  "name": "Workbench",        "short": "BENCH", "cat": "station",   "subcategory": "Crafting", "cost": [10, 5, 0, 0, 0, 0], "old_cost": [2, 1, 0, 0, 0, 0], "snaps": [], "snap_rot": PI / 12.0},
 	{"id":"forge", "name":"Frontier Field Forge", "short":"FORGE", "cat":"station", "subcategory":"Crafting", "cost":[0,20,0,0,0,0],"parts":{"blackstone":8,"spore_leather":2},"old_cost":[6,20,0,0,0,0],"old_parts":{"resin":4,"spore_leather":2}, "snaps":["surface_center"], "snap_rot":PI/12.0, "description":"Line the forge with Blackstone. Smelt 3 alloy ore with 2 timber per ingot."},
+	{"id":"kiln", "name":"Kiln", "short":"KILN", "cat":"station", "subcategory":"Crafting", "cost":[0,0,0,0,0,0],"parts":{"clay":12,"ironstone":8,"blackstone":4}, "snaps":[], "snap_rot":PI/12.0, "description":"Fires clay into brick and roof tile, and Stormglass into panes. Seven works it for you if it stands within 12 m of her bed."},
+	{"id":"brick_forge", "name":"Brick Forge", "short":"B FORGE", "cat":"station", "subcategory":"Crafting", "cost":[0,0,0,4,0,0],"parts":{"brick":24,"ironstone":6}, "snaps":[], "snap_rot":PI/12.0, "description":"Smelts iron: 3 iron ore with 1 Cinderwood per bar. A Fired bench needs one within 12 m."},
 	{"id": "heater",     "name": "Heater",           "short": "HEAT",  "cat": "station",   "subcategory": "Heating", "cost": [0, 0, 0, 1, 1, 0], "snaps": [], "snap_rot": PI / 12.0},
 	{"id":"outpost_hearth", "name":"Outpost Hearth", "short":"HEARTH", "cat":"station", "subcategory":"Kitchen", "cost":[0,12,0,2,0,0],"parts":{"blackstone":8},"old_cost":[4,16,0,2,0,0], "snaps":["wall_face"], "snap_rot":TAU, "description":"Fieldstone fireplace that warms the room. Aim at a wall to place it."},
 	{"id":"outpost_range", "name":"Salvaged Range", "short":"RANGE", "cat":"station", "subcategory":"Kitchen", "cost":[0,4,0,6,0,0],"parts":{"blackstone":6},"old_cost":[2,2,0,6,0,0], "snaps":["wall_face"], "snap_rot":TAU, "description":"Outpost stove. Cooks advanced meals and brews Cindercap drinks. Warms the room. Place against a wall."},
@@ -175,6 +181,8 @@ var ghost_ok_mat = StandardMaterial3D.new()
 var ghost_bad_mat = StandardMaterial3D.new()
 var furniture = preload("res://cabin_furniture.gd").new()
 var forge_model = preload("res://forge_model.gd").new()
+var kiln_model = preload("res://kiln_model.gd").new()
+var brick_forge_model = BrickForge.new()
 var transit_model = preload("res://transit_pad.gd").new()
 var kitchen = preload("res://kitchen_model.gd").new()
 var bench_model = preload("res://bench_model.gd").new()
@@ -185,6 +193,7 @@ var masonry = preload("res://foundation.gd").new()
 var stone_steps = preload("res://stone_steps.gd").new()
 var loading_pieces = false
 var forges = []
+var kilns = []
 var pbr_mats = {}
 var pbr_ready = false
 
@@ -820,6 +829,14 @@ func build_visuals(parent, id, is_ghost = false):
 		_init_pbr()
 		fired.create(self, parent, id, is_ghost)
 		return
+	if id == Kiln.Model.ID:
+		_init_pbr()
+		kiln_model.create(self, parent, is_ghost)
+		return
+	if id == BrickForge.ID:
+		_init_pbr()
+		brick_forge_model.create(self, parent, is_ghost)
+		return
 	if id in kitchen.ROOM:
 		_init_pbr()
 		kitchen.create(self, parent, id, is_ghost)
@@ -972,6 +989,10 @@ func build_colliders(body, id):
 			if not fitted_shapes.has(id):
 				fitted_shapes[id] = SurfaceCollision.from_faces(forge_model.meshes.Hearth.get_faces())
 			SurfaceCollision.attach(body, fitted_shapes[id])
+		Kiln.Model.ID:
+			SurfaceCollision.attach(body, kiln_model.solid("kiln"))
+		BrickForge.ID:
+			SurfaceCollision.attach(body, brick_forge_model.solid(BrickForge.ID))
 		"outpost_hearth", "outpost_range", "juice_press", "prep_counter", "kitchen_rack":
 			for shape in kitchen.solids(id):
 				SurfaceCollision.attach(body, shape)
@@ -1200,7 +1221,7 @@ func update_preview(cam, player_pos, bag, free_place = false):
 		elif d.id in ["workbench", "heater", "beacon"]:
 			if not hit_on_build:
 				candidate_pos = world.ground(candidate_pos.x, candidate_pos.z)
-		elif d.id in kitchen.ROOM:
+		elif d.id in kitchen.ROOM or MASONRY.has(d.id):
 			candidate_pos = _floor_below(space, hit, candidate_pos)
 		elif not hit_on_build:
 			candidate_pos = world.ground(candidate_pos.x, candidate_pos.z)
@@ -1263,6 +1284,7 @@ func _same_slot_group(a, b):
 func locked(d):
 	if d.id == "core" and not world.rescued: return "Rescue Issa"
 	if d.id in [Filter.ID, YardModel.BED, YardModel.POST] and not get_parent().mother.won: return "Beat Old Mother Cap"
+	if d.id == Kiln.Model.ID and not get_parent().rescue.seven.settled(): return "Give Seven a home"
 	if d.id == YardModel.TROUGH and get_parent().creatures.pets.all().is_empty(): return "Win over an animal first"
 	return ""
 
@@ -1311,7 +1333,7 @@ func validate_placement(d, p, rot_y, player_pos, bag):
 			preview_reason = "Obstructed"
 			return false
 	else:
-		if not world.clear_for_build(p, 0.65 if not d.id in TRANSIT_PADS or d.id == "transit_pad" else 0.95):
+		if not world.clear_for_build(p, 0.95 if MASONRY.has(d.id) or d.id in TRANSIT_PADS and d.id != "transit_pad" else 0.65):
 			preview_reason = "Obstructed"
 			return false
 	if d.id in TRANSIT_PADS and transit_model.too_steep(world, d.id, p) and not _on_deck(p):
@@ -1335,11 +1357,11 @@ func validate_placement(d, p, rot_y, player_pos, bag):
 		if not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty():
 			preview_reason = "Leave space for the bed" if d.id in BED_IDS else "Leave space for the forge" if d.id == "forge" else "Leave space for the filter" if d.id == Filter.ID else "Leave space for the " + YardModel.NOUN[d.id] if YardModel.has(d.id) else ("Leave space for the pad" if d.id in TRANSIT_PADS else "Leave space for storage")
 			return false
-	if d.id in kitchen.ROOM:
+	if d.id in kitchen.ROOM or MASONRY.has(d.id):
 		if d.id == "kitchen_rack" and not pieces.any(func(o): return o.id in WALL_FACE and o.sockets.any(func(s): return s.kind == "wall_face" and s.world_pos.distance_to(p) < .02 and absf(wrapf(s.world_rot - rot_y, -PI, PI)) < .02)):
 			preview_reason = "Aim at a solid wall"
 			return false
-		var room = kitchen.box_of(d.id)
+		var room = kitchen.box_of(d.id) if d.id in kitchen.ROOM else MASONRY[d.id]
 		var turn = Basis(Vector3.UP, rot_y)
 		var near = (player_pos - p).rotated(Vector3.UP, -rot_y)
 		if room.grow(.32).has_point(Vector3(near.x, clampf(near.y + .9, room.position.y, room.end.y), near.z)) and near.y > room.position.y - 1.8 and near.y < room.end.y:
@@ -1352,11 +1374,11 @@ func validate_placement(d, p, rot_y, player_pos, bag):
 		query.transform = Transform3D(turn, to_global(p + turn * (room.get_center() + Vector3.UP * .03)))
 		query.collision_mask = 2 | Storage.RACK_TARGET
 		if not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty():
-			preview_reason = "Leave space for the " + kitchen.CALLED[d.id]
+			preview_reason = "Leave space for the " + kitchen.CALLED.get(d.id, "forge" if d.id == BrickForge.ID else "kiln")
 			return false
 	# Prevent duplicate overlap in the same slot
 	for existing in pieces:
-		if (d.id == "core" or d.id in BED_IDS) and existing.id in kitchen.ROOM and kitchen.gap(existing, p) < .62:
+		if (d.id == "core" or d.id in BED_IDS) and (existing.id in kitchen.ROOM and kitchen.gap(existing, p) < .62 or MASONRY.has(existing.id) and kitchen.gap(existing, p, MASONRY[existing.id]) < .62):
 			preview_reason = "Leave room between stations"
 			return false
 		if (d.id == "core" or d.id in BED_IDS) and (existing.id in BED_IDS or existing.id in ["heater", "workbench", "beacon", "core", "forge"]) and existing.pos.distance_to(p) < 1.05:
@@ -1420,10 +1442,14 @@ func place_piece(id, p, rot_y):
 		rec.merge({"title":piece_def(id).name, "stock":Inventory.empty(Inventory.STORAGE[id])})
 		containers.append(rec)
 		Storage.add_target(rec)
-	elif id == "forge":
-		forge_model.fit(rec)
+	elif Forge.WORKS.has(id):
+		(forge_model if id == "forge" else brick_forge_model).fit(rec)
 		Forge.install(rec)
 		forges.append(rec)
+	elif id == Kiln.Model.ID:
+		kiln_model.fit(rec)
+		Kiln.install(rec)
+		kilns.append(rec)
 	elif id == "workbench":
 		rec.level = 1
 	elif id == "core":
@@ -1490,9 +1516,12 @@ func best_bench(p, max_dist):
 func remove_piece(rec):
 	if not rec or not (rec in pieces):
 		return null
-	if rec.id == "forge":
+	if Forge.WORKS.has(rec.id):
 		if rec.queued + rec.ready > 0: return null
 		forges.erase(rec)
+	if rec.id == Kiln.Model.ID:
+		if Kiln.busy(rec): return null
+		kilns.erase(rec)
 	if rec.has("stock"):
 		if Inventory.used(rec.stock) > 0: return null
 		containers.erase(rec)
@@ -1540,6 +1569,7 @@ func clear_all():
 	fences.clear()
 	masonry.clear()
 	forges.clear()
+	kilns.clear()
 	cores.clear()
 	beds.clear()
 	transit_pads.clear()
@@ -1666,8 +1696,10 @@ func serialize():
 		if rec.id in frontier.BEAMS: arr[-1].beam_depth = LOG_PITCH
 		if rec.has("stock"):
 			arr[-1].merge({"title":rec.title, "stock":rec.stock.duplicate(true)})
-		elif rec.id == "forge":
+		elif Forge.WORKS.has(rec.id):
 			arr[-1].merge({"queued":rec.queued, "ready":rec.ready, "due":rec.due})
+		elif rec.id == Kiln.Model.ID:
+			arr[-1].merge({"queue":rec.queue.duplicate(), "ready":rec.ready.duplicate(), "due":rec.due})
 		elif rec.id == "core":
 			arr[-1].merge({"title": rec.title, "tier": rec.tier})
 		elif rec.id == "workbench":
@@ -1746,11 +1778,16 @@ func deserialize(arr):
 				rec.stock = Inventory.decode(row.get("stock", rec.stock))
 				Inventory.fit_storage(rec)
 				Storage.update_fill(world, rec)
-			elif rec.id == "forge":
+			elif Forge.WORKS.has(rec.id):
 				rec.queued = int(row.queued)
 				rec.ready = int(row.ready)
 				rec.due = float(row.due)
 				Forge.light(rec)
+			elif rec.id == Kiln.Model.ID:
+				rec.queue = row.queue.duplicate()
+				for item in row.ready: rec.ready[item] = int(row.ready[item])
+				rec.due = float(row.due)
+				Kiln.light(rec)
 			elif rec.id == "core":
 				rec.title = row.get("title",rec.title)
 				rec.tier = int(row.get("tier",0))

@@ -1,6 +1,6 @@
 extends SceneTree
 # godot --path . -s art/view_pack.gd
-# Icons of the Hushcap Pack and of the crown it is made from, taken from the models themselves.
+# The icon of the crown the Hushcap Pack is made from, taken from the model itself. The pack is art/view_wear.gd --icons.
 const Preview=preload("res://armor_preview.gd")
 var stage=Preview.new()
 
@@ -33,15 +33,8 @@ func run():
  stage.camera.environment.tonemap_exposure=1.05
  stage.camera.projection=Camera3D.PROJECTION_ORTHOGONAL
  stage.actor.rotation=Vector3.ZERO
- stage.dress(["hushcap_pack"])
- stage.pieces.base.hide()
- stage.pieces.titan.hide()
- var pack=stage.pieces.hushcap_pack
- # Off his back: none of the shoulder straps
- stage.pack.set_shader_parameter("fit",9.)
- pack.basis=Basis.from_euler(Vector3(.20,PI-.42,0.),EULER_ORDER_XYZ)
- await shot(pack,"hushcap_pack")
- pack.hide()
+ stage.dress([])
+ for o in stage.actor.get_children(): o.hide()
  # The crown is the Hushcap's own, cut out of its model
  var whole=preload("res://models/hushcap.res")
  var a=whole.surface_get_arrays(0)

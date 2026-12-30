@@ -639,7 +639,7 @@ func blows():
     sound("crack",g.pos)
     later.clear()
     body.hurt(.7)
-    go("open",OPEN[stage()]+.4)
+    go("open",OPEN[stage()]+.4+g.combat.dazzle())
    break
 
 # ---- you hitting her ----

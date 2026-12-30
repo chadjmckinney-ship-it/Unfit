@@ -9,11 +9,18 @@ const HOMELY=4.
 const WEAPONS=[{"id":"cutter","name":"Cutter"},{"id":"spear","name":"Spear"},{"id":"sling","name":"Sling"},{"id":"grader","name":"Grader"},
  {"id":"canopy_bow","name":"Canopy Bow"},{"id":"alloy_spear","name":"Alloy Spear"},
  {"id":"cinder_hatchet","name":"Cinder Hatchet"},{"id":"breaker_maul","name":"Breaker Maul"},
- {"id":"mothers_thorn","name":"Mother’s Thorn"},{"id":"capwood_sling","name":"Capwood Sling"}]
-enum { BOW=4, ALLOY_SPEAR, HATCHET, MAUL, THORN, CAPWOOD_SLING }
+ {"id":"mothers_thorn","name":"Mother’s Thorn"},{"id":"capwood_sling","name":"Capwood Sling"},
+ {"id":"iron_spear","name":"Iron Spear"},{"id":"iron_cleaver","name":"Iron Cleaver"},
+ {"id":"iron_maul","name":"Iron Maul"},{"id":"bolt_thrower","name":"Bolt Thrower"}]
+enum { BOW=4, ALLOY_SPEAR, HATCHET, MAUL, THORN, CAPWOOD_SLING, IRON_SPEAR, IRON_CLEAVER, IRON_MAUL, BOLT_THROWER }
 const SLINGS=[2,CAPWOOD_SLING]
+# Each kind is held and swung alike. How far the point of each spear is from the middle of its shaft
+const SPEARS={1:1.415,ALLOY_SPEAR:1.43,IRON_SPEAR:1.50}
+const HELVES=[HATCHET,IRON_CLEAVER]
+const MAULS=[MAUL,IRON_MAUL]
 const Forge=preload("res://cinder_weapons.gd")
 const Thorn=preload("res://thorn.gd")
+const Thrower=preload("res://bolt_thrower.gd")
 const DRAW_TIME=.8
 var drawing=false
 var tension=0.
@@ -28,6 +35,9 @@ const MELEE={
  ALLOY_SPEAR:{"reach":3.5,"swing":SWING,"hit":STRIKE,"by":"spear"},
  HATCHET:{"reach":2.1,"swing":.36,"hit":.16,"by":"hatchet"},
  MAUL:{"reach":2.65,"swing":.96,"hit":.48,"by":"maul"},
+ IRON_SPEAR:{"reach":3.5,"swing":SWING,"hit":STRIKE,"by":"spear"},
+ IRON_CLEAVER:{"reach":2.2,"swing":.36,"hit":.16,"by":"hatchet"},
+ IRON_MAUL:{"reach":2.65,"swing":.96,"hit":.48,"by":"maul","push":3.8},
  THORN:{"reach":3.,"swing":.85,"hit":.34,"by":"thorn"}}
 # The Breaker Maul in a right-hander's hands: where the butt is, which way the
 # handle runs and which way the back of the head faces. Carried low across the
@@ -54,7 +64,7 @@ const HATCHET_RAISED=[Vector3(.46,-.50,-.12),Vector3(-.12,.80,.58),Vector3(0,.6,
 const HATCHET_STRUCK=[Vector3(.38,-.58,-.33),Vector3(-.16,-.02,-.98),Vector3(0.,-.80,-.60),.17]
 const HATCHET_THROUGH=[Vector3(.46,-.62,-.32),Vector3(-.09,-.32,-.94),Vector3(.03,-.90,-.45),.52]
 const HATCHET_GUARD=[Vector3(.44,-.66,-.16),Vector3(-.50,.52,-.69),Vector3(-.6,-.2,-.77),0.]
-# Either spear follows the arm as the hatchet does: where the elbow is, which way the
+# Any spear follows the arm as the hatchet does: where the elbow is, which way the
 # forearm runs from it and which way the spear's underside faces, as the camera sees them,
 # then how far his body is turned to the left under the view. Carried low at his right
 # side with only its point showing, drawn back to his ribs as his body coils, driven
@@ -98,6 +108,9 @@ var turned=0.
 var bent=0.
 # How far the weapon is lowered out of the way while he bandages himself
 var stowed=0.
+# The Bolt Thrower, and the seconds of loading it still needs. It stays loaded whatever else he picks up
+var thrower=Thrower.new()
+var wind=0.
 var view=Node3D.new()
 var models=[]
 var arms=preload("res://arms.gd").new()
@@ -149,6 +162,11 @@ func block_strength(): return guard_stats()["Block strength"]
 func parry_window(): return guard_stats()["Parry window"]
 func damage_reduction(): return Gear.protection(Gear.bonus(g.inventory,"Armor"))
 func shove_scale(): return 1.-Gear.bonus(g.inventory,"Knockback resist")*.01
+# How fast midday heat builds in what you are wearing, and how much of a bolt or a spark gets through it
+func heat_scale(): return 1.-Gear.bonus(g.inventory,"Heat resistance")*.01
+func shock_scale(): return 1.-Gear.bonus(g.inventory,"Lightning resistance")*.01
+# How much longer a parry with this shield leaves things open
+func dazzle(): return guard_stats().get("Dazzle",0.)
 func has(id): return id=="cutter" or g.has_gear(id)
 
 func select(i):
@@ -192,11 +210,15 @@ func tick(dt):
  if not g.diagnostic:
   # Both hands are busy while you work a carcass; Grader uses RMB to cycle modes
   blocking=held!=3 and not g.healing.busy() and not g.building and not g.creatures.working and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-  if (held in MELEE or held in SLINGS) and not g.building and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): attack()
+  if (held in MELEE or held in SLINGS or held==BOLT_THROWER) and not g.building and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): attack()
  if drawing:
   if blocking or g.building or g.creatures.working or held!=BOW: cancel_draw()
   else: tension=minf(1.,tension+dt/DRAW_TIME)
  if dodging>0.: blocking=false
+ if wind>0. and hands_free():
+  var before=Thrower.since(self)
+  wind=maxf(0. if arrows()>0 else minf(wind,Thrower.EMPTY),wind-dt)
+  if before<Thrower.LATCH and Thrower.since(self)>=Thrower.LATCH: g.creatures.sound("latch")
  guard(dt)
  fly(dt)
  pose(dt)
@@ -208,6 +230,9 @@ func guard(dt):
  elif blocking: guard_age+=dt
  lowered=0. if blocking else lowered+dt
  was_blocking=blocking
+
+# Only hands that are on the Bolt Thrower can load it
+func hands_free(): return held==BOLT_THROWER and not (blocking or dodging>0. or g.building or g.creatures.working or g.healing.busy() or g.comfort.sitting)
 
 func ready_to_dodge(): return not g.building and held!=3 and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 func dodge(way):
@@ -230,6 +255,18 @@ func burst(at,tone,count=8,speed=3.2):
   var b=g.world.box(self,at,Vector3.ONE*randf_range(.03,.075),tone,.6)
   b.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
   bits.append({"node":b,"vel":Vector3(randf_range(-1.,1.),randf_range(.1,1.3),randf_range(-1.,1.))*speed,"life":randf_range(.22,.45)})
+# The sun off a mirror, full in the face
+func gleam(at):
+ burst(at,"d8fffa",22,6.5)
+ var l=OmniLight3D.new()
+ l.light_color=Color("d8fffa")
+ l.omni_range=9.
+ l.light_energy=7.
+ add_child(l)
+ l.global_position=g.world.to_global(at)
+ var fade=l.create_tween()
+ fade.tween_property(l,"light_energy",0.,.34)
+ fade.tween_callback(l.queue_free)
 func scatter(dt):
  for b in bits:
   b.life-=dt
@@ -242,7 +279,7 @@ func felt(c,by):
  mark=1.
  mark_big=c.state=="dead"
  if by=="maul":
-  if c.state!="roll": c.push*=2.8
+  if c.state!="roll": c.push*=MELEE.get(held,{}).get("push",2.8)
   freeze=.095
   kick=Vector3(-.045,0,.026)
  elif by=="hatchet":
@@ -274,7 +311,7 @@ func pose(dt):
  view.rotation=Vector3(.04,.09,0)
  # How far the block is up. It only moves the picture: blocking and parrying count from the button.
  var up=arms.brace(dt)
- if held in [1,ALLOY_SPEAR]:
+ if held in SPEARS:
   # The arm leads and the spear follows it. Draw back, drive out to the point of impact, recover.
   var p=1.-swing if swing>0. else 0.
   var draw=sin(clampf(p/.18,0.,1.)*PI*.5)
@@ -286,7 +323,7 @@ func pose(dt):
   turned=lerpf(lerpf(lerpf(lerpf(SPEAR_CARRY[3],SPEAR_DRAWN[3],draw),SPEAR_THRUST[3],drive),SPEAR_CARRY[3],back),SPEAR_GUARD[3],up)
   view.transform=arms.led(arm[0],arm[1],arm[2],arms.lance_grip(up),"lance",Vector3.DOWN)
   # At full extension the tip is exactly on its usual point of impact, whichever spear it is
-  var tip_length=1.43 if held==ALLOY_SPEAR else 1.415
+  var tip_length=SPEARS[held]
   var full=arms.led(SPEAR_THRUST[0],SPEAR_THRUST[1],SPEAR_THRUST[2],arms.lance_grip(0.),"lance",Vector3.DOWN)
   var impact=Vector3(.07,-.17,-1.02)+Basis(Vector3.RIGHT,.05)*(Vector3.FORWARD*tip_length)
   view.position+=(impact-full*(Vector3.FORWARD*tip_length))*drive*(1.-back)*(1.-up)
@@ -301,8 +338,10 @@ func pose(dt):
   turned=BOW_TURN*ease
   view.rotation.z+=up*1.38
   view.position.y+=up*.09
- elif held in [HATCHET,MAUL]:
-  var heavy=held==MAUL
+ elif held==BOLT_THROWER:
+  thrower.pose(self,up)
+ elif held in HELVES or held in MAULS:
+  var heavy=held in MAULS
   var p=1.-swing
   chop=smoothstep(.29,.54,p)*(1.-smoothstep(.57,1.,p))
   if heavy:
@@ -371,6 +410,7 @@ func attack():
   strike=MELEE[held].hit
   g.creatures.sound(g.creatures.weapon_voice.SWINGS[MELEE[held].by])
   return true
+ if held==BOLT_THROWER: return shoot()
  if held in SLINGS:
   if g.bag[1]<1:
    cooldown=.9
@@ -388,7 +428,33 @@ func attack():
   return true
  return false
 
-func arrows(): return g.inventory.total(g.inventory.slots,g.inventory.arrow_type())
+# What is in the pack for the bow, or for the Bolt Thrower while it is in his hands
+func arrows(): return g.inventory.total(g.inventory.slots,Thrower.BOLT if held==BOLT_THROWER else g.inventory.arrow_type())
+
+func shoot():
+ if arrows()==0:
+  cooldown=.9
+  g.say("The Bolt Thrower needs iron bolts. Make them at a Fired bench and keep them in your pack.",3.,"SUIT   /   BOLT THROWER")
+  return false
+ var stats=Gear.STATS.bolt_thrower
+ if wind>0.: return false
+ if g.stamina<stats["Stamina cost"]:
+  cooldown=.9
+  g.say("Too tired to shoot.",2.,"SUIT   /   BOLT THROWER")
+  return false
+ if not g.inventory.pay({Thrower.BOLT:1},"",0,true): return false
+ g.trip.end_drive()
+ g.stamina-=stats["Stamina cost"]
+ cooldown=.3
+ wind=Thrower.LOAD
+ var dir=-g.cam.global_basis.z
+ var bolt=Forge.mount(self,Thrower.BOLT)
+ bolt.position=to_local(g.cam.global_position)+dir*.4
+ bolt.basis=Basis.looking_at(dir)*Thrower.LIE
+ shots.append({"node":bolt,"by":"arrow","damage":power(),"vel":dir*Thrower.SPEED+Vector3.UP*.6,"life":3.})
+ kick=Vector3(.022,0,.01)
+ g.creatures.sound("bolt")
+ return true
 
 func cancel_draw():
  drawing=false
@@ -522,6 +588,7 @@ func take(amount,from,heavy=false,leak=.5):
  if blocking and facing and guard_age<=parry_window() and not heavy:
   g.creatures.sound("parry")
   burst(hands,"fff0b0",14,4.5)
+  if dazzle()>0.: gleam(hands)
   kick=Vector3(.02,0,0)
   mark=1.
   if not parried_once:
@@ -581,6 +648,7 @@ func deserialize(d):
  strike=-1.
  swing=0.
  cooldown=0.
+ wind=0.
  for shot in shots: shot.node.queue_free()
  shots.clear()
  held=0

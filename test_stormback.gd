@@ -161,6 +161,20 @@ func bolts():
  whole()
  run_(m.WARN[0]+.2,null,func(): return m.state!="brace")
  assert(m.state=="fired" and lost_health()>10. and m.lost==0)
+ # Tile turns part of it, on top of what its armor stops
+ var bare_=lost_health()/(1.-g.combat.damage_reduction()*.01)
+ var wore=g.gear.duplicate()
+ g.gear={"tile_helm":true,"tile_plate":true,"tile_legs":true,"tile_boots":true}
+ g.inventory.publish()
+ set_state("stalk")
+ stand(0.,-22.)
+ m.charge=1.
+ m.tick(STEP)
+ whole()
+ run_(m.WARN[0]+.2,null,func(): return m.state!="brace")
+ assert(absf(lost_health()-bare_*.6*(1.-g.combat.damage_reduction()*.01))<.6,"%s %s"%[bare_,lost_health()])
+ g.gear=wore
+ g.inventory.publish()
  # Step out once it has stopped following and it misses
  set_state("stalk")
  stand(0.,-22.)

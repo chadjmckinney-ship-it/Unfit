@@ -383,7 +383,9 @@ func graze(c,dt,night):
    match g.combat.take(KICK,c.position):
     "hit": g.combat.shove=h.flat(to)*7.
     # Turned aside once, it gives that up
-    "parried": c.sure=true
+    "parried":
+     c.sure=true
+     c.t+=g.combat.dazzle()
 func behind(c,to,d): return d<KICK_REACH and c.dir.dot(h.flat(to))<-.5 and absf(g.pos.y-c.position.y)<1.2
 func settle(c):
  c.state="idle"
@@ -659,7 +661,9 @@ func nip(c):
    c.push=-c.goal*6.
    c.state="stagger"
    c.t=FLAT
-   if met=="parried": pack.back=SPOOKED
+   if met=="parried":
+    c.t+=g.combat.dazzle()
+    pack.back=SPOOKED
 func land(c,secs):
  c.state="recover"
  c.t=secs

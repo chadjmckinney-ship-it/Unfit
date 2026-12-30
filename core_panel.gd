@@ -83,7 +83,7 @@ func refresh(message=""):
   2: housing(c)
   3:
    if cooking: kitchen()
-   elif glass: glassmaker()
+   elif glass: glassworks()
    else: production()
   4:
    if destination: housing(destination)
@@ -178,7 +178,52 @@ func glassmaker():
  tip.size.y=100
  btn("Housing",126,496,205,select.bind(2),r.rescued() and not r.core,r.rescued())
  btn("Relocation",343,496,235,select.bind(4),false,r.bed!=null)
- if r.at_home(c): btn("Release bed",590,496,201,release_glass)
+ if r.at_home(c):
+  btn("Release bed",590,496,201,release_glass)
+  btn("Kiln orders",803,496,201,select.bind(3))
+
+func glassworks():
+ tag("KILN    /    MAINTAIN STOCK",103,209)
+ if not r.at_home(c):
+  label("Seven’s kiln",103,254,510,25,m.WHITE,true)
+  label("Assign Seven a bed here, then build a Kiln within 12 m of it.",103,311,704,18,m.SOFT)
+  btn("Manage residency",103,380,259,select.bind(1))
+  return
+ var rec=r.kiln()
+ label("Kiln %.1f m from her bed"%rec.pos.distance_to(r.bed.pos) if rec else "No Kiln within 12 m of her bed",740,207,437,16,m.SOFT if rec else m.ORANGE)
+ var y=238
+ for id in r.Kiln.ITEMS:
+  var it=r.Kiln.ITEMS[id]
+  var need=it.need.keys().map(func(k): return "%d %s"%[it.need[k],g.inventory.defs[k].name.to_lower()])
+  var kept=0
+  for box in boxes: kept+=g.inventory.total(box.stock,id)
+  var goal=r.targets.get(id,0)
+  var some=it.make*5
+  panel(102,y,1075,74)
+  label(g.inventory.defs[id].name,122,y+9,250,21,m.WHITE,true)
+  label("%d a load   /   %s"%[it.make," + ".join(need)],122,y+42,390,15,m.SOFT)
+  label("%d in store"%kept,520,y+24,150,18,m.ICE if goal and kept>=goal else m.WHITE,true)
+  label("Keep  %d"%goal,684,y+24,120,18,m.WHITE,true)
+  btn("− %d"%some,812,y+17,80,order.bind(id,-some),false,goal>0)
+  btn("+ %d"%some,900,y+17,80,order.bind(id,some),false,goal<r.LIMIT)
+  btn("+ %d"%(some*4),988,y+17,80,order.bind(id,some*4),false,goal<r.LIMIT)
+  btn("Stop",1076,y+17,84,order.bind(id,-goal),false,goal>0)
+  y+=82
+ var status=r.batch()
+ var on=status==""
+ if on: status="Firing %s   /   next load in %d s"%[g.inventory.defs[r.product].name.to_lower(),ceili((r.INTERVAL-r.progress)/r.pace())]
+ label(status,103,496,1060,19,m.ICE if on or status.begins_with("Everything") else m.ORANGE,true)
+ var row=[]
+ for id in ["clay","salt","stormglass","timber"]:
+  var have=0
+  for box in boxes: have+=g.inventory.total(box.stock,id)
+  row.append("%s %d"%[g.inventory.defs[id].name,have])
+ label("In linked storage:   "+"      ".join(row),103,532,1060,17,m.SOFT)
+ label("One load a minute from linked storage, day and night. Brick and tile go to brick stacks, panes to chests.",103,566,1060,16,m.SOFT)
+
+func order(id,delta):
+ r.set_target(id,r.targets.get(id,0)+delta)
+ save("Order updated." if r.on_duty else "Orders stopped.")
 
 func release_glass():
  r.release()
@@ -325,6 +370,7 @@ func production():
   btn("Stop",513,414,101,adjust.bind(-r.target),false,r.target>0)
  label("One batch per minute, using linked storage only.",102,480,525,17,m.SOFT)
  btn("Bodd’s kitchen",102,522,241,choose_resident.bind(g.rescue.cook))
+ btn("Seven’s kiln",355,522,241,choose_resident.bind(g.rescue.seven))
  panel(647,210,530,355)
  tag("LINKED STORAGE    /    %d CONTAINERS"%boxes.size(),670,233)
  if not here:

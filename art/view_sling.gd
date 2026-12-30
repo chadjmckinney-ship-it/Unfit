@@ -9,8 +9,7 @@ func run():
  stage.camera.projection=Camera3D.PROJECTION_ORTHOGONAL
  stage.actor.rotation=Vector3.ZERO
  stage.dress([])
- stage.pieces.base.hide()
- stage.pieces.titan.hide()
+ for o in stage.actor.get_children(): o.hide()
  var Arms=preload("res://arms.gd")
  var hold=Node3D.new()
  stage.actor.add_child(hold)

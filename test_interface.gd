@@ -7,8 +7,8 @@ static func verify(g):
  var area=h.get_viewport_rect().size
  var base=minf(area.x/1280.,area.y/720.)
  var bounds=Rect2(Vector2.ZERO,area)
- var screens=[g.pack,g.provisions,g.catalog,g.workbench,g.forge]
- var panels=[Vector2(1228,684),Vector2(1052,640),Vector2(1156,648),Vector2(1136,648),Vector2(884,532)]
+ var screens=[g.pack,g.provisions,g.catalog,g.workbench,g.forge,g.kiln]
+ var panels=[Vector2(1228,684),Vector2(1052,640),Vector2(1156,648),Vector2(1136,648),Vector2(884,532),Vector2(884,532)]
  for pct in range(70,126,5):
   h.set_interface_percent(pct)
   assert(is_equal_approx(h.interface_scale,pct*.01))

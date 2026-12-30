@@ -24,6 +24,10 @@ var coarse={}
 # Planes that trim whatever is made next: normal and distance, in the space it is made in
 var knives=[]
 
+# Places where a face that looks buried still shows, through a gap or once something is moved
+var spare=[]
+func spared(at): return spare.any(func(box): return box.has_point(at))
+
 func start(name):
  parts={}
  hard={}
@@ -543,7 +547,7 @@ func bake(name,limit=.045,sway=.003,fires=[],wall=true,extra={},ground=true,veil
   for t in d.l.size():
    var a=t*3
    # Faces buried inside other stone or timber are never seen
-   if not key.ends_with("glass") and saved[key][2][a]+saved[key][2][a+1]+saved[key][2][a+2]==0 and saved[key][0][a]+saved[key][0][a+1]+saved[key][0][a+2]<1.1 and d.g[t]==0. and d.l[t]!=9 and not coarse.has(d.l[t]): continue
+   if not key.ends_with("glass") and saved[key][2][a]+saved[key][2][a+1]+saved[key][2][a+2]==0 and saved[key][0][a]+saved[key][0][a+1]+saved[key][0][a+2]<1.1 and d.g[t]==0. and d.l[t]!=9 and not coarse.has(d.l[t]) and not spared((d.p[a]+d.p[a+1]+d.p[a+2])/3.): continue
    count+=1
    for i in range(a,a+3):
     st.set_normal(d.n[i])

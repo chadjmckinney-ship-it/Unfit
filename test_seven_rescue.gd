@@ -212,7 +212,10 @@ func run(game):
  Homes.click(menu,"Close")
  g.menu=null
  menu.free()
- hear()
+ # What she says about a kiln waits until you walk over
+ assert(r.lines.size()==1)
+ g.set_player_pos(r.actor.position+Vector3(0,.02,1.2))
+ assert("kiln near my bed" in hear()[0])
  assert(not r.shading() and r.objective().is_empty() and r.actor.position.distance_to(a[1].pos)<3.)
  reload()
  b=g.builder

@@ -26,7 +26,9 @@ const EQUIP=Gear.SLOT
 const GEAR_KG={
  "scout_hood":0.8,"scout_vest":2.4,"scout_legs":1.6,"scout_boots":1.1,"canopy_buckler":1.5,
  "amber_helm":1.8,"amber_plate":5.8,"amber_legs":3.4,"amber_boots":2.1,"amber_shield":4.5,
- "canopy_bow":1.2,"alloy_spear":2.,"capwood_sling":.6,"cinder_hatchet":1.4,"breaker_maul":5.,"mothers_thorn":3.5,"cutter_mk2":.8,"scanner_mk2":.3,"hide_vest":3.,"hide_cloak":2.,"field_pack":1.,"hushcap_pack":2.,"shell_guard":2.5,"spear":1.5,"sling":.4,"grader":3.}
+ "dune_hood":1.,"dune_vest":3.,"dune_legs":2.,"dune_boots":1.4,
+ "tile_helm":2.4,"tile_plate":7.,"tile_legs":4.2,"tile_boots":2.8,"mirror_shield":4.2,
+ "canopy_bow":1.2,"alloy_spear":2.,"capwood_sling":.6,"cinder_hatchet":1.4,"breaker_maul":5.,"mothers_thorn":3.5,"iron_spear":2.4,"iron_cleaver":1.8,"iron_maul":6.5,"bolt_thrower":4.,"cutter_mk2":.8,"scanner_mk2":.3,"hide_vest":3.,"hide_cloak":2.,"field_pack":1.,"hushcap_pack":2.,"shell_guard":2.5,"spear":1.5,"sling":.4,"grader":3.}
 var g
 var defs={}
 var slots=[]
@@ -79,6 +81,7 @@ func setup(game):
    define(r.id,r.name,"Special",0.,1,r.desc)
   elif r.id in Gear.ARROWS:
    define(r.id,Gear.ARROWS[r.id].label+" Arrow","Materials",.06,50,r.desc)
+  elif r.id=="iron_bolt": define(r.id,"Iron Bolt","Materials",.1,50,r.desc)
   else: define(r.id,r.name,"Gear",GEAR_KG.get(r.id,1.),1,r.desc)
  define("cutter","Suit cutter","Gear",0.,1,"Built into your suit. Hold the left mouse button to cut or mine.")
  define("filter_organ","Filter organ","Special",0.,1,"Old Mother Cap's living filter. Build the Orrun Respirator under Tools at a workbench.")
@@ -161,6 +164,7 @@ func owned_level(id): return level(id) if Gear.LEVELS.has(id) else 0
 func info(id):
  var row={}
  if id in Gear.ARROWS: row.Damage=Gear.ARROWS[id].max[level("canopy_bow")-1]
+ elif id=="iron_bolt": row.Damage=Gear.stat("bolt_thrower","Damage",level("bolt_thrower"))
  elif id in EQUIP: row=Gear.stats(id,level(id))
  return defs[id].desc.format(row)
 
@@ -280,10 +284,8 @@ func select_arrow(id):
 func worn(slot):
  if slot=="Main hand": return g.combat.WEAPONS[g.combat.held].id
  if slot=="Ammo":
-  match worn("Main hand"):
-   "canopy_bow": return arrow_type()
-   "sling","capwood_sling": return "stone"
-   _: return ""
+  var weapon=worn("Main hand")
+  return arrow_type() if weapon=="canopy_bow" else Gear.LOADS.get(weapon,"")
  if slot=="Relay": return "relay" if g.strider.relay else ""
  for id in EQUIP:
   if EQUIP[id]==slot and g.has_gear(id): return id
@@ -345,7 +347,7 @@ func craft_gear(r):
   return g.rescue.cook.fabricate(need)
  if r.has("quantity"):
   if pay(need,r.id,r.quantity): return true
-  g.say("Make room in your pack for %s."%("the arrows" if r.id in Gear.ARROWS else "them"),3.,"WORKBENCH")
+  g.say("Make room in your pack for %s."%("the arrows" if r.id in Gear.ARROWS else "the bolts" if r.id=="iron_bolt" else "them"),3.,"WORKBENCH")
   return false
  var slot=EQUIP[r.id]
  var old=worn(slot)
@@ -693,7 +695,7 @@ static func valid_slots(list,n,kind):
    if kind in CABINETS or kind in CHESTS or s[1]>50: return false
   elif id in MATERIALS:
    if kind in CABINETS or s[1]>LIMITS[MATERIALS.find(id)]: return false
-  elif id in Gear.ARROWS:
+  elif id in Gear.ARROWS or id=="iron_bolt":
    if kind in CABINETS or s[1]>50: return false
   elif id=="alloy_ore" or id in preload("res://capwood.gd").ITEMS:
    if kind in CABINETS or s[1]>30: return false

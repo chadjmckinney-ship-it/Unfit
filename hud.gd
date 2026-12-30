@@ -19,7 +19,7 @@ func set_interface_percent(value):
  var percent=clampi(snappedi(roundi(value),STEP_PERCENT),MIN_PERCENT,MAX_PERCENT)
  if is_equal_approx(interface_scale,percent*.01): return
  interface_scale=percent*.01
- for screen in [game.pack,game.provisions,game.catalog,game.workbench,game.forge]:
+ for screen in [game.pack,game.provisions,game.catalog,game.workbench,game.forge,game.kiln]:
   screen.layout()
  queue_redraw()
 
@@ -405,6 +405,12 @@ func creature_bars(g):
   txt(Vector2(578,401),"%s  ×%d"%[kind,ammo],13,PALE if ammo else ORANGE,mono,HORIZONTAL_ALIGNMENT_CENTER,124)
   if g.combat.drawing:
    rect(578,407,124*g.combat.tension,3,ICE if g.combat.tension>=1. else ORANGE)
+ if g.combat.held==g.combat.BOLT_THROWER and not g.building and not g.creatures.working and not g.strider.working:
+  var ammo=g.combat.arrows()
+  var ready=g.combat.wind<=0. and ammo>0
+  rect(578,384,124,25,PANEL)
+  txt(Vector2(578,401),("LOADED  ×%d" if ready else "BOLTS  ×%d")%ammo,13,PALE if ammo else ORANGE,mono,HORIZONTAL_ALIGNMENT_CENTER,124)
+  if g.combat.wind>0.: rect(578,407,124*(1.-g.combat.wind/g.combat.Thrower.LOAD),3,ORANGE)
  if g.combat.mark>0.:
   var tick=Color(ORANGE if g.combat.mark_big else PALE,g.combat.mark)
   var far=17. if g.combat.mark_big else 13.

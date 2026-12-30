@@ -22,7 +22,8 @@ const FOLDS=[90.,110.,80.]
 # A spear held in one hand lies in the fist as a helve set for a blow does, its point 30
 # degrees above the forearm (lance). Across the body on guard it lies square (lance_blow).
 # The rear hand on a pole holds it the same way (rear).
-const WRAPS={"carry":[POLE,SLANT],"haft":[.034,.6],"haft_blow":[.034,1.],"helve":[.036,-.12],"helve_blow":[.036,.87],"snath":[.022,.5],"snath_blow":[.022,.65],"butt":[.022,.8],"butt_blow":[.022,.65],"lance":[.027,.87],"lance_blow":[.027,-.12],"rear":[POLE,.87]}
+# A crossbow's fore end lies in the palm of the hand beneath it (stock).
+const WRAPS={"carry":[POLE,SLANT],"haft":[.034,.6],"haft_blow":[.034,1.],"helve":[.036,-.12],"helve_blow":[.036,.87],"snath":[.022,.5],"snath_blow":[.022,.65],"butt":[.022,.8],"butt_blow":[.022,.65],"lance":[.027,.87],"lance_blow":[.027,-.12],"rear":[POLE,.87],"stock":[.0365,.22]}
 static var skin_material
 var surface=MeshInstance3D.new()
 var rest
@@ -71,7 +72,7 @@ func _init(side):
  surface.skeleton=NodePath("..")
  surface.extra_cull_margin=1.1
  add_child(surface)
- for key in ["shaft","spear","narrow","wide","trigger","string","pouch","guard","support","carry","haft","haft_blow","helve","helve_blow","snath","snath_blow","butt","butt_blow","lance","lance_blow","rear"]:
+ for key in ["shaft","spear","narrow","wide","trigger","string","pouch","guard","support","carry","haft","haft_blow","helve","helve_blow","snath","snath_blow","butt","butt_blow","lance","lance_blow","rear","stock"]:
   poses[key]=pose_for(key)
 
 func pose_for(key):
@@ -106,7 +107,7 @@ func pose_for(key):
   "carry","haft","haft_blow","helve","helve_blow","snath","snath_blow","butt","butt_blow","lance_blow":
    # Up the near side of the handle and over the top, ahead of the forefinger.
    thumb=[Vector3(-78,58,24),Vector3(-15,85,53),Vector3(0,91,-42)]
-  "lance","rear":
+  "lance","rear","stock":
    # Over the top, then forward along the inside of the shaft, however far the shaft
    # lies across the palm. Each joint's direction is given as the shaft sees it.
    var lie=WRAPS[key][1]
@@ -137,6 +138,8 @@ func pose_for(key):
     var touch=wrap[0]+PADS[j]
     a=rad_to_deg(to.angle()-(asin(touch/to.length()) if to.length()>touch else PI*.5))
     a=clampf(fposmod(a-bent+180.,360.)+bent-180.,bent,bent+FOLDS[j])
+    # Under a fore end they come up its side and stop short of the top, clear of the string
+    if key=="stock": a=minf(a,[58.,88.,97.][j])
     bent=a
     joint+=Vector2.from_angle(deg_to_rad(a))*from.length()*(1. if j<2 else .88)
    if key=="trigger" and i==1:

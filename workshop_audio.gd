@@ -20,7 +20,8 @@ const CLIPS={
  "Chop":preload("res://audio/workshop/chop.res"),
  "Sear":preload("res://audio/workshop/sear.res"),
  "Simmer":preload("res://audio/workshop/simmer.res"),
- "Press":preload("res://audio/workshop/press.res")
+ "Press":preload("res://audio/workshop/press.res"),
+ "Glass":preload("res://audio/lantern/chime_4.res")
 }
 const LIDS={"chest":"Chest","large_chest":"Strong","cupboard":"Pantry","outpost_cabinet":"Pantry"}
 const DEPOSITS={"log_rack":"Timber","outpost_rack":"Timber","stone_pile":"Stone","outpost_bin":"Stone","fired_stack":"Stone"}
@@ -96,6 +97,9 @@ func cook(id,point):
  elif id in ["mash","stuffed_capfruit","glowcap_nectar"]:
   play_at("Chop",point)
 
+# A load coming out of the Kiln
+func fired(id,point): play_at("Glass" if id=="stormglass_pane" else "Stone",point)
+
 func squeeze(point):
  # The press animation restarts when it is used again.
  press.stop()
@@ -131,8 +135,8 @@ func update(g):
  # One fire bed, even inside a room full of working furnaces.
  var closest=null
  var distance=RANGE*RANGE
- for rec in g.builder.forges:
-  if rec.queued<=0: continue
+ var fires=g.builder.forges.filter(func(rec): return rec.queued>0)+g.builder.kilns.filter(func(rec): return g.kiln.burning(rec))
+ for rec in fires:
   var d=rec.pos.distance_squared_to(g.pos)
   if d<distance:
    closest=rec
@@ -149,7 +153,7 @@ func update(g):
   coals.position=closest.pos+Vector3.UP*.8
   breath.position=coals.position
   coals.play()
- elif remaining<=last_remaining and last_remaining-remaining<.5:
+ elif g.forge.WORKS.has(closest.id) and remaining<=last_remaining and last_remaining-remaining<.5:
   # The visible bellows compress through the falling half of the sine.
   var phase=remaining*g.forge.PULSE_RATE
   var previous=last_remaining*g.forge.PULSE_RATE

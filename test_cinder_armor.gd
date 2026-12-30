@@ -90,8 +90,11 @@ static func verify(g):
  # One of them is only made once Old Mother Cap is beaten, out of her heart
  g.mother.won=true
  inv.give("heart_amber",6)
+ # And two take iron
  for weapon in Gear.CLEAR_ARM:
-  assert(g.craft_recipe(ids.find(weapon)) and inv.worn("Off hand")=="")
+  if g.RECIPES[ids.find(weapon)].get("bench",1)==3:
+   for id in g.RECIPES[ids.find(weapon)].parts: inv.give(id,g.RECIPES[ids.find(weapon)].parts[id])
+  assert(g.craft_recipe(ids.find(weapon)) and inv.worn("Off hand")=="",weapon+" "+g.message)
   assert(not inv.use("amber_shield") and g.combat.damage_reduction()==12)
   assert(inv.use("alloy_spear") and inv.use("amber_shield"))
   var original_slots=inv.slots.duplicate(true)

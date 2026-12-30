@@ -438,7 +438,7 @@ func swipe(c,way,d):
   "hit": g.combat.shove=h.flat(way+across)*9.
   "blocked": g.combat.shove=h.flat(way+across*.5)*4.
   # Turned aside, it has to find its feet
-  "parried": c.t=2.2
+  "parried": c.t=2.2+g.combat.dazzle()
 
 # ---- resin ----
 

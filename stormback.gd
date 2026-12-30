@@ -488,7 +488,7 @@ func shed(dt):
   ground.flare(g.pos+Vector3.UP*1.2,"a98cff",5.,7.)
   if near<2.2:
    g.combat.burst(g.pos+Vector3.UP*1.1,"c9b8ff",10,4.)
-   strike(SHED,p+Vector3.UP*2.,false,flat(g.pos-p)*8.)
+   strike(SHED*g.combat.shock_scale(),p+Vector3.UP*2.,false,flat(g.pos-p)*8.)
   return
  hug=hug+dt if near<1.5 else maxf(0.,hug-dt*.6)
  if hug>HUG:
@@ -523,7 +523,7 @@ func spitting(dt):
  var off=g.pos-at
  if Vector2(off.x,off.z).length()<SPIT_WIDE and absf(off.y)<3.:
   g.combat.burst(g.pos+Vector3.UP*1.1,"c9b8ff",10,4.)
-  strike(SPIT,p+Vector3.UP*3.,false,(flat(off) if flat(off)!=Vector3.ZERO else flat(g.pos-p))*6.)
+  strike(SPIT*g.combat.shock_scale(),p+Vector3.UP*3.,false,(flat(off) if flat(off)!=Vector3.ZERO else flat(g.pos-p))*6.)
 # Anything of yours he treads on
 func crush():
  if body.speed<.08 and state!="sweep": return
@@ -617,7 +617,7 @@ func fire():
    ground.spray(ground.ground,m.at,.7)
    var off=g.pos-m.at
    if Vector2(off.x,off.z).length()<BOLT_WIDE and absf(off.y)<3.:
-    strike(BOLT,p+Vector3.UP*4.,true,(flat(off) if flat(off)!=Vector3.ZERO else flat(g.pos-p))*8.)
+    strike(BOLT*g.combat.shock_scale(),p+Vector3.UP*4.,true,(flat(off) if flat(off)!=Vector3.ZERO else flat(g.pos-p))*8.)
   ground.lift(m.mark)
  targets.clear()
  charge=0.
