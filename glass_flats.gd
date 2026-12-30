@@ -316,6 +316,7 @@ func scatter(w,id,at,tile):
    var basis=pose.basis.rotated(Vector3.UP,.19-.37*j).scaled(Vector3.ONE*(.72-.13*j))
    spire(w,tile,id,110+group[0]*2+j,Transform3D(basis,local),(group[2]+1+j)%4)
    marks.append(q)
+ preload("res://ribway.gd").place(w,id,tile)
  if DisplayServer.get_name()=="headless": return
  for name in ["chips","tuft"]:
   var batch=chips if name=="chips" else grass

@@ -552,7 +552,44 @@ static func verify_pads(g):
  assert(g.get_world_3d().direct_space_state.intersect_shape(stand).is_empty())
  b.remove_piece(disk)
 
+static func verify_ribway(g):
+ var rib=preload("res://ribway.gd")
+ var row=Node3D.new()
+ g.world.add_child(row)
+ row.global_position=Vector3(0,520,0)
+ var bodies=[]
+ for i in 2:
+  var basis=Basis(Vector3.UP,.59+1.7*i).scaled(Vector3.ONE*(.79+.36*i))
+  bodies.append(rib.solid(g.world,row,Transform3D(basis,Vector3(i*105.,.3,0.))))
+ await g.get_tree().physics_frame
+ await g.get_tree().physics_frame
+ var probes=[]
+ for body in bodies:
+  var b=body.global_basis
+  var hit=func(pt,delta):return ray(g,body.to_global(pt),b*delta,1)
+  assert(hit.call(Vector3(0,9.,-23.),Vector3.DOWN*10.).get("collider")==body)
+  assert(hit.call(Vector3(0,13.,-7.),Vector3.DOWN*9.).get("collider")==body)
+  # An unbroken rib at shoulder height and a neighbouring open doorway.
+  assert(hit.call(Vector3(0,1.25,-9.9),Vector3.RIGHT*10.).get("collider")==body)
+  assert(hit.call(Vector3(0,1.25,-8.45),Vector3.RIGHT*11.).is_empty())
+  for side in [-1.,1.]:
+   var cheek=Vector3(side*4.,.26,-22.45)
+   assert(hit.call(cheek,Vector3.UP*3.).get("collider")==body)
+   assert(hit.call(cheek,Vector3.RIGHT*side*3.5).is_empty())
+   assert(hit.call(Vector3(side,1.72,-15.8),Vector3.BACK*25.).is_empty())
+   for eye in [Vector3(1.62,2.33,-25.85),Vector3(1.76,3.58,-23.17),Vector3(1.62,4.64,-20.67)]:
+    eye.x*=side
+    var normal=Vector3(.674*side,.738,0.)
+    var hollow=hit.call(eye+normal*2.6,-normal*5.)
+    assert(hollow.get("collider")==body and (body.to_local(hollow.position)-eye).dot(normal)<-.45,str(eye,hollow))
+  probes.append([body.to_global(Vector3(0,9.,-23.)),b*Vector3.DOWN*10.])
+ row.free()
+ await g.get_tree().physics_frame
+ for probe in probes: assert(ray(g,probe[0],probe[1],1).is_empty())
+ print("PASS Ribway skull and all six cavities, cheek overhangs, spine, rib, side door, two open lanes, rotation, scale and removal")
+
 static func verify_flats(g):
+ await verify_ribway(g)
  var forms=load("res://flats_forms.gd").new()
  forms.setup()
  var row=Node3D.new()
