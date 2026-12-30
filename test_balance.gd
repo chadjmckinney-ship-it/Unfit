@@ -7,6 +7,8 @@ const KITS={
  "Basin gear":[["seared","ribs"],["hide_vest"]],
  "Scout":[["cinder_steak","hunter_stew"],["scout_hood","scout_vest","scout_legs","scout_boots"]],
  "Amberguard":[["cinder_steak","spore_ribs"],["amber_helm","amber_plate","amber_legs","amber_boots"]],
+ "Dunewalker":[["salt_sicklefin","cinder_steak"],["dune_hood","dune_vest","dune_legs","dune_boots"]],
+ "Tileguard":[["salt_sicklefin","cinder_steak"],["tile_helm","tile_plate","tile_legs","tile_boots"]],
  "Amberguard at level 3":[["cinder_steak","spore_ribs"],["amber_helm","amber_plate","amber_legs","amber_boots"],3]}
 
 func survives(kit,amount):
@@ -63,6 +65,7 @@ func run(game,_home=null):
   ["spear and supper",s.hush.SWING,2,3],["Scout",s.hush.SWING,4,6],
   ["spear and supper",s.hush.STOMP,2,2],["Amberguard",s.hush.STOMP,3,5],
   ["Scout",M.SLAM,3,5],["Amberguard",M.SLAM,4,6],["Amberguard",M.BLAST,3,5],
+  ["unfed",b.flats.fin.BITE,1,2],["spear and supper",b.flats.fin.LUNGE,1,2],["Amberguard",b.flats.fin.LUNGE,2,3],["Amberguard",b.flats.fin.BITE,3,5],["Dunewalker",b.flats.fin.LUNGE,2,4],["Tileguard",b.flats.fin.LUNGE,3,4],["Tileguard",b.flats.fin.BITE,4,7],
   ["Amberguard at level 3",s.NIP,8,12],["Amberguard at level 3",s.maw.CHARGE,4,6],["Amberguard at level 3",s.hush.STOMP,4,5],["Amberguard at level 3",M.SLAM,5,7]]
  for w in want:
   var n=survives(w[0],w[1])

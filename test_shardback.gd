@@ -352,7 +352,7 @@ func quits():
 func loot():
  for kind in ["spear","sling"]:
   g.bag=[0,0,0,0,0,0]
-  g.food.pantry.haunch=0
+  g.food.pantry.shardback_meat=0
   g.inventory.slots.fill(null)
   g.inventory.publish()
   var c=await meet(1.6,"stagger")
@@ -373,7 +373,7 @@ func loot():
   await beat(2)
   g.find_target()
   for i in 95: b.cut(DT,true)
-  assert(b.all[0].cuts==2 and g.food.pantry.haunch==1 and g.inventory.stash("shell_plate")==2)
+  assert(b.all[0].cuts==2 and g.food.pantry.shardback_meat==1 and g.inventory.stash("shell_plate")==2)
  # No room: it waits at your feet
  for i in g.inventory.slots.size(): g.inventory.slots[i]=["timber",50]
  g.inventory.publish()

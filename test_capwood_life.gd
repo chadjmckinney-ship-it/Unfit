@@ -474,7 +474,8 @@ func clouds():
 
 func empty_pack():
  g.bag=[0,0,0,0,0,0]
- g.food.pantry.haunch=0
+ g.food.pantry.cinderling_meat=0
+ g.food.pantry.lanternback_meat=0
  g.inventory.slots.fill(null)
  g.inventory.publish()
 func loot():
@@ -490,7 +491,7 @@ func loot():
   assert(g.inventory.stash("hardcap")==1 and c.cuts==(1 if plump else 2) and c.beast.shorn)
   g.carcass=c
   for i in 60: b.cut(DT,true)
-  assert(c.cuts==2 and g.food.pantry.haunch==(1 if plump else 0) and g.inventory.stash("hardcap")==1)
+  assert(c.cuts==2 and g.food.pantry.cinderling_meat==(1 if plump else 0) and g.inventory.stash("hardcap")==1)
  for by in ["spear","sling"]:
   ready()
   empty_pack()
@@ -503,7 +504,7 @@ func loot():
   assert(b.carcass_prompt(c)=="HOLD E    Butcher the Lanternback")
   g.carcass=c
   for i in 155: b.cut(DT,true)
-  assert(c.cuts==2 and g.food.pantry.haunch==3 and g.bag[5]==0)
+  assert(c.cuts==2 and g.food.pantry.lanternback_meat==3 and g.bag[5]==0)
  empty_pack()
 
 func saves():

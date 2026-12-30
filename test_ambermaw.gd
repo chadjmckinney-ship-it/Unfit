@@ -359,7 +359,7 @@ func loot():
  assert(c.state=="dead" and s.cleared[-1][0]=="ambermaw" and not s.vacant(c.position,"ambermaw"))
  t.act(1.)
  t.look(c.position)
- var had=[g.inventory.total(g.inventory.slots,"resin"),g.bag[5],g.food.pantry.haunch]
+ var had=[g.inventory.total(g.inventory.slots,"resin"),g.bag[5],g.food.pantry.ambermaw_meat]
  assert(b.carcass_near()==c and b.carcass_prompt(c).contains("resin"))
  g.carcass=c
  for i in 400:
@@ -370,7 +370,7 @@ func loot():
  for i in 400:
   b.cut(DT,true)
   if c.cuts==2: break
- assert(g.bag[5]==had[1]+3 and g.food.pantry.haunch==had[2]+3 and b.carcass_near()==null)
+ assert(g.bag[5]==had[1]+3 and g.food.pantry.ambermaw_meat==had[2]+3 and b.carcass_near()==null)
  b.working=false
  g.carcass=null
 

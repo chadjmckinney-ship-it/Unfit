@@ -90,7 +90,7 @@ func craft(recipe,point,player_craft=true):
  finish.tween_callback(play_at.bind("Finish",point))
 
 func cook(id,point):
- if id in ["roast","seared","ribs","cinder_steak","spore_ribs","glowcap_medley","breakwater_roast"]:
+ if id.begins_with("seared") or id in ["roast","ribs","salt_sicklefin","cinder_steak","spore_ribs","glowcap_medley","breakwater_roast"]:
   play_at("Sear",point)
  elif id in ["stew","hunter_stew","broth","ember_tea","spore_tonic","ember_rush","health_drink","antivenom"]:
   play_at("Simmer",point)

@@ -564,8 +564,7 @@ func reward(c):
  c.life=60.
  var hide=2 if c.ragged else 3
  g.bag[5]+=hide
- g.food.pantry.haunch+=3
- g.say("Hide +%d    /    Haunch +3"%hide+("    /    Torn up by stones" if c.ragged else ""),3.,"SUIT   /   PACK")
+ g.say("Hide +%d    /    %s"%[hide,g.food.butchered("ambermaw",3)]+("    /    Torn up by stones" if c.ragged else ""),3.,"SUIT   /   PACK")
 
 # ---- moving that much animal ----
 

@@ -15,7 +15,7 @@ const HOLDS=5
 # How far from where you left it a pet will walk to eat
 const WALKS=9.
 const DINES=4.
-const BROAD={"ambermaw":1.15,"grimmaw":.7,"shardback":.45}
+const BROAD={"ambermaw":1.15,"grimmaw":.7,"shardback":.45,"weatherjack":.25}
 const SHEDS=3
 # Give up on a trough it can't get to, and think again after this
 const TRIES=25.
@@ -261,7 +261,7 @@ func eat(c,b,rec):
  if kind=="ambermaw": c.wind=minf(100.,c.wind+34.)
  if c.position.distance_to(g.pos)<18.:
   c.set_meta("happy",3.)
-  g.say(b.name+{"shardback":" has eaten. Today it digs up twice as much.","grimmaw":" has eaten. Tonight it guards twice as far out.","ambermaw":" has eaten. It will shed resin for you."}[kind],4.,"SUIT   /   YARD")
+  g.say(b.name+{"shardback":" has eaten. Today it digs up twice as much.","grimmaw":" has eaten. Tonight it guards twice as far out.","ambermaw":" has eaten. It will shed resin for you.","weatherjack":" has eaten. It will hear trouble coming from twice as far."}[kind],4.,"SUIT   /   YARD")
  g.save_game()
 func sheds(c,b):
  if b.fed<=g.elapsed or b.dine>0. or b.gift==day() or c.position.distance_to(g.pos)>9. or c.state in ["swipe","stalk"]: return

@@ -1,30 +1,33 @@
 extends RefCounted
-# The ones that stay. One of each kind that will have you: a Grimmaw, a Shardback, an Ambermaw. Each follows you, or
+# The ones that stay. One of each kind that will have you: a Grimmaw, a Shardback, an Ambermaw, a Weatherjack. Each follows you, or
 # holds the place you left it, and that is saved, so a pen is worth building.
 # h is creatures.gd, g is landing.gd.
 
 const FEEDS=3
 # What each will take from you, and when it will hold still for it
-const FOOD={"grimmaw":"haunch","shardback":"emberroot","ambermaw":"resin"}
-const HELPLESS={"grimmaw":["winded"],"shardback":["stagger","winded"],"ambermaw":["stagger"]}
-const NONE={"grimmaw":"No haunch to offer. Fleetlings carry it.","shardback":"No emberroot to offer. It grows out in the Basin.",
- "ambermaw":"No resin to offer. It pools under Cinder trees."}
+const FOOD={"grimmaw":"haunch","shardback":"emberroot","ambermaw":"resin","weatherjack":"emberroot"}
+const HELPLESS={"grimmaw":["winded"],"shardback":["stagger","winded"],"ambermaw":["stagger"],"weatherjack":["near"]}
+const NONE={"grimmaw":"No Fleetling meat to offer. It won’t take any other kind.","shardback":"No emberroot to offer. It grows out in the Basin.",
+ "ambermaw":"No resin to offer. It pools under Cinder trees.","weatherjack":"No emberroot to offer. It grows out in the Basin."}
 const THANKS={"grimmaw":["It took the food and did not take your arm. This is not in the survey.","It waited for you tonight. I’m amending the file. I don’t have a field for this."],
  "shardback":["It stopped kicking long enough to chew. I have marked it, so you can find the same one again.","It remembered you. It still tried to run you over, but its heart wasn’t in it."],
- "ambermaw":["You fed it its own armor. It seems to think that is a fair price. I have marked it, so you can find the same one again.","It knew your smell. It charged you anyway. I believe that is affection."]}
+ "ambermaw":["You fed it its own armor. It seems to think that is a fair price. I have marked it, so you can find the same one again.","It knew your smell. It charged you anyway. I believe that is affection."],
+ "weatherjack":["It ate out of your hand, and listened to your pulse while it did. I have marked it, so you can find the same one again.","It came straight to you this time. One ear was on you. The other was on everything else."]}
 const HOME={"grimmaw":"You have brought the apex predator indoors. You are asking it who’s a good girl. Its tail is destroying the furniture. Welcome aboard, %s.",
  "shardback":"You have adopted a rock. It has a pulse, a name and opinions about being picked up. The survey team would like to know why. So would I. Welcome aboard, %s.",
- "ambermaw":"Four tonnes of livestock has decided it lives with you. It will not fit through the door. It is going to try. Welcome aboard, %s."}
+ "ambermaw":"Four tonnes of livestock has decided it lives with you. It will not fit through the door. It is going to try. Welcome aboard, %s.",
+ "weatherjack":"Sixty centimeters tall, and most of that is for listening. It hears lightning before I do. I am trying not to take it personally. Welcome aboard, %s."}
 const PATS={"grimmaw":[" leans on you with its full weight."," has decided your arm is a chew toy. Gently."," rolls over. The ground shakes."," sneezes. It is not a small sneeze."],
  "shardback":[" rolls over for you. On purpose, this time."," tucks its nose under your hand and hums."," wriggles. Small stones fall off it."," leans on your boot. It weighs what it looks like it weighs."],
- "ambermaw":[" pushes its head into your chest. You move. It doesn’t."," breathes on you. You are warmer now, and damper."," drools amber on your boots."," shuts its eyes. You can feel it humming through the ground."]}
+ "ambermaw":[" pushes its head into your chest. You move. It doesn’t."," breathes on you. You are warmer now, and damper."," drools amber on your boots."," shuts its eyes. You can feel it humming through the ground."],
+ "weatherjack":[" folds both ears down so you can reach."," bounces on the spot. Twice."," puts one ear in your palm. It is warm, and you can see your fingers through it."," sits on your boot, facing out. You are being guarded."]}
 # How close it keeps to you, and to a fire
-const KEEP={"grimmaw":[2.8,1.25],"shardback":[2.1,1.],"ambermaw":[4.6,2.9]}
+const KEEP={"grimmaw":[2.8,1.25],"shardback":[2.1,1.],"ambermaw":[4.6,2.9],"weatherjack":[1.6,1.2]}
 # Elbow room between them
-const WIDE={"grimmaw":.6,"shardback":.35,"ambermaw":1.2}
+const WIDE={"grimmaw":.6,"shardback":.35,"ambermaw":1.2,"weatherjack":.22}
 # From its middle to the end of its nose, and to its rump
-const NOSE={"grimmaw":1.45,"shardback":.78,"ambermaw":1.85}
-const RUMP={"grimmaw":1.1,"shardback":.55,"ambermaw":1.4}
+const NOSE={"grimmaw":1.45,"shardback":.78,"ambermaw":1.85,"weatherjack":.3}
+const RUMP={"grimmaw":1.1,"shardback":.55,"ambermaw":1.4,"weatherjack":.35}
 # Left further behind than this it catches up out of sight, unless you shut it in
 const BEHIND=30.
 # With no fence round it, one told to stay keeps this close to the spot
@@ -97,7 +100,7 @@ func prompt(c):
   if c.kind=="ambermaw" and c.wind<99. and larder(c.kind)>0: return "E    Feed "+title(c)+" some resin"+order
   return "E    Pat "+title(c)+order
  if not can_feed(c): return ""
- return "E    Offer "+{"haunch":"a haunch","emberroot":"an emberroot","resin":"some resin"}[FOOD[c.kind]]+"    /    %d in pack"%larder(c.kind) if larder(c.kind)>0 else NONE[c.kind]
+ return "E    Offer "+{"haunch":"some Fleetling meat","emberroot":"an emberroot","resin":"some resin"}[FOOD[c.kind]]+"    /    %d in pack"%larder(c.kind) if larder(c.kind)>0 else NONE[c.kind]
 func interact(c):
  if c.pet:
   pat(c)
@@ -117,7 +120,7 @@ func interact(c):
   "grimmaw":
    c.state="eat"
    c.t=3.5
-  "shardback":
+  "shardback","weatherjack":
    c.state="munch"
    c.t=4.
   "ambermaw":
@@ -144,6 +147,7 @@ func tame(c):
  c.hold=0.
  c.push=Vector3.ZERO
  c.home=null
+ c.lot=null
  # An Ambermaw's armor is resin, and it has just lost it. That grows back as you feed it
  if c.kind!="ambermaw": c.wind=100.
  else: c.state="roam"
@@ -240,6 +244,11 @@ func run(c,dt,night):
   if hides(c,foe,dt): return false
  elif c.kind=="ambermaw":
   if butts(c,foe,dt): return false
+ elif c.kind=="weatherjack":
+  h.flats.jack.warns(c)
+  if foe:
+   h.flats.jack.cowers(c,foe,dt)
+   return false
  elif foe:
   bites(c,foe,dt)
   return false
@@ -289,7 +298,7 @@ func trouble(c):
  var at=c.anchor if c.stays else g.pos
  var best=null
  for o in h.all:
-  if not (h.hunting(o) or h.life.menacing(o)) or o.position.distance_to(at)>=(13. if not c.stays else GUARDS*2. if g.yard.well(c) else GUARDS): continue
+  if not (h.hunting(o) or h.menacing(o)) or o.position.distance_to(at)>=(13. if not c.stays else GUARDS*2. if g.yard.well(c) else GUARDS): continue
   if best!=null and o.position.distance_to(c.position)>=best.position.distance_to(c.position): continue
   # With a shut gate between them it can only glare
   if h.barred(c.position,o.position) and (shut(c) or h.life.trails.pen(o.position)!=null): continue
@@ -299,7 +308,7 @@ func bites(c,o,dt):
  c.state="guard"
  c.spot=null
  c.nap=0.
- if c.position.distance_to(o.position)>(2.7 if o.kind in ["ambermaw","hushcap"] else 1.9):
+ if c.position.distance_to(o.position)>(2.7 if o.kind in ["ambermaw","hushcap","sicklefin"] else 1.9):
   var way=h.track(c,o.position,dt)
   h.turn(c,way,dt)
   h.go(c,way,8.,dt)
@@ -416,6 +425,12 @@ func walk(c,place,far,dt):
    h.turn(c,way,dt,7.)
    h.go(c,way,lerpf(2.,8.8,smoothstep(.1,.5,c.since)) if c.state=="roll" else minf(3.4,1.+far*.5),dt)
    if way==Vector3.ZERO and c.state=="roll": c.state="follow"
+  "weatherjack":
+   # Hops, and long ones when you run
+   c.state="follow"
+   var way=h.track(c,place,dt)
+   h.turn(c,way,dt,10.)
+   h.go(c,way,minf(9.6,1.2+far*1.5),dt)
   "ambermaw":
    c.state="roam"
    var to=h.flat(place-c.position)
@@ -475,7 +490,7 @@ func stay(c,d,dt,night):
   if bond_.dine<=0.: bond_.dish=null
   else:
    c.moving=false
-   c.state="munch" if c.kind=="shardback" else "eat"
+   c.state="munch" if c.kind in ["shardback","weatherjack"] else "eat"
    var to=h.flat(bond_.dish.pos-c.position)
    if c.kind=="ambermaw": h.life.maw.swing(c,to,dt,.7)
    else: h.turn(c,to,dt,5.)
@@ -526,7 +541,7 @@ func stay(c,d,dt,night):
  var way=h.track(c,c.spot,dt)
  if way==Vector3.ZERO: c.t=0.
  h.turn(c,way,dt,3.5)
- h.go(c,way,(1.5 if c.kind=="grimmaw" else .9) if home else 4.,dt)
+ h.go(c,way,(1.5 if c.kind in ["grimmaw","weatherjack"] else .9) if home else 4.,dt)
 func square(p): return Vector2i((Vector2(p.x,p.z)/h.life.trails.SQUARE).round())
 # Somewhere else to stand, clear of the rails, the gates and the others
 func somewhere(c,pen):

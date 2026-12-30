@@ -4,7 +4,7 @@ extends SceneTree
 # Run: godot --headless --path . -s art/bake_painted.gd -- <folder> <name>...
 # How many times the bare-muscle texture repeats in a metre once the hide is off
 const REPEAT={"grimmaw":2.1,"strider":1.3,"relay":1.,"fleetling":3.,"shardback":4.2,"shardback_ball":4.2,"shell_guard":4.2,"ambermaw":1.6,"lanternback":1.5,"cinderling":4.,"hushcap":1.8,"hushcap_pack":2.,"mothercap":1.,"living_filter":1.,"heart_amber":1.,
- "mothers_thorn":1.,"heartbed":1.,"breathing_post":1.,"feeding_trough":1.,"feed_haunch":1.,"feed_emberroot":1.,"feed_resin":1.,"stormback":1.4}
+ "mothers_thorn":1.,"heartbed":1.,"breathing_post":1.,"feeding_trough":1.,"feed_haunch":1.,"feed_emberroot":1.,"feed_resin":1.,"stormback":1.4,"weatherjack":3.4,"sicklefin":1.6}
 # These never move, so they carry no bones
 const STILL=["living_filter","heart_amber","mothers_thorn","heartbed","breathing_post","feeding_trough","feed_haunch","feed_emberroot","feed_resin"]
 # Things you bump into, and about how many triangles are enough to do it with

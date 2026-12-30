@@ -129,7 +129,7 @@ func bodd():
 
 func calm():
  if g.mode!="play" or g.message_time>0. or g.building or g.combat.dodging>0. or home.seven.lines or g.comfort.boss(): return false
- return not g.creatures.all.any(func(c): return (g.creatures.hunting(c) or g.creatures.life.menacing(c)) and c.position.distance_to(g.pos)<30.)
+ return not g.creatures.all.any(func(c): return (g.creatures.hunting(c) or g.creatures.menacing(c)) and c.position.distance_to(g.pos)<30.)
 
 func busy(): return ["bench","forge","brick_forge"].any(home.residents.errands.at)
 

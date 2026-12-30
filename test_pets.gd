@@ -182,7 +182,7 @@ func out_again():
     assert(c.position.distance_to(g.pos)<14. and not c.stays,kind+" was left behind")
    dismiss()
    await clean()
- # Three at once, all over the place, and nobody stands inside anybody
+ # All of them at once, all over the place, and nobody stands inside anybody
  var o=field()
  t.place(g.world.ground(o.x,o.z+4.),o)
  var three=[]
@@ -195,7 +195,7 @@ func out_again():
  for c in three:
   assert(c.position.distance_to(g.pos)<9.,c.kind+" lost you")
   for k in three:
-   if k!=c: assert(c.position.distance_to(k.position)>.5,"%s stands in %s"%[c.kind,k.kind])
+   if k!=c: assert(c.position.distance_to(k.position)>minf(.5,pets.WIDE[c.kind]+pets.WIDE[k.kind]-.12),"%s stands in %s"%[c.kind,k.kind])
  dismiss()
 
 # A wild one at the fence: never through it, round by the gate if there is one, and it has no way to your animals
@@ -318,8 +318,8 @@ func reload():
  assert(JSON.stringify(b.serialize())==d,"Pets did not come back the same")
  await t.beat(2)
  var again=pets.all()
- assert(again.size()==3 and b.companion==again[0] and again.map(func(c): return c.stays)==[true,false,true] and again[2].wind==34.)
- for i in 3: assert(again[i].position.distance_to(where[i])<.02 and pets.title(again[i]).begins_with("Mister"))
+ assert(again.size()==4 and b.companion==again[0] and again.map(func(c): return c.stays)==[true,false,true,false] and again[2].wind==34.)
+ for i in again.size(): assert(again[i].position.distance_to(where[i])<.02 and pets.title(again[i]).begins_with("Mister"))
  # Saved before any of this: one Grimmaw, at your side, and it follows
  var old=JSON.parse_string(d)
  old.erase("pets")
@@ -335,7 +335,7 @@ func reload():
  dismiss()
 
 # A trough in the pen feeds whoever you left there, once a day, and it is worth something
-# All three at one trough, and nobody goes hungry or stands in anybody else
+# All of them at one trough, and nobody goes hungry or stands in anybody else
 func crowd():
  var y=g.yard
  for turn_ in 3:
@@ -344,9 +344,9 @@ func crowd():
   await yard(12.,"pair")
   var rec=g.builder.place_piece("feeding_trough",middle,turned+turn_*.8)
   made.append(rec)
-  rec.feed={"haunch":1,"emberroot":1,"resin":1}
+  rec.feed={"haunch":1,"emberroot":2,"resin":1}
   t.place(outward(11.),middle)
-  var at={"grimmaw":Vector3(3.6,0,-2.6),"shardback":Vector3(-3.4,0,2.8),"ambermaw":Vector3(-1.6,0,-3.9)}
+  var at={"grimmaw":Vector3(3.6,0,-2.6),"shardback":Vector3(-3.4,0,2.8),"ambermaw":Vector3(-1.6,0,-3.9),"weatherjack":Vector3(3.2,0,2.6)}
   for kind in at:
    var c=pet(kind,g.world.ground(middle.x+at[kind].x,middle.z+at[kind].z))
    pets.settle(c)
@@ -361,7 +361,7 @@ func crowd():
     for other in at:
      if other!=kind: assert(y.flat(pets.bonds[kind].who.position-pets.bonds[other].who.position).length()>y.BROAD[kind]+.1,kind+" ate inside "+other)
   assert(at.keys().all(func(kind): return pets.bonds[kind].fed>g.elapsed),str(at.keys().map(func(kind): return [kind,pets.bonds[kind].fed>0.,pets.bonds[kind].who.position-middle,pets.bonds[kind].who.state])))
-  print("Trough: all three had eaten after ",snappedf(secs,.1)," s")
+  print("Trough: all of them had eaten after ",snappedf(secs,.1)," s")
 func troughs():
  var y=g.yard
  for kind in pets.FOOD:
@@ -397,7 +397,7 @@ func troughs():
   assert(bond.fed>g.elapsed and rec.feed[id]==y.HOLDS-1 and y.well(c),kind+" never ate, "+c.state)
   assert(y.flat(c.position-rec.pos).length()<pets.NOSE[kind]+1.3,kind+" ate from across the pen")
   t.step(300.)
-  assert(c.state==("munch" if kind=="shardback" else "eat"),c.state)
+  assert(c.state==("munch" if kind in ["shardback","weatherjack"] else "eat"),c.state)
   print("Trough: ",kind," ate after ",snappedf(secs,.1)," s")
   # Once a day and no more
   for i in 300:
@@ -423,6 +423,24 @@ func troughs():
     bond.fed=0.
     assert(pets.trouble(c)==null)
     bond.fed=till
+   "weatherjack":
+    # Fed, it hears twice as far
+    var foe=b.spawn("grimmaw",g.world.ground(c.position.x+45.,c.position.z))
+    foe.state="stalk"
+    foe.position=c.position+Vector3(45.,0,0)
+    t.place(c.position+Vector3(3.,0,0),c.position)
+    b.flats.jack.said.clear()
+    g.message=""
+    b.flats.jack.warns(c)
+    assert(pets.title(c) in g.message,g.message)
+    var till=bond.fed
+    bond.fed=0.
+    b.flats.jack.said.clear()
+    g.message=""
+    b.flats.jack.warns(c)
+    assert(g.message=="",g.message)
+    bond.fed=till
+    b.clear_wild()
    "shardback":
     bond.gift=-1
     c.quiet=10.

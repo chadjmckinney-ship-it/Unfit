@@ -15,9 +15,12 @@ const LAST_COFFEE="That was the last coffee on this planet. I've recorded the da
 
 const BASIC=["roast","seared","ribs"]
 const CINDERCAP=["cinder_steak","spore_ribs","glowcap_medley","stuffed_capfruit","hunter_stew","glowcap_nectar","spore_tonic","ember_rush"]
+# One plain cut of each animal, over any heat. You see one once you have had some of the meat
+const SEARS=["seared_grimmaw","seared_shardback","seared_cinderling","seared_lanternback","seared_ambermaw","seared_strider","seared_sicklefin"]
+const FLATS=["salt_sicklefin"]
 # Not a meal: it takes up no plate and no cup, and does one thing
 const CURE="antivenom"
-const RECIPES={"heater":BASIC+[CURE],"outpost_range":BASIC+["stew","broth","mash","ember_tea"]+CINDERCAP+["health_drink",CURE]}
+const RECIPES={"heater":BASIC+[CURE]+SEARS,"outpost_range":BASIC+["stew","broth","mash","ember_tea"]+CINDERCAP+["health_drink",CURE]+FLATS+SEARS}
 
 # Raw ingredients retain their old effects for timers already running in older saves.
 # "tag" picks MARA's first-taste line.
@@ -31,24 +34,35 @@ const FOODS=[
  {"id":"stew","name":"Deathworld stew","short":"STEW","need":{"capfruit":1,"reed_heart":1,"emberroot":1},"health":25,"stamina":30,"recovery":.15,"cold":.2,"secs":PREPARED,"tag":""},
  {"id":"coffee","name":"Coffee","short":"COFFEE","drink":true,"need":{},"stamina":15,"recovery":1.,"cold":0.,"secs":DRINK,"tag":"coffee"},
  {"id":"juice","name":"Capfruit juice","short":"JUICE","drink":true,"press":true,"need":{"capfruit":2},"stamina":35,"recovery":.25,"cold":0.,"secs":DRINK,"tag":""},
- {"id":"seared","name":"Seared haunch","short":"SEARED","need":{"haunch":1},"stamina":0,"health":40,"recovery":0.,"cold":0.,"secs":COOKED,"tag":""},
+ {"id":"seared","name":"Seared Fleetling","short":"SEARED","need":{"haunch":1},"stamina":0,"health":40,"recovery":0.,"cold":0.,"secs":COOKED,"tag":""},
  {"id":"ribs","name":"Ember ribs","short":"RIBS","need":{"haunch":1,"emberroot":1},"stamina":0,"health":25,"recovery":0.,"cold":.15,"secs":PREPARED,"tag":"emberroot"},
+ {"id":"seared_grimmaw","name":"Seared Grimmaw","short":"GRIMMA","need":{"grimmaw_meat":1},"stamina":0,"health":45,"recovery":0.,"cold":0.,"secs":COOKED,"tag":"grimmaw"},
+ {"id":"seared_shardback","name":"Seared Shardback","short":"SHARDB","need":{"shardback_meat":1},"stamina":20,"health":30,"recovery":0.,"cold":0.,"secs":COOKED,"tag":"shardback"},
+ {"id":"seared_cinderling","name":"Seared Cinderling","short":"CINDER","need":{"cinderling_meat":1},"stamina":0,"health":45,"recovery":0.,"cold":0.,"secs":COOKED,"tag":"cinderling"},
+ {"id":"seared_lanternback","name":"Seared Lanternback","short":"LANTER","need":{"lanternback_meat":1},"stamina":0,"health":48,"recovery":0.,"cold":0.,"secs":COOKED,"tag":"lanternback"},
+ {"id":"seared_ambermaw","name":"Seared Ambermaw","short":"AMBERM","need":{"ambermaw_meat":1},"stamina":0,"health":55,"recovery":0.,"cold":0.,"secs":COOKED,"tag":"ambermaw"},
+ {"id":"seared_strider","name":"Seared Strider","short":"STRIDE","need":{"strider_meat":1},"stamina":0,"health":60,"recovery":0.,"cold":0.,"secs":COOKED,"tag":"strider"},
+ {"id":"seared_sicklefin","name":"Seared Sicklefin","short":"SICKLE","need":{"sicklefin_meat":1},"stamina":0,"health":65,"recovery":0.,"cold":0.,"secs":COOKED,"tag":"sicklefin"},
+ {"id":"salt_sicklefin","name":"Salt-baked Sicklefin","short":"SALTED","need":{"sicklefin_meat":2,"salt":3,"emberroot":1},"stamina":15,"health":85,"secs":CINDER_MEAL,"tag":"salted"},
  {"id":"ember_tea","name":"Emberroot tea","short":"TEA","drink":true,"need":{"emberroot":1,"capfruit":1},"stamina":20,"recovery":0.,"cold":.2,"secs":DRINK,"tag":""},
- {"id":"cinder_steak","name":"Cinder-seared steak","short":"STEAK","need":{"haunch":2,"glowcap":2,"emberroot":1},"health":65,"stamina":10,"secs":CINDER_MEAL,"tag":"cinder_steak"},
- {"id":"spore_ribs","name":"Spore-crusted ribs","short":"CRUST","need":{"haunch":2,"spore_powder":2,"emberroot":1},"health":55,"stamina":20,"secs":CINDER_MEAL,"tag":"spice"},
+ {"id":"cinder_steak","name":"Cinder-seared steak","short":"STEAK","need":{"ambermaw_meat":2,"glowcap":2,"emberroot":1},"health":65,"stamina":10,"secs":CINDER_MEAL,"tag":"cinder_steak"},
+ {"id":"spore_ribs","name":"Spore-crusted ribs","short":"CRUST","need":{"lanternback_meat":2,"spore_powder":2,"emberroot":1},"health":55,"stamina":20,"secs":CINDER_MEAL,"tag":"spice"},
  {"id":"glowcap_medley","name":"Glowcap medley","short":"MEDLEY","need":{"glowcap":3,"capfruit":2,"reed_heart":1},"health":15,"stamina":55,"secs":CINDER_MEAL,"tag":"glowcap"},
  {"id":"stuffed_capfruit","name":"Stuffed capfruit","short":"STUFF","need":{"capfruit":2,"glowcap":2,"emberroot":1},"health":10,"stamina":60,"secs":CINDER_MEAL,"tag":"glowcap"},
- {"id":"hunter_stew","name":"Hunter’s stew","short":"HUNTER","need":{"haunch":1,"glowcap":2,"spore_powder":1},"health":40,"stamina":40,"secs":CINDER_MEAL,"tag":"spice"},
+ {"id":"hunter_stew","name":"Hunter’s stew","short":"HUNTER","need":{"cinderling_meat":1,"glowcap":2,"spore_powder":1},"health":40,"stamina":40,"secs":CINDER_MEAL,"tag":"spice"},
  {"id":"glowcap_nectar","name":"Glowcap nectar","short":"NECTAR","drink":true,"need":{"glowcap":3,"capfruit":2},"stamina":50,"stamina_recovery":.30,"secs":CINDER_DRINK,"tag":"nectar"},
  {"id":"spore_tonic","name":"Spore tonic","short":"TONIC","drink":true,"need":{"spore_powder":2,"glowcap":1,"emberroot":1},"stamina":25,"spore_resist":.40,"secs":CINDER_DRINK,"tag":"tonic"},
- {"id":"breakwater_roast","name":"Breakwater Roast","short":"FEAST","need":{"haunch":6,"glowcap":8,"spore_powder":4},"health":80,"stamina":50,"secs":1800.,"tag":"feast"},
+ {"id":"breakwater_roast","name":"Breakwater Roast","short":"FEAST","need":{"lanternback_meat":6,"glowcap":8,"spore_powder":4},"health":80,"stamina":50,"secs":1800.,"tag":"feast"},
  {"id":"ember_rush","name":"Ember rush","short":"RUSH","drink":true,"need":{"emberroot":2,"capfruit":2,"spore_powder":1},"stamina":35,"stamina_recovery":.60,"secs":CINDER_DRINK,"tag":"rush"},
  {"id":CURE,"name":"Antivenom","short":"CURE","drink":true,"cures":true,"need":{"resin":3,"glowcap":2},"stamina":0,"secs":0.,"tag":""},
  # Neither of these is a meal either. "heals" is how much, "over" how many seconds it takes, "wrap" how long to put on, "wait" how long before another
  {"id":"bandage","name":"Bandage","short":"WRAP","need":{},"stamina":0,"secs":0.,"tag":"","heals":40.,"over":8.,"wrap":3.,"wait":60.,"stack":10},
  {"id":"health_drink","name":"Health drink","short":"HEAL","drink":true,"need":{"glowcap":3,"resin":2,"spore_powder":1},"stamina":0,"secs":0.,"tag":"","heals":60.,"over":0.,"wrap":0.,"wait":120.,"stack":5}]
-# Carried but never eaten as they are
-const PARTS={"haunch":"haunch"}
+# Carried but never eaten as they are: what each animal is made of. A Fleetling's is still called what all of it was once
+const PARTS={"haunch":"Fleetling meat","grimmaw_meat":"Grimmaw meat","shardback_meat":"Shardback meat","strider_meat":"Strider meat","cinderling_meat":"Cinderling meat","lanternback_meat":"Lanternback meat","ambermaw_meat":"Ambermaw meat","sicklefin_meat":"Sicklefin meat"}
+const MEAT={"fleetling":"haunch","grimmaw":"grimmaw_meat","shardback":"shardback_meat","strider":"strider_meat","cinderling":"cinderling_meat","lanternback":"lanternback_meat","ambermaw":"ambermaw_meat","sicklefin":"sicklefin_meat"}
+const CUTS={"haunch":"Ember ribs need it, and so does a Grimmaw you mean to make friends with.","grimmaw_meat":"Dark and tough.","shardback_meat":"Pale and sweet, like shellfish.","strider_meat":"Long, lean muscle, all of it for running.",
+ "cinderling_meat":"Small and hot. Hunter’s stew starts with it.","lanternback_meat":"Tender, and faintly lit. For Spore-crusted ribs and Breakwater Roast.","ambermaw_meat":"Heavy and rich, and it smells of resin. For a Cinder-seared steak.","sicklefin_meat":"White, firm and salty already. Bake it in more salt at a Salvaged Range."}
 const SEASONING="That substance is classified as a respiratory toxin. You’ve added it to the meat."
 const FIRST={
  "feast":"Bodd called that a family roast. I told him you were eating alone. He started another one.",
@@ -58,6 +72,14 @@ const FIRST={
  "nectar":"I can follow the drink all the way down. I wish I couldn’t.",
  "tonic":"You’ve swallowed the spores to help you breathe them. Somehow, it’s working.",
  "rush":"You asked if it tastes like coffee. It doesn’t. Your heart seems convinced, though.",
+ "grimmaw":"You are eating the apex predator. I would like the record to show that it had the same plan.",
+ "shardback":"You cracked open a rock and ate what was inside. I had not considered that there would be an inside.",
+ "cinderling":"It came at you with four friends and an ambush. You came back with a side dish.",
+ "lanternback":"It is still glowing. So are your teeth. I have dimmed the display.",
+ "ambermaw":"Four tonnes of livestock, and you have asked whether there is any more.",
+ "strider":"The survey lists that animal as terrain. You have described it as ‘a bit chewy.’",
+ "sicklefin":"It spent its whole life waiting under the sand for something to walk past. I believe this is called irony, medium rare.",
+ "salted":"You have baked an ambush predator in the ground it was hiding from. It smells wonderful. I am unsettled by both.",
  "capfruit":"That compound is lethal to eleven registered species. You’ve gone back for seconds.",
  "emberroot":"It is chemically identical to an industrial irritant. You’re calling it spicy.",
  "coffee":"You are voluntarily drinking a plant’s nerve agent. Because it’s morning."}
@@ -106,8 +128,17 @@ func cooked(station):
  for id in RECIPES.get(station,[]):
   # Nobody plans for something they have never met
   if id==CURE and not (inventory and inventory.g.creatures.life.drape.met()): continue
+  if not shown(def(id)): continue
   recipes.append(def(id))
  return recipes
+# A plain cut of something is no use to you until you have had some of it. The rest tell you what to go looking for
+func shown(d): return not (d.id in SEARS or d.id in FLATS) or d.need.keys().all(func(k): return not k in PARTS or seen.has(k) or available(k)>0)
+# Off the bone and into your pack
+func butchered(kind,n):
+ var id=MEAT[kind]
+ pantry[id]+=n
+ seen[id]=true
+ return "%s +%d"%[PARTS[id],n]
 
 func is_drink(id):
  return def(id).get("drink",false)
@@ -184,7 +215,7 @@ func gather(p,day_num):
  refresh(day_num)
 
 func ingredient_name(id):
- if id in PARTS: return PARTS[id].capitalize()
+ if id in PARTS: return PARTS[id]
  if inventory: return inventory.defs[id].name
  return id.replace("_"," ").capitalize()
 
@@ -243,7 +274,7 @@ func eat(id,replace_index=-1):
  pantry[id]-=1
  return "ok"
 func cooking_line(d):
- if not d.need.has("spore_powder") or not d.need.has("haunch") or seen.has("seasoning"): return ""
+ if not d.need.has("spore_powder") or not d.need.keys().any(func(k): return k in PARTS) or seen.has("seasoning"): return ""
  seen.seasoning=true
  return SEASONING
 
@@ -274,7 +305,7 @@ func max_stamina(): return BASE_STAMINA+total("stamina")
 func recovery(): return 1.+total("recovery")+(inventory.g.comfort.bonus() if inventory else 0.)
 func meal_healing(d):
  if d.id=="breakwater_roast": return .15
- return .10 if d.id in CINDERCAP and not d.get("drink",false) else 0.
+ return .10 if (d.id in CINDERCAP or d.id in FLATS) and not d.get("drink",false) else 0.
 
 func health_recovery():
  var rate=recovery()
@@ -303,7 +334,7 @@ func effect_text(d):
  return ", ".join(effects(d))+"  /  %d min"%roundi(lasts(d)/60.)
 func need_text(d):
  var out=[]
- for k in d.need: out.append("%d %s"%[d.need[k],ingredient_name(k).to_lower()])
+ for k in d.need: out.append("%d %s"%[d.need[k],ingredient_name(k) if k in PARTS else ingredient_name(k).to_lower()])
  return ", ".join(out)
 
 func serialize():

@@ -31,13 +31,13 @@ func open(which):
  linked=not game.inventory.reachable().is_empty()
  pantry=game.food
  station=game.near_fixture() if cooking else ""
- rows=pantry.cooked(station) if cooking else pantry.FOODS.duplicate()
+ rows=pantry.cooked(station) if cooking else pantry.FOODS.filter(func(d): return pantry.pantry[d.id]>0 or pantry.shown(d))
  if rows.is_empty():
   game.resume_play()
   return
  if not cooking:
   for id in pantry.PARTS:
-   rows.append({"id":id,"name":pantry.PARTS[id].capitalize(),"raw":true})
+   if id=="haunch" or pantry.seen.has(id) or pantry.pantry[id]>0: rows.append({"id":id,"name":pantry.PARTS[id],"raw":true})
  var first=-1
  var remembered=-1
  populate(station,rows.size(),1 if cooking else 2,Vector2(520 if cooking else 256,45),Vector2(8,5),select)
@@ -116,7 +116,8 @@ func _draw():
  box(146,139,985,1,LINE)
  tag(146,165,"SELECT A RECIPE" if cooking else "SELECT AN ITEM",DIM)
  text_at(422,165,"IN PACK     CAN COOK" if cooking else "QUANTITY",14,DIM,hud.mono,256,HORIZONTAL_ALIGNMENT_RIGHT)
- if station=="heater":
+ # While the list leaves room for it
+ if station=="heater" and rows.size()<5:
   box(146,397,532,1,LINE)
   tag(146,427,"OUTPOST KITCHEN")
   text_at(146,456,"Build a Salvaged Range for stews, teas and Cindercap",17,DIM)
@@ -216,11 +217,15 @@ func draw_status():
  tag(146,552,("PACK + STORAGE" if linked else "INGREDIENTS ON HAND") if cooking else "ACTIVE MEALS    /    %d OF %d"%[pantry.active.size(),pantry.SLOTS],DIM)
  if cooking:
   var x=146
-  for id in ["capfruit","reed_heart","emberroot","haunch","glowcap","spore_powder"]:
-   if not rows.any(func(recipe): return recipe.need.has(id)): continue
+  # What you have that goes into something here, as much of it as fits under the list
+  var wanted=(["capfruit","reed_heart","emberroot","glowcap","spore_powder","salt"]+pantry.PARTS.keys()).filter(func(id): return pantry.available(id)>0 and rows.any(func(recipe): return recipe.need.has(id)))
+  var room=mini(wanted.size(),8 if wanted.size()<=8 else 7)
+  if room==0: text_at(x,584,"None yet",16,DIM)
+  elif wanted.size()>room: text_at(x+room*66,584,"+%d more"%(wanted.size()-room),16,DIM)
+  for id in wanted.slice(0,room):
    icon(id,Vector2(x+14,578),.70)
    text_at(x+33,584,"×"+str(pantry.available(id)),16,WHITE,hud.bold)
-   x+=88
+   x+=88 if room<7 else 66
   return
  for i in pantry.SLOTS+1:
   var x=146+i*135

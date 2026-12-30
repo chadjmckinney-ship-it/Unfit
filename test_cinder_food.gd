@@ -34,7 +34,9 @@ static func verify(g):
    assert(not f.cook(d,"outpost_range") and inv.slots==before)
  inv.slots.fill(null)
  inv.publish()
- for id in ["haunch","capfruit","glowcap","spore_powder","reed_heart","emberroot"]: inv.give(id,16)
+ # Each of these dishes is one animal and no other
+ assert(f.def("cinder_steak").need.has("ambermaw_meat") and f.def("spore_ribs").need.has("lanternback_meat") and f.def("hunter_stew").need.has("cinderling_meat") and f.def("ribs").need.has("haunch"))
+ for id in ["ambermaw_meat","lanternback_meat","cinderling_meat","capfruit","glowcap","spore_powder","reed_heart","emberroot"]: inv.give(id,16)
  # In a full pack none of these stacks empties, so there is no room for the result.
  for i in inv.slots.size():
   if inv.slots[i]==null: inv.slots[i]=["hide",20]

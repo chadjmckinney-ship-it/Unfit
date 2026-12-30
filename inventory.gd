@@ -74,7 +74,7 @@ func setup(game):
  define("roof_tile","Roof tile","Materials",.6,50,"Pale fired tile for roofs. Store in a brick stack.")
  define("stormglass_pane","Stormglass pane","Materials",.4,30,"Stormglass fired flat for windows and fanlights.")
  define("iron","Iron","Materials",1.5,20,"Smelted at a Brick Forge. Door straps, window frames, pier shoes and lightning rods.")
- define("haunch","Raw haunch","Food",1.,20,"Cook at a heater or range, or offer to a winded Grimmaw.")
+ for id in Food.PARTS: define(id,Food.PARTS[id],"Food",1.,20,"Cook it at a heater or range. "+Food.CUTS[id])
  for r in g.RECIPES:
   if defs.has(r.id): continue # a bandage is described with the food
   if r.id=="respirator":
@@ -703,8 +703,10 @@ static func valid_slots(list,n,kind):
    if kind in CABINETS or s[1]>FIRED[id]: return false
   elif id in EQUIP:
    if kind in CABINETS or s[1]!=1: return false
-  elif id in ["haunch","shell_plate","hushcap_crown","heart_amber"]:
-   if s[1]>20 or (kind in CABINETS and id!="haunch"): return false
+  elif id in Food.PARTS:
+   if s[1]>20: return false
+  elif id in ["shell_plate","hushcap_crown","heart_amber"]:
+   if s[1]>20 or kind in CABINETS: return false
   else:
    var row=Food.FOODS.find_custom(func(d): return d.id==id)
    if row<0 or s[1]>most(Food.FOODS[row]): return false

@@ -1273,7 +1273,7 @@ func interact():
   food.gather(target,int(elapsed/Clock.DAY))
   if target.type!=5: harvest_sound("plant",target.root.position)
   if first and target.type==3: say("Edible, for you. Tab opens your pack. Two of them roasted at a heater go a lot further. Fell the tree and the fruit goes with it.",8.)
-  elif first and target.type==4: say("Emberroot. Your skin temperature went up just holding it. Cook it with a haunch at a heater for ember ribs.",7.)
+  elif first and target.type==4: say("Emberroot. Your skin temperature went up just holding it. Cook it with Fleetling meat at a heater for ember ribs.",7.)
   elif first and target.type==5: say("Three tins of coffee survived reentry. Nothing else in that locker did. I’m told this is the correct priority.",7.)
   else: say("Recovered  /  "+kind.label+"  +"+str(target.amount),1.8,"SUIT   /   PACK")
   find_target()
@@ -1703,6 +1703,18 @@ func verify():
   DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
   get_tree().quit()
   return
+ if "--dunes-only" in OS.get_cmdline_user_args():
+  begin()
+  if test_arg=="--capture":
+   await load("res://view_dunes.gd").new().run(self)
+   DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+   get_tree().quit()
+   return
+  assert(save_game())
+  await preload("res://test_dunes.gd").new().run(self)
+  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+  get_tree().quit()
+  return
  if "--balance-only" in OS.get_cmdline_user_args():
   begin()
   assert(save_game())
@@ -1737,6 +1749,7 @@ func verify():
   begin()
   assert(save_game())
   await preload("res://test_cinder_food.gd").verify(self)
+  preload("res://test_meats.gd").new().run(self)
   if test_arg=="--verify": preload("res://test_capwood.gd").verify(self)
   DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
   get_tree().quit()
@@ -1968,6 +1981,7 @@ func verify():
  await preload("res://test_kitchen.gd").verify(self)
  await preload("res://test_fired.gd").verify(self)
  await preload("res://test_cinder_food.gd").verify(self)
+ preload("res://test_meats.gd").new().run(self)
  preload("res://test_inventory.gd").verify(self)
  preload("res://test_cinder_armor.gd").verify(self)
  preload("res://test_capwood.gd").verify(self)
@@ -1998,6 +2012,7 @@ func verify():
  preload("res://test_slumber.gd").new().run(self)
  await preload("res://test_healing.gd").new().run(self)
  await preload("res://test_belt.gd").new().run(self)
+ await preload("res://test_dunes.gd").new().run(self)
  await preload("res://test_balance.gd").new().run(self)
  DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
  print("PASS harvest trees/rocks, pickups, timber/stone build, workbench, gear, build tabs, snapping, dismantle, physics, shelter, heater, beacon, food, creatures, combat, save and reload")

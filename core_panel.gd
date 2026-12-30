@@ -445,7 +445,7 @@ func kitchen():
   label("Assign Bodd a bed and a stove here to start cooking.",103,311,704,18,m.SOFT)
   btn("Manage residency",103,380,259,select.bind(1))
   return
- var ids=r.products()
+ var ids=r.menu()
  var size=6
  var pages=ceili(float(ids.size())/size)
  if not browsing: page=ids.find(r.product)/size

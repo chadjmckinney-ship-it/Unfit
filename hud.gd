@@ -423,6 +423,7 @@ func creature_bars(g):
   if c.kind=="shardback" and not c.pet and c.state in ["curl","roll"] and d<14.: threat(g,c.position,c.state=="roll")
   if c.kind=="ambermaw" and not c.pet and c.state in ["scrape","charge","swipe"] and d<18.: threat(g,c.position,c.state=="charge" or c.t<.3)
   if c.kind=="hushcap" and c.state in ["draw","sweep","lift"] and d<8.: threat(g,c.position,c.state=="sweep" or c.t<.3)
+  if c.kind=="sicklefin" and c.state in ["shiver","lunge","bite"] and d<16.: threat(g,c.position,c.state=="lunge" or c.t<.3)
   # From straight overhead, wherever you are looking
   if c.kind=="drape" and c.state in ["rustle","drop"] and d<7.:
    draw_arc(Vector2(640,360),118,-PI*.5-.5,-PI*.5+.5,24,Color("ff3626") if c.state=="drop" else ORANGE,9. if c.state=="drop" else 5.,true)
@@ -431,8 +432,10 @@ func creature_bars(g):
   if c.kind=="drape" and c.state in ["hang","rustle","wrap"]: continue
   # A stump has no health bar
   if c.kind=="hushcap" and c.state in g.creatures.life.Hush.HIDDEN: continue
+  # Nor has a sail
+  if c.kind=="sicklefin" and c.state in ["lurk","swim","leave"]: continue
   if d>(8. if c.pet else 22.) or (c.kind=="shardback" and c.state=="sleep" and not c.pet) or c.state=="roost": continue
-  var xy=projection(c.global_position+Vector3.UP*{"grimmaw":1.75,"shardback":.95,"lanternback":2.95,"cinderling":1.2,"ambermaw":2.75,"hushcap":5.35,"drape":.8+c.high-c.position.y}.get(c.kind,2.15))
+  var xy=projection(c.global_position+Vector3.UP*{"grimmaw":1.75,"shardback":.95,"lanternback":2.95,"cinderling":1.2,"ambermaw":2.75,"hushcap":5.35,"drape":.8+c.high-c.position.y,"sicklefin":2.9,"weatherjack":1.}.get(c.kind,2.15))
   # Close to something that tall its head is off the top of the screen, so the bar waits just inside it
   if c.kind=="hushcap": xy.y=maxf(xy.y,64.)
   if xy.x<60 or xy.x>1220 or xy.y<20 or xy.y>620: continue
@@ -444,10 +447,10 @@ func creature_bars(g):
   rect(xy.x-37,xy.y,74,13,Color("07151fcc"))
   rect(xy.x-35,xy.y+2,70.*clampf(c.hp/c.max_hp,0.,1.),4,Color("ff6f61"))
   # An Ambermaw's second bar is the resin it has left
-  if c.kind!="drape": rect(xy.x-35,xy.y+8,70.*clampf(c.wind/100.,0.,1.),3,Color("ffe9a0") if c.kind=="ambermaw" else ICE)
-  if c.state=="stagger": txt(xy-Vector2(100,6),{"shardback":"ON ITS BACK","cinderling":"FLAT OUT","ambermaw":"STUNNED","hushcap":"OPEN","drape":"HELPLESS"}.get(c.kind,"STAGGERED"),14,ICE,bold,HORIZONTAL_ALIGNMENT_CENTER,200)
-  elif c.state=="winded": txt(xy-Vector2(100,6),"WINDED",14,ORANGE,bold,HORIZONTAL_ALIGNMENT_CENTER,200)
-  elif c.state in ["crouch","curl","flare","kick","scrape","swipe","draw","lift"]:
+  if not c.kind in ["drape","sicklefin","weatherjack"]: rect(xy.x-35,xy.y+8,70.*clampf(c.wind/100.,0.,1.),3,Color("ffe9a0") if c.kind=="ambermaw" else ICE)
+  if c.state=="stagger": txt(xy-Vector2(100,6),{"shardback":"ON ITS BACK","cinderling":"FLAT OUT","ambermaw":"STUNNED","hushcap":"OPEN","drape":"HELPLESS","sicklefin":"STUNNED"}.get(c.kind,"STAGGERED"),14,ICE,bold,HORIZONTAL_ALIGNMENT_CENTER,200)
+  elif c.state=="winded": txt(xy-Vector2(100,6),"BEACHED" if c.kind=="sicklefin" else "WINDED",14,ORANGE,bold,HORIZONTAL_ALIGNMENT_CENTER,200)
+  elif c.state in ["crouch","curl","flare","kick","scrape","swipe","draw","lift","shiver","bite"]:
    # The Capwood is as red as the warning, so it gets a plate behind it
    rect(xy.x-13,xy.y-30,26,28,Color("07151fe0"))
    txt(xy-Vector2(100,7),"!",26,Color("ff6f61"),bold,HORIZONTAL_ALIGNMENT_CENTER,200)

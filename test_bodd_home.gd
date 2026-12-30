@@ -203,7 +203,7 @@ static func verify(g):
  var bill=r.needs()
  var before=box.stock.duplicate(true)
  inv.subtract(box.stock,"glowcap",1)
- assert(r.batch(true).contains("Store") and inv.total(box.stock,"haunch")==bill.haunch)
+ assert(r.batch(true).contains("Store") and inv.total(box.stock,"lanternback_meat")==bill.lanternback_meat)
  box.stock.assign(before)
  g.set_player_pos(g.world.ground(420.,110.))
  g.elapsed=g.Clock.DAY*5.+300.

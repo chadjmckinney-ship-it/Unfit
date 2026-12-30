@@ -253,7 +253,7 @@ func wish():
 
 func peaceful():
  var at_=here()
- return not g.creatures.all.any(func(c): return c.position.distance_squared_to(at_)<600. and (g.creatures.hunting(c) or g.creatures.life.menacing(c)))
+ return not g.creatures.all.any(func(c): return c.position.distance_squared_to(at_)<600. and (g.creatures.hunting(c) or g.creatures.menacing(c)))
 
 func choose():
  if built!=g.builder.housing_revision:

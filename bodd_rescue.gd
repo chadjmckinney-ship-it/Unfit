@@ -63,8 +63,10 @@ func about(dt):
  else: actor.tick(dt,talk or met)
 func rescued(): return stage>=ESCORT
 func products():
- if order_list.is_empty(): order_list=[SPECIAL]+g.food.CINDERCAP+g.food.BASIC+["stew","broth","mash","ember_tea"]
+ if order_list.is_empty(): order_list=[SPECIAL]+g.food.CINDERCAP+g.food.BASIC+["stew","broth","mash","ember_tea"]+g.food.FLATS+g.food.SEARS
  return order_list
+# What he will offer to make
+func menu(): return products().filter(func(id): return id==product or g.food.shown(g.food.def(id)))
 func quantity(): return 1
 func recipe(): return g.food.def(product)
 func needs(): return recipe().need

@@ -342,7 +342,7 @@ func run(game):
  g=game
  b=g.strider
  verify_score()
- var keep={"pos":g.pos,"yaw":g.yaw,"pitch":g.pitch,"health":g.combat.health,"stamina":g.stamina,"bag":g.bag.duplicate(),"haunch":g.food.pantry.haunch,"fight":g.creatures.serialize(),"b":b.serialize(),"clock":g.elapsed}
+ var keep={"pos":g.pos,"yaw":g.yaw,"pitch":g.pitch,"health":g.combat.health,"stamina":g.stamina,"bag":g.bag.duplicate(),"meat":g.food.pantry.strider_meat,"fight":g.creatures.serialize(),"b":b.serialize(),"clock":g.elapsed}
  # Its whole circle is walkable and it keeps moving round it
  b.deserialize(null)
  assert(b.length>800.,"Short route "+str(b.length))
@@ -440,9 +440,9 @@ func run(game):
   stabs+=1
  assert(b.killed and stabs==6,"Stabs "+str(stabs))
  var hide=g.bag[5]
- var meat=g.food.pantry.haunch
+ var meat=g.food.pantry.strider_meat
  for i in 900: b.work(DT,true)
- assert(b.cuts==3 and g.bag[5]==hide+8 and g.food.pantry.haunch==meat+12 and b.prompt()=="")
+ assert(b.cuts==3 and g.bag[5]==hide+8 and g.food.pantry.strider_meat==meat+12 and b.prompt()=="")
  b.tick(DT)
  assert(b.bones!=null and not b.rig.visible)
  b.deserialize(JSON.parse_string(JSON.stringify(b.serialize())))
@@ -456,7 +456,7 @@ func run(game):
  b.deserialize(keep.b)
  g.creatures.deserialize(keep.fight)
  g.bag=keep.bag
- g.food.pantry.haunch=keep.haunch
+ g.food.pantry.strider_meat=keep.meat
  g.combat.health=keep.health
  g.stamina=keep.stamina
  g.elapsed=keep.clock

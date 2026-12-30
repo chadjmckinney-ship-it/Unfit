@@ -715,8 +715,7 @@ func work(dt,holding):
   g.bag[5]+=8
   g.say("Hide +8",3.,"SUIT   /   PACK")
  else:
-  g.food.pantry.haunch+=6
-  g.say("Haunch +6",3.,"SUIT   /   PACK")
+  g.say(g.food.butchered("strider",6),3.,"SUIT   /   PACK")
  if cuts>=3: g.say("That is all it had. The bones will be here longer than either of us.",5.)
  g.save_game()
  return true

@@ -25,9 +25,9 @@ const Clock=preload("res://planet_clock.gd")
 const DUSK=Clock.SUNSET
 const DAWN=Clock.DAY
 const CARCASS_LIFE=300.
-const CUT_TIME={"fleetling":3.,"grimmaw":5.,"shardback":3.,"lanternback":5.,"cinderling":1.6,"ambermaw":6.,"hushcap":5.,"drape":1.8}
+const CUT_TIME={"fleetling":3.,"grimmaw":5.,"shardback":3.,"lanternback":5.,"cinderling":1.6,"ambermaw":6.,"hushcap":5.,"drape":1.8,"sicklefin":6.,"weatherjack":1.2}
 # Middle of the body: to aim at, for a sling stone to hit, and for sparks
-const MIDDLE={"fleetling":[1.,1.1,1.1],"grimmaw":[.75,.8,.95],"shardback":[.32,.34,.36],"lanternback":[1.8,1.95,1.95],"cinderling":[.5,.45,.5],"ambermaw":[1.25,1.2,1.3],"hushcap":[2.1,2.3,2.4],"drape":[.25,-.2,.25]}
+const MIDDLE={"fleetling":[1.,1.1,1.1],"grimmaw":[.75,.8,.95],"shardback":[.32,.34,.36],"lanternback":[1.8,1.95,1.95],"cinderling":[.5,.45,.5],"ambermaw":[1.25,1.2,1.3],"hushcap":[2.1,2.3,2.4],"drape":[.25,-.2,.25],"sicklefin":[.75,.8,.9],"weatherjack":[.32,.34,.36]}
 # Long backs, not balls: how far each reaches ahead of and behind its middle, and how thick it is
 const LONG={"lanternback":[1.15,.95,.55],"ambermaw":[1.75,1.3,.8]}
 const SCENT=12.
@@ -37,9 +37,10 @@ const Beast=preload("res://beast.gd")
 const GLOW="ffd27a"
 const Shards=preload("res://shardback.gd")
 const Life=preload("res://capwood_life.gd")
+const Flats=preload("res://flats_life.gd")
 const Pets=preload("res://pets.gd")
 # How far the part of it that hits a wall reaches from its middle, where that is more than usual
-const BODY={"grimmaw":.42,"ambermaw":.9,"hushcap":.7}
+const BODY={"grimmaw":.42,"ambermaw":.9,"hushcap":.7,"sicklefin":.7}
 # A grazed-out or killed herd is replaced after this many seconds of daylight
 const HERD_AGAIN=360.
 # A hunter that can't get at you gives up after this long
@@ -139,6 +140,7 @@ var g
 var all=[]
 var shards=Shards.new()
 var life=Life.new()
+var flats=Flats.new()
 var pets=Pets.new()
 # Your Grimmaw, which is the one that fights beside you
 var companion:
@@ -195,6 +197,7 @@ func setup(game):
  sounds.yelp=tone(.3,func(u): return 620.-260.*u,.35,.04)
  shards.setup(self)
  life.setup(self)
+ flats.setup(self)
  pets.setup(self)
 
 func tone(secs,pitch,loud,rough):
@@ -230,6 +233,13 @@ func sound(id,at=null):
 
 # ---- bodies ----
 
+# What looks after animals of that kind, if they aren't the Basin's own
+func region(kind): return life if kind in Life.KINDS else flats if kind in Flats.KINDS else null
+# Somewhere with animals of its own, where the Basin's don't come
+func abroad(): return life.inside or flats.inside
+# About to do you harm, out of everything that isn't a Grimmaw
+func menacing(c): return life.menacing(c) or flats.menacing(c)
+
 func spawn(kind,p):
  var c=Creature.new()
  c.kind=kind
@@ -252,10 +262,10 @@ func spawn(kind,p):
   c.max_hp=shards.HP
   c.hp=shards.HP
   shards.draw(c)
- elif kind in Life.KINDS:
-  c.max_hp=Life.HP[kind]
+ elif region(kind):
+  c.max_hp=region(kind).HP[kind]
   c.hp=c.max_hp
-  life.draw(c)
+  region(kind).draw(c)
  else:
   c.max_hp=90.
   c.hp=90.
@@ -318,7 +328,8 @@ func ray(a,b,mask=3):
  return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(to_global(a),to_global(b),mask))
 func floor_at(p):
  var top=(p.y if p.y>-50. else 0.)+1.1
- var land=g.world.height(p.x,p.z)
+ # Big dunes have to be stood on where you see them
+ var land=flats.height(p.x,p.z) if flats.inside else g.world.height(p.x,p.z)
  top=max(top,land+.6)
  var hit=ray(Vector3(p.x,top,p.z),Vector3(p.x,land-1.,p.z),2)
  return max(land,hit.position.y) if not hit.is_empty() else land
@@ -404,7 +415,7 @@ func shift(c,step):
   c.move_and_collide(Vector3(b.x+gap.x-p.x,0,b.z+gap.y-p.z))
   p=c.position
 # How much room it needs beside a trunk
-func girth(c): return {"ambermaw":1.3,"hushcap":1.15}.get(c.kind,.5)
+func girth(c): return {"ambermaw":1.3,"hushcap":1.15,"sicklefin":1.1,"weatherjack":.3}.get(c.kind,.5)
 func open_way(p,d,reach,wide=.5):
  var end=p+d*reach
  if g.world.margin(Vector2(end.x,end.z))<2.: return false
@@ -472,9 +483,10 @@ func tick(dt):
   herd_wait=0.
   roam_wait=0.
   vacant.clear()
- # The Capwood has its own animals, and Basin ones stay out of it
+ # The Capwood and the Glass Flats have their own animals, and Basin ones stay out of both
  life.sense(dt)
- if not night and clock<DUSK-26. and not life.inside:
+ flats.sense(dt)
+ if not night and clock<DUSK-26. and not abroad():
   if not all.any(func(c): return c.kind=="fleetling" and c.state!="dead" and c.position.distance_to(g.pos)<LOST):
    herd_wait-=dt
    if herd_wait<=0.: spawn_herd()
@@ -485,6 +497,7 @@ func tick(dt):
    if all.filter(func(c): return c.roams and c.state!="dead").size()<ROAMERS-vacant.size(): spawn_roamer()
  shards.tick(dt,day_num)
  life.tick(dt,night)
+ flats.tick(dt,night)
  if night:
   if day_num==0 and not howled and clock>DUSK+22.:
    howled=true
@@ -500,7 +513,7 @@ func tick(dt):
    elif g.strider.killed: arrivals.append(545.)
    spawn_wait-=dt
    var due=arrivals.filter(func(t): return clock>=DUSK+t).size()
-   if due>arrived and spawn_wait<=0. and not life.inside:
+   if due>arrived and spawn_wait<=0. and not abroad():
     spawn_wait=5.
     # Any that were due while you were out of reach come as one
     if all.filter(hunting).size()<(3 if g.strider.killed else 2) and spawn_hunter():
@@ -509,7 +522,7 @@ func tick(dt):
  for c in all:
   var secs=dt
   # Far off in the haze with nothing on its mind, twenty looks a second is plenty
-  if life.dozy(c):
+  if life.dozy(c) or flats.dozy(c):
    c.late+=dt
    if c.late<.05: continue
    secs=c.late
@@ -526,7 +539,7 @@ func tick(dt):
    if pets.run(c,secs,night): continue
   elif c.kind=="fleetling": run_fleetling(c,secs,night)
   elif c.kind=="shardback": shards.run(c,secs,night)
-  elif c.kind in Life.KINDS: life.run(c,secs,night)
+  elif region(c.kind): region(c.kind).run(c,secs,night)
   else: run_grimmaw(c,secs,night)
   if c.calls: c.calls.tick(c,secs,g.pos)
   settle(c,secs)
@@ -534,13 +547,13 @@ func tick(dt):
  for c in all:
   if c.state=="gone": c.queue_free()
  all=all.filter(func(c): return c.state!="gone")
- if night and day_num>=1 and not life.inside: draw_scavenger()
+ if night and day_num>=1 and not abroad(): draw_scavenger()
  growl_wait-=dt
  alarm_wait-=dt
  pat_wait-=dt
  if companion and companion.state!="winded" and growl_wait<=0. and companion.position.distance_to(g.pos)<20.:
   for c in all:
-   if (hunting(c) or life.menacing(c)) and c.position.distance_to(g.pos)<26.:
+   if (hunting(c) or menacing(c)) and c.position.distance_to(g.pos)<26.:
     growl_wait=25.
     companion.calls.call_out("growl")
     g.say(pet_name+" is growling at something out there.",3.5,"SUIT   /   MOTION")
@@ -561,7 +574,7 @@ func spot(kind,near,far):
   return g.world.ground(p.x,p.z)
  return null
 func spawn_herd():
- if life.field(g.pos).x>.35: return
+ if life.field(g.pos).x>.35 or flats.amount(g.pos)>.45: return
  var center=spot("fleetling",17.,34.)
  # Nowhere wild within reach: look again soon
  herd_wait=5. if center==null else HERD_AGAIN
@@ -609,14 +622,15 @@ func spawn_hunter():
  c.calls.call_out("night")
  return true
 func clear_wild(bodies=true):
- # A new day changes the Basin's animals over. The Capwood's come and go by themselves.
- var stays=func(c): return c.pet or (not bodies and (c.state=="dead" or c.kind in Life.KINDS))
+ # A new day changes the Basin's animals over. The others come and go by themselves.
+ var stays=func(c): return c.pet or (not bodies and (c.state=="dead" or region(c.kind)))
  for c in all:
   if not stays.call(c): c.queue_free()
  all=all.filter(stays)
  if bodies:
   g.carcass=null
   life.reset()
+  flats.reset()
 
 func wear(c,amount):
  c.wind-=amount
@@ -625,7 +639,7 @@ func wear(c,amount):
   c.state="winded"
   c.t=WINDED
   if c.calls: c.calls.call_out("winded")
-  if not c.pet: g.say(("Fleetling" if c.kind=="fleetling" else "Grimmaw")+" is winded. "+("Now." if c.kind=="fleetling" else ("Strike, or offer it a haunch." if g.food.pantry.haunch>0 else "Now.")),2.5,"SUIT   /   MOTION")
+  if not c.pet: g.say(("Fleetling" if c.kind=="fleetling" else "Grimmaw")+" is winded. "+("Now." if c.kind=="fleetling" else ("Strike, or offer it some Fleetling meat." if g.food.pantry.haunch>0 else "Now.")),2.5,"SUIT   /   MOTION")
   return true
  return false
 
@@ -964,7 +978,8 @@ func carcass_near():
  var score=-9.
  for c in all:
   if c.state!="dead" or c.cuts>=2: continue
-  var to=c.position-g.pos
+  # Skin a long one from wherever you are standing beside it
+  var to=(nearest(c,g.pos) if c.kind=="sicklefin" else c.position)-g.pos
   to.y=0.
   var d=to.length()
   var facing=g.aim.dot(to.normalized())
@@ -975,7 +990,7 @@ func carcass_near():
  return best
 func carcass_prompt(c):
  if c.cuts==0 and c.kind=="shardback": return "HOLD E    Take the shell"
- if c.kind in Life.KINDS: return life.prompt(c)
+ if region(c.kind): return region(c.kind).prompt(c)
  return "HOLD E    "+("Skin the " if c.cuts==0 else "Butcher the ")+c.kind.capitalize()
 # Hold E to work. Finished cuts stay finished, and so does a half-made one.
 func cut(dt,holding):
@@ -989,7 +1004,7 @@ func cut(dt,holding):
  c.work=0.
  c.cuts+=1
  dress(c)
- if c.kind in Life.KINDS: life.reward(c)
+ if region(c.kind): region(c.kind).reward(c)
  elif c.cuts==1 and c.kind=="shardback":
   g.inventory.give("shell_plate",2)
   g.say("Shell plate +2",3.,"SUIT   /   PACK")
@@ -1003,8 +1018,7 @@ func cut(dt,holding):
  else:
   c.life=60.
   var meat=1 if c.kind=="shardback" else 2
-  g.food.pantry.haunch+=meat
-  g.say("Haunch +%d"%meat,3.,"SUIT   /   PACK")
+  g.say(g.food.butchered(c.kind,meat),3.,"SUIT   /   PACK")
  g.save_game()
  return true
 func dress(c):
@@ -1027,10 +1041,14 @@ func dress(c):
    n+=1
  elif c.cuts==2:
   c.rig.visible=false
-  var big={"grimmaw":1.3,"shardback":.72,"lanternback":1.7,"cinderling":.62,"ambermaw":2.1,"drape":.5}.get(c.kind,1.)
+  var big={"grimmaw":1.3,"shardback":.72,"lanternback":1.7,"cinderling":.62,"ambermaw":2.1,"drape":.5,"sicklefin":2.4,"weatherjack":.4}.get(c.kind,1.)
   var b=Node3D.new()
   c.add_child(b)
   b.scale=Vector3.ONE*big
+  if region(c.kind)==flats:
+   # On the side of a dune they lie along it
+   var lean=flats.lean(c,1.)
+   b.basis=Basis.from_euler(Vector3(-atan(lean.y),0,atan(lean.x))).scaled(Vector3.ONE*big)
   w.rod(b,Vector3(0,.1,-.5),Vector3(0,.1,.55),.035,"ece3cb")
   for i in 5:
    for s in [-1,1]:
@@ -1095,6 +1113,7 @@ func aimed(reach,wide=.78):
  return best
 # The part of it closest to you, along the ground. Up to the shoulders of something this long is close enough.
 func nearest(c,from):
+ if c.kind=="sicklefin": return flats.fin.nearest(c,from)
  if c.kind!="ambermaw": return c.position
  return Geometry3D.get_closest_point_to_segment(from,c.position+c.dir*LONG.ambermaw[0],c.position-c.dir*LONG.ambermaw[1])
 func in_reach(reach,wide=.78):
@@ -1107,6 +1126,9 @@ func on_path(a,b):
   if c.kind=="hushcap":
    if life.hush.met(c,a,b): return c
    continue
+  if c.kind=="sicklefin":
+   if flats.fin.met(c,a,b): return c
+   continue
   if LONG.has(c.kind):
    var long=LONG[c.kind]
    var near=Geometry3D.get_closest_points_between_segments(a,b,mid+c.dir*long[0],mid-c.dir*long[1])
@@ -1116,7 +1138,7 @@ func on_path(a,b):
     var q=Geometry3D.get_closest_points_between_segments(a,b,p[0],p[1])
     return q[0].distance_to(q[1])<p[2]+.04): return c
    continue
-  if Geometry3D.get_closest_point_to_segment(mid,a,b).distance_to(mid)<{"shardback":.5,"cinderling":.48,"drape":1.05}.get(c.kind,.72): return c
+  if Geometry3D.get_closest_point_to_segment(mid,a,b).distance_to(mid)<{"shardback":.5,"cinderling":.48,"drape":1.05,"weatherjack":.3}.get(c.kind,.72): return c
  return null
 
 func hurt(c,amount,by=""):
@@ -1129,6 +1151,7 @@ func hurt(c,amount,by=""):
   c.calls.call_out("clink")
  elif c.kind=="ambermaw": amount=life.maw.soak(c,amount,by)
  elif c.kind=="hushcap": amount=life.hush.soak(c,amount,by)
+ elif c.kind=="sicklefin": amount=flats.fin.soak(c,amount,by)
  c.hp-=amount
  if by=="sling": c.stoned+=amount
  c.knock=1.
@@ -1137,7 +1160,7 @@ func hurt(c,amount,by=""):
  if by!="":
   # It feels every hit, but only a parry or its own exhaustion stops a lunge
   c.hold=.07 if by=="spear" else .03
-  if c.state!="roll": c.push=flat(c.position-g.pos)*(4.6 if by=="spear" else 2.6)*(.4 if c.kind=="shardback" else Life.LIGHT.get(c.kind,1.))
+  if c.state!="roll": c.push=flat(c.position-g.pos)*(4.6 if by=="spear" else 2.6)*(.4 if c.kind=="shardback" else region(c.kind).LIGHT[c.kind] if region(c.kind) else 1.)
  if c.hp<=0.:
   kill(c)
   if by!="": g.combat.felt(c,by)
@@ -1146,7 +1169,7 @@ func hurt(c,amount,by=""):
  if c.calls and amount>0. and not (c.kind=="ambermaw" and c.wind>0.): c.calls.call_out("hurt")
  if by!="": g.combat.felt(c,by)
  if c.kind=="shardback": shards.struck(c)
- elif c.kind in Life.KINDS: life.struck(c)
+ elif region(c.kind): region(c.kind).struck(c)
  if c.kind=="fleetling" and c.state=="idle": start_bolt(c)
  elif c.kind=="grimmaw" and c.state in ["eat","scent","feast","roam","warn"]: c.state="stalk"
  # No free shots from inside the line
@@ -1161,8 +1184,8 @@ func kill(c):
  c.collision_layer=0
  if c.calls: c.calls.call_out("death")
  else: sound("yelp",c.position)
- if c.kind in Life.KINDS:
-  life.died(c)
+ if region(c.kind):
+  region(c.kind).died(c)
   if pets.lost(c): g.save_game()
   return
  if pets.lost(c):
@@ -1189,9 +1212,12 @@ func fall(c,amount):
  if c.kind=="drape":
   life.drape.slump(c,amount)
   return
+ if c.kind=="sicklefin":
+  flats.fin.slump(c,amount)
+  return
  var a=move_toward(c.rig.rotation.z,1.45,amount)
- var h={"grimmaw":.9,"shardback":.36,"lanternback":1.95,"cinderling":.42}.get(c.kind,1.05)
- var half={"grimmaw":.43,"shardback":.27,"lanternback":.37,"cinderling":.15}.get(c.kind,.17)
+ var h={"grimmaw":.9,"shardback":.36,"lanternback":1.95,"cinderling":.42,"weatherjack":.23}.get(c.kind,1.05)
+ var half={"grimmaw":.43,"shardback":.27,"lanternback":.37,"cinderling":.15,"weatherjack":.06}.get(c.kind,.17)
  c.rig.rotation=Vector3(0,0,a)
  c.rig.position=Vector3(h*sin(a),(half-h*cos(1.45))*a/1.45,0)
  c.head.rotation.x=lerpf(c.head.rotation.x,-.5,.15)
@@ -1206,8 +1232,8 @@ func animate(c,dt):
  if c.kind=="shardback":
   shards.animate(c,dt)
   return
- if c.kind in Life.KINDS:
-  life.animate(c,dt)
+ if region(c.kind):
+  region(c.kind).animate(c,dt)
   return
  var swing=sin(c.stride)*clampf(c.pace/5.,0.,1.)*(.75 if c.kind=="fleetling" else .6)
  for i in c.legs.size(): c.legs[i].rotation.x=swing*(1. if i in [0,3] else -1.)
@@ -1257,7 +1283,7 @@ func serialize():
  for c in all:
   if c.state=="dead": bodies.append({"kind":c.kind,"x":snappedf(c.position.x,.01),"z":snappedf(c.position.z,.01),"turn":snappedf(c.rotation.y,.01),"cuts":c.cuts,"ragged":c.ragged,"drew":c.drew,"life":snappedf(c.life,.1)})
   if c.state=="dead" and c.plump: bodies[-1].plump=true
- return {"feeds":feeds,"last_fed":last_fed,"night":night_day,"arrived":maxi(0,arrived-all.filter(hunting).size()),"name":pet_name,"bonded":companion!=null,"howled":howled,"met":met,"skinned":skinned_one,"scraps":scraps_seen,"pets":pets.serialize(),"shards":shards.serialize(),"capwood":life.serialize(),"bodies":bodies}
+ return {"feeds":feeds,"last_fed":last_fed,"night":night_day,"arrived":maxi(0,arrived-all.filter(hunting).size()),"name":pet_name,"bonded":companion!=null,"howled":howled,"met":met,"skinned":skinned_one,"scraps":scraps_seen,"pets":pets.serialize(),"shards":shards.serialize(),"capwood":life.serialize(),"flats":flats.serialize(),"bodies":bodies}
 func deserialize(d):
  distant_call.stop()
  for c in all: c.queue_free()
@@ -1281,6 +1307,7 @@ func deserialize(d):
  met=false
  shards.deserialize(d.get("shards") if d is Dictionary else null)
  life.deserialize(d.get("capwood") if d is Dictionary else null)
+ flats.deserialize(d.get("flats") if d is Dictionary else null)
  if not d is Dictionary: return
  feeds=int(d.get("feeds",0))
  last_fed=int(d.get("last_fed",-1))
@@ -1293,16 +1320,18 @@ func deserialize(d):
  scraps_seen=bool(d.get("scraps",false))
  var bodies=d.get("bodies",[])
  for b in bodies if bodies is Array else []:
-  if not b is Dictionary or not b.get("kind") in ["fleetling","grimmaw","shardback"]+Life.KINDS or not g.records.numbers([b.get("x"),b.get("z"),b.get("turn"),b.get("cuts"),b.get("life")]): continue
+  if not b is Dictionary or not b.get("kind") in ["fleetling","grimmaw","shardback"]+Life.KINDS+Flats.KINDS or not g.records.numbers([b.get("x"),b.get("z"),b.get("turn"),b.get("cuts"),b.get("life")]): continue
   var c=spawn(b.kind,g.world.ground(b.x,b.z))
   c.state="dead"
   c.collision_layer=0
   c.rotation.y=b.turn
+  c.dir=Vector3(-sin(b.turn),0,-cos(b.turn))
   c.ragged=bool(b.get("ragged",false))
   c.drew=bool(b.get("drew",false))
   c.plump=b.get("plump",false)==true
   c.life=float(b.life)
   fall(c,9.)
+  if c.kind=="sicklefin": c.beast.settle_down()
   for i in clampi(int(b.cuts),0,2):
    c.cuts+=1
    dress(c)

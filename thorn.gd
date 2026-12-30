@@ -4,7 +4,7 @@ const LF=preload("res://living_filter.gd")
 const ID="mothers_thorn"
 # How far round to each side it bites, as the cosine of the angle
 const WIDE=.34
-const GIRTH={"hushcap":.55,"ambermaw":.55,"shardback":.25,"lanternback":.35}
+const GIRTH={"hushcap":.55,"ambermaw":.55,"shardback":.25,"lanternback":.35,"sicklefin":.35}
 # A right-hander's scythe: the left hand holds the end of the shaft and the right hand is
 # further up it, toward the blade. His body does the sweeping: it turns under a still head,
 # to the right to wind up and to the left to follow through, and the arms ride on it. While

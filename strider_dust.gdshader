@@ -1,5 +1,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
+uniform vec3 shade=vec3(.21,.115,.088);
+uniform vec3 lit=vec3(.86,.57,.32);
 varying vec4 puff;
 void vertex(){
  puff=INSTANCE_CUSTOM;
@@ -21,6 +23,6 @@ void fragment(){
  vec2 q=p*5.+vec2(puff.y,puff.x*.67);
  float billow=.55*noise(q)+.3*noise(q*2.4)+.15*noise(q*5.8);
  float edge=length(p)+(.55-billow)*.35;
- ALBEDO=mix(vec3(.21,.115,.088),vec3(.86,.57,.32),billow)*puff.w;
+ ALBEDO=mix(shade,lit,billow)*puff.w;
  ALPHA=(1.-smoothstep(.05,.45,edge))*(1.-puff.x)*puff.z*smoothstep(.2,1.4,-VERTEX.z);
 }

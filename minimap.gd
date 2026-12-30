@@ -39,10 +39,10 @@ const LIFE=3.
 const TURN=1.8
 const FADES=2.6
 # Alive, and doing its best to look like a stump, a rock or a strand
-const HIDES=["stump","sink","hang","rustle","sleep"]
+const HIDES=["stump","sink","hang","rustle","sleep","lurk"]
 const PULSE=Color("fff7a8")
-const BULK={"cinderling":4.2,"fleetling":4.6,"shardback":4.6,"drape":4.6,"grimmaw":5.8,"lanternback":7.,"ambermaw":7.5,"hushcap":7.5}
-const ATTACKS=["crouch","lunge","flare","leap","curl","roll","scrape","charge","swipe","draw","sweep","lift"]
+const BULK={"cinderling":4.2,"fleetling":4.6,"shardback":4.6,"drape":4.6,"grimmaw":5.8,"lanternback":7.,"ambermaw":7.5,"hushcap":7.5,"sicklefin":7.5,"weatherjack":4.}
+const ATTACKS=["crouch","lunge","flare","leap","curl","roll","scrape","charge","swipe","draw","sweep","lift","shiver","bite"]
 # It draws in while you scan, so what is close is not all in a heap under your feet
 var reach=REACH
 var signs={}

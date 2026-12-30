@@ -799,8 +799,7 @@ func reward(c):
   return
  c.life=60.
  var meat=3 if c.kind=="lanternback" else 1
- g.food.pantry.haunch+=meat
- g.say("Haunch +%d"%meat,3.,"SUIT   /   PACK")
+ g.say(g.food.butchered(c.kind,meat),3.,"SUIT   /   PACK")
 
 # ---- the look of them ----
 
