@@ -381,19 +381,20 @@ func handle(e):
     title.release_focus()
    else: close()
    return true
-  if e.keycode==KEY_TAB:
+  var action=g.bindings.action(e)
+  if (action=="pack" and not search.has_focus() and not title.has_focus()) or e.keycode==KEY_TAB and (search.has_focus() or title.has_focus()):
    close()
    return true
   if search.has_focus() or title.has_focus(): return false
   if e.echo: return true
-  if box and e.keycode==KEY_E: close()
-  elif e.keycode in inv.BAR_KEYS:
-   var key=inv.BAR_KEYS.find(e.keycode)
+  if box and action=="use": close()
+  elif action.begins_with("slot"):
+   var key=int(action.trim_prefix("slot"))-1
    var ref=at(pointer)
    if binding!="": finish_binding(key)
    elif stack(ref) and ref[0] in ["gear","pack","hot","belt"]: bind_key(ref,key)
    else: activate(["hot",key])
-  elif e.keycode in g.belt.KEYS and not e.ctrl_pressed: quick(func(): return g.belt.press(e.keycode))
+  elif action in ["meal","wrap","drink"] and not e.ctrl_pressed: quick(func(): return g.belt.press(g.bindings.defaults[action]))
   elif e.keycode==KEY_F and e.ctrl_pressed and search.visible: search.grab_focus()
   return true
  if e is InputEventMouseMotion:
@@ -463,7 +464,7 @@ func finish_drag(src,dst):
  if dst[0]=="belt":
   if src[0] not in ["pack","hot","belt"]: return
   var item=stack(src)[0]
-  if g.belt.assign(dst[1],item): save("Press %s for %s"%[g.belt.LABELS[dst[1]],inv.defs[item].name])
+  if g.belt.assign(dst[1],item): save("Press %s for %s"%[g.belt.label(dst[1]),inv.defs[item].name])
   else: notify("That slot takes a %s."%["food","food","drink","bandage","health drink or antivenom"][dst[1]])
   return
  if dst[0] in ["equip","gear","ammo","quest"]:
@@ -670,7 +671,7 @@ func command(action):
   "Quick slot":
    var to=g.belt.place(id)
    g.belt.assign(to,id)
-   save("Press %s for %s"%[g.belt.LABELS[to],inv.defs[id].name])
+   save("Press %s for %s"%[g.belt.label(to),inv.defs[id].name])
   "Eat","Drink","Equip","Use":
    if selected[0]=="belt": quick(func(): return g.belt.use(i))
    else: activate(selected)
@@ -689,7 +690,7 @@ func command(action):
   "Drop":
    inv.leave(id,s[1])
    inv.slots[i]=null
-   save("Dropped nearby. Use E to recover it.")
+   save("Dropped nearby. Use %s to recover it."%g.bindings.label("use"))
  selected=[]
 
 func panel(r,color,border=Color.TRANSPARENT,radius=5):
@@ -888,11 +889,11 @@ func draw_pack():
  var hint="Click food to eat  •  Ctrl-click to split  •  Drag to bind  •  Right-click for more"
  if box: hint="Shift-click to transfer   •   Ctrl-click to split or move some"
  if inv.weight>kg: hint="Heavy pack    /    Walking speed reduced. Store or drop cargo."
- if binding!="": hint="Choose a toolbar slot or press 1–9 or 0     •     Esc cancels"
+ if binding!="": hint="Choose a toolbar slot or press its key     •     Esc cancels"
  for i in g.belt.slots.size():
-  tile(Rect2(52+i*64+maxi(0,i-2)*8,519,58,58),["belt",i],g.belt.LABELS[i],"" if g.belt.at(i)!="" else ["Food","Food","Drink","Bandage","Health"][i])
- txt(400,540,"Z  eats and drinks these three",15,TEXT)
- txt(400,560,"C  bandage     T  health drink",15,TEXT)
+  tile(Rect2(52+i*64+maxi(0,i-2)*8,519,58,58),["belt",i],g.belt.label(i),"" if g.belt.at(i)!="" else ["Food","Food","Drink","Bandage","Health"][i])
+ txt(400,540,g.bindings.label("meal")+"  eats and drinks these three",15,TEXT)
+ txt(400,560,"{wrap}  bandage     {drink}  health drink".format(g.bindings.labels),15,TEXT)
  tag(52,598,hint,ICE if binding!="" else (RED if inv.weight>kg else DIM),647)
  for i in inv.hotbar.size(): tile(Rect2(52+i*64,610,58,66),["hot",i],inv.key_label(i))
 
@@ -972,7 +973,7 @@ func draw_box():
   tile(Rect2(751+(i%columns)*step,202+(i/columns)*height,step-6,height-6),["box",i])
  button(Rect2(750,581,166,43),"Take All",["bulk","take"])
  button(Rect2(928,581,279,43),"Store Both Types" if box.id in inv.BULK else "Deposit Matching",["bulk","store"])
- tag(750,653,"E / TAB   CLOSE     •     SHIFT-CLICK   TRANSFER")
+ tag(750,653,"{use} / Esc   CLOSE     •     SHIFT-CLICK   TRANSFER".format(g.bindings.labels))
 
 func fitting_room():
  var ids=[]
@@ -1006,7 +1007,7 @@ func fitting_room():
  if limit>0:
   button(Rect2(508,599,96,32),"Up",["rack",-1])
   button(Rect2(611,599,96,32),"Down",["rack",1])
- if binding!="": tag(508,651,"Press 1-9 or 0",GOLD)
+ if binding!="": tag(508,651,"Pick a slot",GOLD)
  else: txt(507,653,"Double-click to swap",15,DIM)
 
 func equipment():
@@ -1236,24 +1237,24 @@ func recipes():
   var held=inv.stash(id)
   txt(752,y,"%s    %d / %d"%[inv.defs[id].name,held,item.parts[id]],17,ICE if held>=item.parts[id] else RED)
   y+=26
- txt(752,633,"Press E at a %s to %s."%["Capwood bench" if item.get("bench",1)>1 else "workbench","upgrade" if item.has("to") else "craft"],17,DIM)
+ txt(752,633,"Press {use} at a %s to %s.".format(g.bindings.labels)%["Capwood bench" if item.get("bench",1)>1 else "workbench","upgrade" if item.has("to") else "craft"],17,DIM)
 
 func journal():
  if g.trip.radio.journal(self): return
  tag(751,130,"LANDFALL   /   FIELD JOURNAL",ICE)
  var objective=g.rescue.objective()
  txt(751,181,objective[0],24,TEXT,hud.bold,445)
- draw_multiline_string(hud.regular,Vector2(752,217),objective[1],HORIZONTAL_ALIGNMENT_LEFT,429,18,3,DIM)
+ draw_multiline_string(hud.regular,Vector2(752,217),g.bindings.instructions(objective[1]),HORIZONTAL_ALIGNMENT_LEFT,429,18,3,DIM)
  var steps=[["Find Issa",g.rescue.known()],["Bring her to warmth",g.world.rescued],["Recover the long-range relay",g.strider.relay]]
  for i in steps.size():
   var y=310+i*54
   draw_circle(Vector2(766,y-5),6,ICE if steps[i][1] else EDGE)
   txt(790,y,steps[i][0],18,TEXT if steps[i][1] else DIM,hud.bold)
  if g.trip.powered():
-  tag(751,465,"V   /   EMERGENCY OVERDRIVE",ICE)
+  tag(751,465,g.bindings.label("drive")+"   /   EMERGENCY OVERDRIVE",ICE)
   txt(752,501,"3 minutes of speed. One day to recharge.",17,TEXT)
   txt(752,527,"Attacking or blocking ends it early.",17,DIM)
-  txt(752,553,"Q scans for signals. M opens your map.",17,DIM)
+  txt(752,553,"{scan} scans for signals. {map} opens your map.".format(g.bindings.labels),17,DIM)
  tag(751,596,"QUEST ITEMS   /   PROTECTED")
  txt(751,634,"Long-range relay online" if g.strider.relay else "No relay installed",17,ICE if g.strider.relay else DIM)
 

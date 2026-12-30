@@ -17,6 +17,7 @@ var thunder_at=-1.
 var target=null
 var feet=PackedVector4Array()
 var last_search=Vector3.INF
+var mirror
 var dust
 
 # One dry squall per five half-days. A storm also renews seams in unloaded cells.
@@ -182,7 +183,9 @@ func apply(s):
   mat.set_shader_parameter("air",air)
   if target and glare>.001:
    mat.set_shader_parameter("strike",target.pos+g.position)
-   wild.surface.set_shader_parameter("flash_tip",target.tip+g.position)
+  if strength>.005 and not mirror and DisplayServer.get_name()!="headless":
+   mirror=preload("res://flats_mirror.gd").new()
+   mirror.setup(g)
  if strength<=0.: return
  var clear=1.-front
  var sun=g.day

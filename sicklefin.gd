@@ -7,8 +7,8 @@ extends RefCounted
 const Body=preload("res://sicklefin_body.gd")
 const HP=620.
 # Out of the sand at you, and a snap once it is lying there. With no armor and nothing in you, the first is the end of it.
-const LUNGE=95.
-const BITE=58.
+const LUNGE=80.
+const BITE=49.
 # How much of a lunge gets through a block, and how fast it throws you back
 const LEAK=.35
 const SHOVED=11.
@@ -200,7 +200,7 @@ func rouse(c,d):
  c.noise=0.
  if not g.combat.taught:
   g.combat.taught=true
-  g.say("There is something under the sand. When the sail shivers, it is coming out. Hold right mouse to block. With it held, Space dodges the way you’re moving.",7.)
+  g.say("There is something under the sand. When the sail shivers, it is coming out. "+g.bindings.combat_hint(),7.)
  if d>NEAR and d<REACH-.8 and lane(c): shiver(c)
  else:
   c.state="swim"

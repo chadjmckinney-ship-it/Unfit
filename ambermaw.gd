@@ -14,7 +14,7 @@ const BACKED=11.
 const STOPS=.9
 const HITS=4
 # Either of these kills you on an empty stomach with no armor (60 health). A meal gets you through one.
-const CHARGE=62.
+const CHARGE=60.
 const SPEED=8.
 const FAR=14.
 # It can't pull up on the spot: this hard, so the last few metres are a skid
@@ -208,7 +208,7 @@ func rouse(c,robbed):
  body(c).roared=false
  if not g.combat.taught:
   g.combat.taught=true
-  g.say("It is telling you to leave. If you stay, it will charge. Hold right mouse to block. With it held, Space dodges the way you’re moving.",7.)
+  g.say("It is telling you to leave. If you stay, it will charge. "+g.bindings.combat_hint(),7.)
  elif robbed: g.say("Ambermaw, "+h.bearing(c.position)+". That was its resin.",3.5,"SUIT   /   MOTION")
  else: g.say("Ambermaw, "+h.bearing(c.position)+". Back away and it will let this go.",3.5,"SUIT   /   MOTION")
 func hunt(c):

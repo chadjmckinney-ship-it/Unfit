@@ -1,5 +1,6 @@
 extends "res://hushcap_quake.gd"
-# Sand thrown up by whatever lives under it. The pools and the dust are the Strider's, in the dunes' own red.
+# Sand thrown up by whatever lives under it, or salt by whatever lands on it. The pools and the dust are the Strider's, in
+# the dunes' own red unless it is told otherwise.
 var trail=0.
 
 class Bright:
@@ -8,15 +9,16 @@ class Bright:
   get: return g.day
  var weather=null
 
-func begin(h):
+func begin(h,shade=Color(.20,.052,.022),lit=Color(.92,.36,.14),stone="8a4526"):
  super(h)
  if not dust: return
  ground.g=Bright.new()
  ground.g.g=h.g
  # Copper, and finer than what the Strider kicks up
- ground.get_child(0).material_override.set_shader_parameter("shade",Color(.20,.052,.022))
- ground.get_child(0).material_override.set_shader_parameter("lit",Color(.92,.36,.14))
- ground.get_child(1).material_override=h.g.world.paint("8a4526")
+ ground.get_child(0).material_override.set_shader_parameter("shade",shade)
+ ground.get_child(0).material_override.set_shader_parameter("lit",lit)
+ ground.get_child(0).material_override.set_shader_parameter("soft",.8)
+ ground.get_child(1).material_override=h.g.world.paint(stone)
 func clear_all():
  motes.clear()
  if not dust: return

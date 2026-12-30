@@ -131,7 +131,7 @@ func _draw():
  else:
   var verb="BREW" if pantry.is_drink(rows[selected].id) else "COOK"
   var hint="SCROLL   /   ↑ ↓ SELECT   /   ENTER "+verb+" ONE" if bar.visible else "CLICK TO SELECT   /   1–3 COOK ONE"
-  tag(146,640,hint+"   /   TAB OR ESC TO CLOSE",DIM)
+  tag(146,640,hint+"   /   ESC TO CLOSE",DIM)
 
 func draw_card(i):
  var d=rows[i]
@@ -347,7 +347,7 @@ func icon(id,p,s,target=self):
 # distinguish the regional dishes even at toolbar size.
 const REGIONAL={
  "breakwater_roast":["seared","ffaf65","ffcf53"],
- "cinder_steak":["seared","ffebe1","5ceaff"],"spore_ribs":["ribs","ffdfac","ffc32e"],
+ "cinder_steak":["seared","ffebe1","5ceaff"],"spore_ribs":["ribs","ffdfac","ffc32e"],"salt_ribs":["ribs","fff4ea","f4efe8"],
  "glowcap_medley":["broth","88eecf","62edff"],"stuffed_capfruit":["roast","ffbda1","80fff4"],
  "hunter_stew":["stew","ffdcc8","ffb030"],"glowcap_nectar":["juice","63faff","6fffff"],
  "spore_tonic":["juice","d2fa62","c4ff59"],"ember_rush":["juice","ff8451","ff6030"]}
@@ -374,11 +374,11 @@ func regional_icon(target,id,p,s):
   if badge: target.draw_texture_rect(badge,Rect2(-7,-2,14,14),false)
  else:
   var garnish=ItemIcons.texture("glowcap")
-  if garnish and id!="spore_ribs":
+  if garnish and not id in ["spore_ribs","salt_ribs"]:
    var r=Rect2(-14,-18,26,22) if id=="glowcap_medley" else Rect2(1,-9,16,15)
    if id=="cinder_steak": r.position=Vector2(-19,1)
    target.draw_texture_rect(garnish,r,false)
-  if id in ["hunter_stew","spore_ribs","stuffed_capfruit"]:
+  if id in ["hunter_stew","spore_ribs","salt_ribs","stuffed_capfruit"]:
    for v in [Vector2(-10,-4),Vector2(-6,4),Vector2(-3,-7),Vector2(-7,0),Vector2(0,7),Vector2(4,4),Vector2(8,-4)]:
     target.draw_circle(v,1.5,Color("532304"),true,-1.,true)
     target.draw_circle(v,1.,accent.lightened(.33),true,-1.,true)

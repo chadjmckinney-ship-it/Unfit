@@ -52,7 +52,7 @@ func draw(h):
  if not g.world.rescued and not g.building:
   h.corner(0.,1.)
   # Above the number keys when there is no room beside them
-  h.outlined(Vector2(26,-26. if h.span()*.5+left>560. else -152.),"LMB Use   E Interact   TAB Pack   B Build   Q Scan   M Map   F Light",17,h.DIM,h.regular)
+  h.outlined(Vector2(26,-26. if h.span()*.5+left>560. else -152.),"{attack} Use   {use} Interact   {pack} Pack   {build} Build   {scan} Scan   {map} Map   {lamp} Light".format(g.bindings.labels),17,h.DIM,h.regular)
 
 # ---- health and stamina ----
 
@@ -220,7 +220,7 @@ func counsel(h):
  elif g.weather.rain>.06 and not g.weather.dry and g.warmth<97. and not inside: out.append(["rain","Rain   /   A roof keeps your suit dry",h.ORANGE,false])
  if c.health<c.max_health()-1. and c.venom<=0. and g.comfort.homely() and not g.comfort.boss():
   if g.comfort.sitting: out.append(["sitting","Sitting   /   Health comes back %d times faster"%c.HOMELY,h.ICE,true])
-  else: out.append(["sit","Press X to sit and mend",h.ICE,false])
+  else: out.append(["sit","Press %s to sit and mend"%g.bindings.label("sit"),h.ICE,false])
  if g.comfort.rested(): out.append(["rested","Rested   /   Health and stamina come back %s faster"%g.comfort.percent_text(),h.ICE,false])
  if g.air.fresh>0.: out.append(["fresh","Clean air   /   Stamina recovers %d%% faster"%roundi(g.air.STAMINA*100.),h.ICE,false])
  elif g.air.clean: out.append(["clean","Clean air   /   %d s to full lungs"%ceili(g.air.WAIT-g.air.inside),h.ICE,true])
@@ -244,10 +244,11 @@ func speech(h):
  var who=g.channel.get_slice("/",0).strip_edges()
  var lead=who+"   "
  var from=h.bold.get_string_size(lead,HORIZONTAL_ALIGNMENT_LEFT,-1,25).x
- if wrapped!=who+g.message:
-  wrapped=who+g.message
+ var text=g.bindings.instructions(g.message)
+ if wrapped!=who+text:
+  wrapped=who+text
   lines=[]
-  for part in g.message.split("\n"):
+  for part in text.split("\n"):
    var line=""
    for word in part.split(" "):
     var room=1080.-(from if lines.is_empty() else 0.)
@@ -308,7 +309,7 @@ func belt(h,x):
  for i in g.belt.slots.size():
   var id=g.belt.at(i)
   var r=Rect2(x+i*(SLOT+3.)+maxf(0.,i-2)*9.,-80.,SLOT,SLOT)
-  var label=g.belt.LABELS[i] if i in [0,3,4] else ""
+  var label=g.belt.label(i) if i in [0,3,4] else ""
   if id=="":
    h.draw_rect(r,Color(1,1,1,.11),false,1.)
    if label!="": h.outlined(r.position+Vector2(6,17),label,14,Color(h.PALE,.45),h.bold)

@@ -5,7 +5,7 @@ extends RefCounted
 
 const Body=preload("res://hushcap_body.gd")
 const HP=220.
-const SWING=42.
+const SWING=36.
 # The first hit on one that is still pretending
 const CAUGHT=3.
 const WALK=2.15
@@ -25,9 +25,9 @@ const OPENED=2.5
 # jump or dodge what comes along the ground. Then it has to pull that foot back out
 const LIFT=1.15
 const STUCK=1.5
-const STOMP=60.
+const STOMP=51.
 const CRUSH=1.0
-const TREMOR=25.
+const TREMOR=21.
 const SHOCK=3.2
 const UNDER=2.35
 # Walk this far off and it folds up again. Something that threw a stone at it is worth a longer walk
@@ -250,7 +250,7 @@ func pull_back(c,way):
  c.calls.call_out("heave",DRAW[0]/c.t)
  if not g.combat.taught:
   g.combat.taught=true
-  g.say("It swings wide and slow. Hold right mouse to block. With it held, Space dodges the way you’re moving.",7.)
+  g.say("It swings wide and slow. "+g.bindings.combat_hint(),7.)
 
 # ---- the foot ----
 

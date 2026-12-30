@@ -25,6 +25,8 @@ func ready():
  hush()
  fin.wait=INF
  jack.wait=INF
+ land.bill.wait=INF
+ land.wing.wait=INF
  land.breath=0.
  land.cleared.clear()
  g.stormback.calm()

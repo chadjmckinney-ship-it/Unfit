@@ -6,7 +6,7 @@ const MEAL=3
 const WRAP=3
 const FLASK=4
 const KEYS=[KEY_Z,KEY_Z,KEY_Z,KEY_C,KEY_T]
-const LABELS=["Z","Z","Z","C","T"]
+func label(i): return g.bindings.label(["meal","meal","meal","wrap","drink"][i])
 # Z leaves alone anything with more than this much of its time still to run
 const FRESH=.5
 var g
@@ -46,7 +46,7 @@ func offer(id):
 
 func key(id):
  var i=slots.find(id)
- return LABELS[i] if i>=0 else ""
+ return label(i) if i>=0 else ""
 
 # An empty healing slot still finds what you are carrying. The cure is never used up by accident.
 func at(i):

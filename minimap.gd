@@ -41,8 +41,8 @@ const FADES=2.6
 # Alive, and doing its best to look like a stump, a rock or a strand
 const HIDES=["stump","sink","hang","rustle","sleep","lurk"]
 const PULSE=Color("fff7a8")
-const BULK={"cinderling":4.2,"fleetling":4.6,"shardback":4.6,"drape":4.6,"grimmaw":5.8,"lanternback":7.,"ambermaw":7.5,"hushcap":7.5,"sicklefin":7.5,"weatherjack":4.}
-const ATTACKS=["crouch","lunge","flare","leap","curl","roll","scrape","charge","swipe","draw","sweep","lift","shiver","bite"]
+const BULK={"cinderling":4.2,"fleetling":4.6,"shardback":4.6,"drape":4.6,"grimmaw":5.8,"lanternback":7.,"ambermaw":7.5,"hushcap":7.5,"sicklefin":7.5,"weatherjack":4.,"saltbill":6.4,"glarewing":6.8}
+const ATTACKS=["crouch","lunge","flare","leap","curl","roll","scrape","charge","swipe","draw","sweep","lift","shiver","bite","poise","stoop"]
 # It draws in while you scan, so what is close is not all in a heap under your feet
 var reach=REACH
 var signs={}
@@ -360,4 +360,4 @@ func words(h,x,y):
   goal_since=g.elapsed
  centred(h,x,y+5.,todo[0],20,h.PALE)
  # The how of it, for as long as it is new, and all the way through the start of the game
- if not g.trip.powered() or g.elapsed-goal_since<15. or g.elapsed<goal_since: centred(h,x,y+30.,todo[1],17,h.DIM)
+ if not g.trip.powered() or g.elapsed-goal_since<15. or g.elapsed<goal_since: centred(h,x,y+30.,g.bindings.instructions(todo[1]),17,h.DIM)

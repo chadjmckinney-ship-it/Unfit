@@ -13,7 +13,7 @@ const LUNGE=20.
 # A lunge that finds nothing, or gets turned aside, costs it more
 const MISS=30.
 const PARRIED=40.
-const BITE=32.
+const BITE=27.
 const CROUCH=1.2
 # Run from it and it runs too, faster than you can, and jumps from close behind with less warning.
 # It jumps at where you are going to be: turn, dodge or stand and block
@@ -25,9 +25,9 @@ const Clock=preload("res://planet_clock.gd")
 const DUSK=Clock.SUNSET
 const DAWN=Clock.DAY
 const CARCASS_LIFE=300.
-const CUT_TIME={"fleetling":3.,"grimmaw":5.,"shardback":3.,"lanternback":5.,"cinderling":1.6,"ambermaw":6.,"hushcap":5.,"drape":1.8,"sicklefin":6.,"weatherjack":1.2}
+const CUT_TIME={"fleetling":3.,"grimmaw":5.,"shardback":3.,"lanternback":5.,"cinderling":1.6,"ambermaw":6.,"hushcap":5.,"drape":1.8,"sicklefin":6.,"weatherjack":1.2,"saltbill":4.,"glarewing":3.5}
 # Middle of the body: to aim at, for a sling stone to hit, and for sparks
-const MIDDLE={"fleetling":[1.,1.1,1.1],"grimmaw":[.75,.8,.95],"shardback":[.32,.34,.36],"lanternback":[1.8,1.95,1.95],"cinderling":[.5,.45,.5],"ambermaw":[1.25,1.2,1.3],"hushcap":[2.1,2.3,2.4],"drape":[.25,-.2,.25],"sicklefin":[.75,.8,.9],"weatherjack":[.32,.34,.36]}
+const MIDDLE={"fleetling":[1.,1.1,1.1],"grimmaw":[.75,.8,.95],"shardback":[.32,.34,.36],"lanternback":[1.8,1.95,1.95],"cinderling":[.5,.45,.5],"ambermaw":[1.25,1.2,1.3],"hushcap":[2.1,2.3,2.4],"drape":[.25,-.2,.25],"sicklefin":[.75,.8,.9],"weatherjack":[.32,.34,.36],"saltbill":[1.6,1.75,1.75],"glarewing":[0.,0.,.05]}
 # Long backs, not balls: how far each reaches ahead of and behind its middle, and how thick it is
 const LONG={"lanternback":[1.15,.95,.55],"ambermaw":[1.75,1.3,.8]}
 const SCENT=12.
@@ -40,7 +40,7 @@ const Life=preload("res://capwood_life.gd")
 const Flats=preload("res://flats_life.gd")
 const Pets=preload("res://pets.gd")
 # How far the part of it that hits a wall reaches from its middle, where that is more than usual
-const BODY={"grimmaw":.42,"ambermaw":.9,"hushcap":.7,"sicklefin":.7}
+const BODY={"grimmaw":.42,"ambermaw":.9,"hushcap":.7,"sicklefin":.7,"saltbill":.36}
 # A grazed-out or killed herd is replaced after this many seconds of daylight
 const HERD_AGAIN=360.
 # A hunter that can't get at you gives up after this long
@@ -415,7 +415,7 @@ func shift(c,step):
   c.move_and_collide(Vector3(b.x+gap.x-p.x,0,b.z+gap.y-p.z))
   p=c.position
 # How much room it needs beside a trunk
-func girth(c): return {"ambermaw":1.3,"hushcap":1.15,"sicklefin":1.1,"weatherjack":.3}.get(c.kind,.5)
+func girth(c): return {"ambermaw":1.3,"hushcap":1.15,"sicklefin":1.1,"weatherjack":.3,"saltbill":.7}.get(c.kind,.5)
 func open_way(p,d,reach,wide=.5):
  var end=p+d*reach
  if g.world.margin(Vector2(end.x,end.z))<2.: return false
@@ -835,7 +835,7 @@ func run_grimmaw(c,dt,night):
      c.calls.call_out("crouch")
      if not c.foe and not g.combat.taught:
       g.combat.taught=true
-      g.say("It’s winding up to lunge. Hold right mouse to block. With it held, Space dodges the way you’re moving.",7.)
+      g.say("It’s winding up to lunge. "+g.bindings.combat_hint(),7.)
     else: c.state="stalk"
   "crouch":
    turn(c,flat(to),dt)
@@ -977,7 +977,7 @@ func carcass_near():
  var best=null
  var score=-9.
  for c in all:
-  if c.state!="dead" or c.cuts>=2: continue
+  if c.state!="dead" or c.cuts>=2 or lofted(c)>.6: continue
   # Skin a long one from wherever you are standing beside it
   var to=(nearest(c,g.pos) if c.kind=="sicklefin" else c.position)-g.pos
   to.y=0.
@@ -1041,7 +1041,7 @@ func dress(c):
    n+=1
  elif c.cuts==2:
   c.rig.visible=false
-  var big={"grimmaw":1.3,"shardback":.72,"lanternback":1.7,"cinderling":.62,"ambermaw":2.1,"drape":.5,"sicklefin":2.4,"weatherjack":.4}.get(c.kind,1.)
+  var big={"grimmaw":1.3,"shardback":.72,"lanternback":1.7,"cinderling":.62,"ambermaw":2.1,"drape":.5,"sicklefin":2.4,"weatherjack":.4,"saltbill":1.5,"glarewing":1.1}.get(c.kind,1.)
   var b=Node3D.new()
   c.add_child(b)
   b.scale=Vector3.ONE*big
@@ -1097,7 +1097,7 @@ func aimed(reach,wide=.78):
  var look=-g.cam.global_basis.z
  for c in all:
   if c.state in ["dead","gone"] or (c.kind=="drape" and life.drape.untouchable(c)): continue
-  var to=nearest(c,g.pos)+Vector3.UP*(MIDDLE[c.kind][0]+(maxf(0.,c.high-c.position.y) if c.kind=="drape" else 0.))-g.cam.global_position+g.position
+  var to=nearest(c,g.pos)+Vector3.UP*(MIDDLE[c.kind][0]+lofted(c))-g.cam.global_position+g.position
   # Tall enough to hit anywhere from the knees up
   if c.kind=="hushcap": to=life.hush.closest(c,look)
   if to.length()>reach+.5: continue
@@ -1116,6 +1116,8 @@ func nearest(c,from):
  if c.kind=="sicklefin": return flats.fin.nearest(c,from)
  if c.kind!="ambermaw": return c.position
  return Geometry3D.get_closest_point_to_segment(from,c.position+c.dir*LONG.ambermaw[0],c.position-c.dir*LONG.ambermaw[1])
+# How far off the ground it is, for the two that leave it
+func lofted(c): return maxf(0.,c.high-c.position.y) if c.kind in ["drape","glarewing"] else 0.
 func in_reach(reach,wide=.78):
  var c=aimed(reach,wide)
  return null if c and c.pet else c
@@ -1126,8 +1128,8 @@ func on_path(a,b):
   if c.kind=="hushcap":
    if life.hush.met(c,a,b): return c
    continue
-  if c.kind=="sicklefin":
-   if flats.fin.met(c,a,b): return c
+  if c.kind in ["sicklefin","saltbill","glarewing"]:
+   if flats.keepers[c.kind].met(c,a,b): return c
    continue
   if LONG.has(c.kind):
    var long=LONG[c.kind]
@@ -1151,12 +1153,12 @@ func hurt(c,amount,by=""):
   c.calls.call_out("clink")
  elif c.kind=="ambermaw": amount=life.maw.soak(c,amount,by)
  elif c.kind=="hushcap": amount=life.hush.soak(c,amount,by)
- elif c.kind=="sicklefin": amount=flats.fin.soak(c,amount,by)
+ elif c.kind in ["sicklefin","glarewing"]: amount=flats.keepers[c.kind].soak(c,amount,by)
  c.hp-=amount
  if by=="sling": c.stoned+=amount
  c.knock=1.
  if by=="": sound("thud",c.position)
- else: g.combat.impact(by,Vector3(c.position.x,c.high,c.position.z) if c.kind=="drape" and c.high>c.position.y+1. else c.position+Vector3.UP)
+ else: g.combat.impact(by,Vector3(c.position.x,c.high,c.position.z) if lofted(c)>1. else c.position+Vector3.UP)
  if by!="":
   # It feels every hit, but only a parry or its own exhaustion stops a lunge
   c.hold=.07 if by=="spear" else .03
@@ -1212,8 +1214,8 @@ func fall(c,amount):
  if c.kind=="drape":
   life.drape.slump(c,amount)
   return
- if c.kind=="sicklefin":
-  flats.fin.slump(c,amount)
+ if c.kind in ["sicklefin","saltbill","glarewing"]:
+  flats.keepers[c.kind].slump(c,amount)
   return
  var a=move_toward(c.rig.rotation.z,1.45,amount)
  var h={"grimmaw":.9,"shardback":.36,"lanternback":1.95,"cinderling":.42,"weatherjack":.23}.get(c.kind,1.05)
@@ -1331,7 +1333,7 @@ func deserialize(d):
   c.plump=b.get("plump",false)==true
   c.life=float(b.life)
   fall(c,9.)
-  if c.kind=="sicklefin": c.beast.settle_down()
+  if c.kind in ["sicklefin","saltbill","glarewing"]: c.beast.settle_down()
   for i in clampi(int(b.cuts),0,2):
    c.cuts+=1
    dress(c)

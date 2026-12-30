@@ -21,6 +21,7 @@ var difficulty_buttons=[]
 var rule_label
 const Layout=preload("res://world_layout.gd")
 var prefs=ConfigFile.new()
+var bindings_page=preload("res://bindings_page.gd").new()
 var sensitivity=1.
 var inverted=false
 var display_title
@@ -43,6 +44,7 @@ func setup(g,preview=false):
  layout()
  if preview: return
  prefs.load(store.CONFIG)
+ game.bindings.restore(prefs)
  apply_prefs()
  home()
 
@@ -526,7 +528,7 @@ func settings():
  var amount=words("%d%%"%roundi(sensitivity*100),915,347,71,19,ICE,game.hud.mono,HORIZONTAL_ALIGNMENT_RIGHT)
  slider.value_changed.connect(sensitivity_change.bind(amount))
  button("On" if inverted else "Off",675,387,311,42,toggle_y)
- button("View Controls",675,433,311,42,controls)
+ button("Key Bindings",675,433,311,42,controls)
  audio_slider("ambience",.72,479)
  audio_slider("music",preload("res://mother_score.gd").DEFAULT_VOLUME,525)
  notice=words("Changes save automatically.",492,589,493,16,SOFT)
@@ -554,14 +556,7 @@ func toggle_y():
  if not ok: notice.text="Could not save settings to disk."
 
 func controls():
- start_page("controls")
- heading("SYSTEM   /   KEYBOARD & MOUSE","Controls")
- var keys=["WASD  /  Mouse","Shift  /  Space  /  V","Left mouse","E  /  R  /  X","Tab  /  Shift, Ctrl-click","Z  /  C  /  T","1–9, 0  /  Right mouse  + Space","Q  /  F  /  M  /  N","B  /  Tab  /  1–8","R or scroll  /  Alt","Left  /  Right mouse","F5  /  F11","Esc"]
- var desc=["Move and look","Sprint  /  Jump  /  Emergency overdrive","Hold to cut or mine  /  Attack","Gather, use or cook  /  Rest  /  Sit by a fire","Open pack  /  Transfer, split stack","Eat and drink  /  Bandage  /  Health drink","Use toolbar  /  Hold to block  + Dodge","Scan  /  Lamp  /  Map and pins  /  Minimap","Build mode  /  Catalog  /  Piece","Rotate  /  Free placement","Place  /  Dismantle while building","Save game  /  Toggle fullscreen","Close current screen or pause"]
- for i in keys.size():
-  words(keys[i],292,197+i*27,251,17,ICE,game.hud.mono)
-  words(desc[i],572,194+i*27,417,18)
- button("Back",292,562,148,48,back)
+ bindings_page.open(self)
 
 func _process(dt):
  if game.mode!="menu": return

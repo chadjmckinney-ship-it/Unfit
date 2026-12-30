@@ -257,6 +257,7 @@ func died(c):
  land.clear_out(c,AGAIN)
  g.say("Weatherjack down. Hold E to skin it, if you feel you must.",4.,"SUIT   /   MOTION")
  g.save_game()
+func prompt(_c): return "HOLD E    Skin the Weatherjack"
 func reward(c):
  g.bag[5]+=1
  # There is nothing on it worth the knife

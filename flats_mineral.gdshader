@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 uniform vec4 air = vec4(1.,0.,0.,0.);
 uniform vec3 strike;
+uniform bool under_glass=false;
 instance uniform vec3 dune_plane = vec3(0.);
 varying vec3 v;
 varying vec3 center;
@@ -19,6 +20,7 @@ void vertex(){
  center=MODEL_MATRIX[3].xyz;
 }
 void fragment(){
+ if(under_glass && v.y<dot(dune_plane.xy,v.xz)-.035) discard;
  float k=UV.x;
  vec2 p=vec2(v.x+.67*v.z,v.y+.42*v.z);
  float coarse=n(p*3.2);

@@ -226,8 +226,8 @@ func _draw():
   anchor_at(BOTTOM,1.025,below())
   rect(660,585,595,44,PANEL)
   rect(660,585,156,44,ICE)
-  txt(Vector2(674,613),"TAB   Catalog",18,Color("071c25"),bold)
-  txt(Vector2(831,612),"R / Wheel  Rotate    Alt  Free    RMB  Remove",14,PALE,mono)
+  txt(Vector2(674,613),g.bindings.label("pack")+"   Catalog",18,Color("071c25"),bold)
+  txt(Vector2(831,612),"{rotate} / Wheel  Rotate    {free}  Free    {remove}  Remove".format(g.bindings.labels),14,PALE,mono)
   # Active category piece bar
   var idxs=g.builder.cat_indices()
   var bx=26
@@ -244,13 +244,13 @@ func _draw():
    var can_pay=g.builder.affordable(pd,supply)
    rect(sx,by,bw,56,Color("0d2738f0") if sel else PANEL)
    rect(sx,by,bw,3,ICE if sel else (Color("486372") if can_pay else Color("8a3b32")))
-   label(sx+8,by+21,(str(slot+1)+"  " if slot<9 else "")+pd.short,ICE if sel else (PALE if can_pay else DIM))
-   var price=g.builder.cost_text(pd.cost) if not pd.has("parts") else ("Ready to build" if can_pay else "Tab: materials")
+   label(sx+8,by+21,(g.bindings.slot(slot)+"  " if slot<9 else "")+pd.short,ICE if sel else (PALE if can_pay else DIM))
+   var price=g.builder.cost_text(pd.cost) if not pd.has("parts") else ("Ready to build" if can_pay else g.bindings.label("pack")+" materials")
    txt(Vector2(sx+8,by+43),price,12,PALE if can_pay else ORANGE,mono)
   if g.builder.aim_dismantle:
    anchor_at(CENTER)
    var dname=g.builder.piece_def(g.builder.aim_dismantle.id).name
-   var dtxt="RMB    Dismantle "+dname
+   var dtxt=g.bindings.label("remove")+"    Dismantle "+dname
    var dw=mono.get_string_size(dtxt,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+30
    rect(640-dw*.5,488,dw,32,PANEL)
    txt(Vector2(0,509),dtxt,15,ORANGE,mono,HORIZONTAL_ALIGNMENT_CENTER,1280)
@@ -295,9 +295,10 @@ func _draw():
   rect(640-bw2*.5,388,bw2,10,Color("07151fdd"))
   rect(640-bw2*.5+2,390,(bw2-4)*clampf(g.harvest_progress,0.,1.),6,ORANGE if g.harvest_target.kind!="rock" else ICE)
  if g.prompt!="":
-  var w=bold.get_string_size(g.prompt,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x+40
+  var instruction=g.bindings.target(g.prompt)
+  var w=bold.get_string_size(instruction,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x+40
   anchor_at(CENTER,minf(1.04,1250./w))
-  outlined(Vector2(0,464),g.prompt,19,ORANGE if g.building and not g.valid_site else ICE,bold,HORIZONTAL_ALIGNMENT_CENTER,1280)
+  outlined(Vector2(0,464),instruction,19,ORANGE if g.building and not g.valid_site else ICE,bold,HORIZONTAL_ALIGNMENT_CENTER,1280)
 
 # What to do next, for the goal under the map: [the thing, the how of it]
 func objective():
@@ -380,7 +381,7 @@ func smothered(g):
  var left=g.creatures.life.drape.pulls_left()
  if left<=0: return
  rect(490,386,300,58,PANEL)
- center(412,"SPACE    Tear it off",19,PALE,bold)
+ center(412,game.bindings.label("jump")+"    Tear it off",19,PALE,bold)
  for i in g.creatures.life.Drape.PULLS: rect(568+i*50,426,44,6,Color("294151") if i>=g.creatures.life.Drape.PULLS-left else VENOM)
 func creature_bars(g):
  smothered(g)
@@ -424,6 +425,8 @@ func creature_bars(g):
   if c.kind=="ambermaw" and not c.pet and c.state in ["scrape","charge","swipe"] and d<18.: threat(g,c.position,c.state=="charge" or c.t<.3)
   if c.kind=="hushcap" and c.state in ["draw","sweep","lift"] and d<8.: threat(g,c.position,c.state=="sweep" or c.t<.3)
   if c.kind=="sicklefin" and c.state in ["shiver","lunge","bite"] and d<16.: threat(g,c.position,c.state=="lunge" or c.t<.3)
+  # Out of the sun, which is the one place you weren’t looking
+  if c.kind=="glarewing" and c.state in ["poise","stoop"] and d<60.: threat(g,c.position,c.state=="stoop")
   # From straight overhead, wherever you are looking
   if c.kind=="drape" and c.state in ["rustle","drop"] and d<7.:
    draw_arc(Vector2(640,360),118,-PI*.5-.5,-PI*.5+.5,24,Color("ff3626") if c.state=="drop" else ORANGE,9. if c.state=="drop" else 5.,true)
@@ -434,8 +437,8 @@ func creature_bars(g):
   if c.kind=="hushcap" and c.state in g.creatures.life.Hush.HIDDEN: continue
   # Nor has a sail
   if c.kind=="sicklefin" and c.state in ["lurk","swim","leave"]: continue
-  if d>(8. if c.pet else 22.) or (c.kind=="shardback" and c.state=="sleep" and not c.pet) or c.state=="roost": continue
-  var xy=projection(c.global_position+Vector3.UP*{"grimmaw":1.75,"shardback":.95,"lanternback":2.95,"cinderling":1.2,"ambermaw":2.75,"hushcap":5.35,"drape":.8+c.high-c.position.y,"sicklefin":2.9,"weatherjack":1.}.get(c.kind,2.15))
+  if d>(8. if c.pet else 40. if c.kind=="glarewing" else 22.) or (c.kind=="shardback" and c.state=="sleep" and not c.pet) or c.state=="roost": continue
+  var xy=projection(c.global_position+Vector3.UP*{"grimmaw":1.75,"shardback":.95,"lanternback":2.95,"cinderling":1.2,"ambermaw":2.75,"hushcap":5.35,"drape":.8+c.high-c.position.y,"sicklefin":2.9,"weatherjack":1.,"saltbill":3.2,"glarewing":1.+maxf(0.,d-6.)*.085+g.creatures.lofted(c)}.get(c.kind,2.15))
   # Close to something that tall its head is off the top of the screen, so the bar waits just inside it
   if c.kind=="hushcap": xy.y=maxf(xy.y,64.)
   if xy.x<60 or xy.x>1220 or xy.y<20 or xy.y>620: continue
@@ -447,10 +450,10 @@ func creature_bars(g):
   rect(xy.x-37,xy.y,74,13,Color("07151fcc"))
   rect(xy.x-35,xy.y+2,70.*clampf(c.hp/c.max_hp,0.,1.),4,Color("ff6f61"))
   # An Ambermaw's second bar is the resin it has left
-  if not c.kind in ["drape","sicklefin","weatherjack"]: rect(xy.x-35,xy.y+8,70.*clampf(c.wind/100.,0.,1.),3,Color("ffe9a0") if c.kind=="ambermaw" else ICE)
-  if c.state=="stagger": txt(xy-Vector2(100,6),{"shardback":"ON ITS BACK","cinderling":"FLAT OUT","ambermaw":"STUNNED","hushcap":"OPEN","drape":"HELPLESS","sicklefin":"STUNNED"}.get(c.kind,"STAGGERED"),14,ICE,bold,HORIZONTAL_ALIGNMENT_CENTER,200)
+  if not c.kind in ["drape","sicklefin","weatherjack","glarewing"]: rect(xy.x-35,xy.y+8,70.*clampf(c.wind/100.,0.,1.),3,Color("ffe9a0") if c.kind=="ambermaw" else ICE)
+  if c.state=="stagger": txt(xy-Vector2(100,6),{"shardback":"ON ITS BACK","cinderling":"FLAT OUT","ambermaw":"STUNNED","hushcap":"OPEN","drape":"HELPLESS","sicklefin":"STUNNED","glarewing":"GROUNDED"}.get(c.kind,"STAGGERED"),14,ICE,bold,HORIZONTAL_ALIGNMENT_CENTER,200)
   elif c.state=="winded": txt(xy-Vector2(100,6),"BEACHED" if c.kind=="sicklefin" else "WINDED",14,ORANGE,bold,HORIZONTAL_ALIGNMENT_CENTER,200)
-  elif c.state in ["crouch","curl","flare","kick","scrape","swipe","draw","lift","shiver","bite"]:
+  elif c.state in ["crouch","curl","flare","kick","scrape","swipe","draw","lift","shiver","bite","poise"]:
    # The Capwood is as red as the warning, so it gets a plate behind it
    rect(xy.x-13,xy.y-30,26,28,Color("07151fe0"))
    txt(xy-Vector2(100,7),"!",26,Color("ff6f61"),bold,HORIZONTAL_ALIGNMENT_CENTER,200)

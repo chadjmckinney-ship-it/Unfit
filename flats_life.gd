@@ -1,16 +1,20 @@
 extends RefCounted
 # The Glass Flats' own animals. Out in the Copper Dunes a Sicklefin lies under the sand with its sail up among the glass,
-# and Weatherjacks forage in twos and threes with one ear on it. Each has a file of its own, sicklefin.gd and weatherjack.gd.
+# and Weatherjacks forage in twos and threes with one ear on it. On the Mirror Fields between them a herd of Saltbills combs
+# the cracks for salt, with a Glarewing somewhere over it. Each has a file of its own: sicklefin.gd, weatherjack.gd,
+# saltbill.gd and glarewing.gd.
 # creatures.gd (h) runs these alongside its own and the Capwood's (life); g is landing.gd.
 
 const Fin=preload("res://sicklefin.gd")
 const Jack=preload("res://weatherjack.gd")
-const KINDS=["sicklefin","weatherjack"]
-const HP={"sicklefin":Fin.HP,"weatherjack":Jack.HP}
+const Bill=preload("res://saltbill.gd")
+const Wing=preload("res://glarewing.gd")
+const KINDS=["sicklefin","weatherjack","saltbill","glarewing"]
+const HP={"sicklefin":Fin.HP,"weatherjack":Jack.HP,"saltbill":Bill.HP,"glarewing":Wing.HP}
 # A Settlement Core clears the same ground of these as it does of this Basin animal
-const LIKE={"sicklefin":"grimmaw","weatherjack":"fleetling"}
+const LIKE={"sicklefin":"grimmaw","weatherjack":"fleetling","saltbill":"fleetling","glarewing":"grimmaw"}
 # How hard a hit shoves each one, against a Grimmaw
-const LIGHT={"sicklefin":.05,"weatherjack":1.3}
+const LIGHT={"sicklefin":.05,"weatherjack":1.3,"saltbill":.35,"glarewing":0.}
 const HEARTH=8.
 # Nothing else lives this near the Stormback's den, or where Seven came down
 const HIS=70.
@@ -21,6 +25,12 @@ var h
 var g
 var fin=Fin.new()
 var jack=Jack.new()
+var bill=Bill.new()
+var wing=Wing.new()
+# Whoever looks after each kind
+var keepers={"sicklefin":fin,"weatherjack":jack,"saltbill":bill,"glarewing":wing}
+# Thrown up off the salt, where the dunes throw up sand
+var salt=preload("res://flats_spray.gd").new()
 var life:
  get: return h.life
 var inside=false
@@ -35,8 +45,9 @@ func setup(creatures):
  h=creatures
  g=h.g
  rng.seed=g.world.layout.stream(77131)
- fin.setup(self)
- jack.setup(self)
+ for k in keepers.values(): k.setup(self)
+ salt.begin(h,Color(.42,.36,.33),Color(1.,.93,.86),"d9cfc6")
+ if DisplayServer.get_name()!="headless": preload("res://pan_life.gd").new().setup(h)
 
 # ---- the ground ----
 
@@ -83,7 +94,7 @@ func clear_out(c,secs):
 func ready(): return inside and breath<=0. and not g.stormback.busy()
 func built_on(p,wide): return g.builder.pieces.any(func(b): return Vector2(b.pos.x-p.x,b.pos.z-p.z).length()<wide)
 # One fight at a time, whichever part of the world it started in
-func brawl(but=null): return life.brawl(but) or fin.up(but) or g.stormback.fighting()
+func brawl(but=null): return life.brawl(but) or fin.up(but) or wing.up(but) or g.stormback.fighting()
 
 # ---- each frame ----
 
@@ -97,18 +108,24 @@ func tick(dt,night):
  breath-=dt
  fin.tick(dt)
  jack.tick(dt,night)
-func dozy(c): return c.kind in KINDS and not c.pet and c.state in ["lurk","roam","sleep"] and c.hold<=0. and c.push==Vector3.ZERO and c.position.distance_to(g.pos)>62.
-func menacing(c): return c.kind=="sicklefin" and c.state in Fin.FIGHTING
+ # The hunter first: they watch where it is now
+ wing.tick(dt,night)
+ bill.tick(dt,night)
+ salt.settle(dt)
+func dozy(c): return c.kind in KINDS and not c.pet and c.state in ["lurk","roam","sleep","comb","walk"] and c.hold<=0. and c.push==Vector3.ZERO and c.position.distance_to(g.pos)>62.
+# A Glarewing only once it is down where something could get its teeth into it
+func menacing(c): return (c.kind=="sicklefin" and c.state in Fin.FIGHTING) or (c.kind=="glarewing" and c.state=="stagger")
 func reset():
- fin.reset()
- jack.reset()
+ for k in keepers.values(): k.reset()
+ salt.clear_all()
  look=0.
 func spawn(kind,p):
  var c=h.spawn(kind,p)
  c.position=ground(p)
  c.rotation.y=rng.randf()*TAU
  c.dir=-c.global_basis.z
- if kind=="sicklefin": c.beast.settle_down()
+ if kind=="glarewing": wing.launch(c)
+ if kind!="weatherjack": c.beast.settle_down()
  return c
 
 func run(c,dt,night):
@@ -116,32 +133,26 @@ func run(c,dt,night):
  c.since+=dt
  c.rest-=dt
  if c.kind=="sicklefin": fin.run(c,dt)
- else: jack.run(c,dt,night)
-func struck(c):
- if c.kind=="sicklefin": fin.struck(c)
- else: jack.struck(c)
-func died(c):
- if c.kind=="sicklefin": fin.died(c)
- else: jack.died(c)
-func prompt(c): return fin.prompt(c) if c.kind=="sicklefin" else "HOLD E    Skin the Weatherjack"
-func reward(c):
- if c.kind=="sicklefin": fin.reward(c)
- else: jack.reward(c)
+ else: keepers[c.kind].run(c,dt,night)
+func struck(c): keepers[c.kind].struck(c)
+func died(c): keepers[c.kind].died(c)
+func prompt(c): return keepers[c.kind].prompt(c)
+func reward(c): keepers[c.kind].reward(c)
 
 # ---- the look of them ----
 
 func draw(c):
  c.calls=h.AnimalVoice.new(c.kind)
  c.add_child(c.calls)
- c.beast=(Fin.Body if c.kind=="sicklefin" else Jack.Body).new()
+ c.beast=keepers[c.kind].Body.new()
  c.rig.add_child(c.beast)
  c.beast.setup(c.kind)
  c.head=g.world.group(c.rig,c.beast.at("head"))
  if c.kind=="sicklefin": c.beast.stepped=fin.hand.bind(c)
+ elif c.kind!="weatherjack": keepers[c.kind].draw(c)
 func animate(c,dt):
  c.knock=maxf(0.,c.knock-dt*4.)
- if c.kind=="sicklefin": fin.pose(c,dt)
- else: jack.pose(c,dt)
+ keepers[c.kind].pose(c,dt)
 # How the ground rises to its right and behind it, for the ones that lie along it
 func lean(c,over):
  var side=c.dir.cross(Vector3.UP)*over
@@ -154,8 +165,7 @@ func lean(c,over):
 func serialize(): return {"cleared":cleared.duplicate(true)}
 func deserialize(d):
  reset()
- fin.wait=0.
- jack.wait=0.
+ for k in keepers.values(): k.wait=0.
  cleared.clear()
  if not d is Dictionary: return
  var places=d.get("cleared")

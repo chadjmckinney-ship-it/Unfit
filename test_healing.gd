@@ -195,6 +195,8 @@ func free_healing():
   # Whatever you do next gets you up
   for way in ["hit","walk","swing","block","dodge","build","key"]:
    k.stand()
+   # Only combat runs here, so nothing brings him down from the hop of a dodge
+   g.player.velocity=Vector3.ZERO
    hurt()
    c.since_hit=20.
    c.cooldown=0.
