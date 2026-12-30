@@ -505,7 +505,7 @@ func lead(pack,dt,night):
    c.calls.call_out("rattle")
    if not g.combat.taught:
     g.combat.taught=true
-    g.say("When the red one opens, it jumps. Hold right mouse to block. With it held, Space dodges the way you’re moving.",7.)
+    g.say("When the red one opens, it jumps. "+g.bindings.combat_hint(),7.)
 func within(c):
  var d=c.position.distance_to(g.pos)
  return d>1.6 and d<6.8 and absf(g.pos.y-c.position.y)<1.6

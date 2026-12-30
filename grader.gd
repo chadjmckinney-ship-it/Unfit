@@ -106,12 +106,12 @@ func prompt():
 		return "GRADER [%s]    /    %s" % [MODES[mode], aim_reason if aim_reason != "" else "Aim at ground"]
 	match mode:
 		0:
-			var ref = "aim height" if Input.is_key_pressed(KEY_SHIFT) else "foot height"
-			return "LMB  Level (%s)    /    RMB  Mode: LEVEL    •    Shift  Aim" % ref
+			var ref = "aim height" if g.bindings.held("sprint") else "foot height"
+			return "{attack}  Level (%s)    /    {block}  Mode: LEVEL    •    {sprint}  Aim".format(g.bindings.labels) % ref
 		1:
-			return "LMB  Raise Ground (1 stone)    /    RMB  Mode: RAISE"
+			return "{attack}  Raise Ground (1 stone)    /    {block}  Mode: RAISE".format(g.bindings.labels)
 		2:
-			return "LMB  Lower Ground    /    RMB  Mode: LOWER"
+			return "{attack}  Lower Ground    /    {block}  Mode: LOWER".format(g.bindings.labels)
 	return ""
 
 func apply(use_aim_height = false):

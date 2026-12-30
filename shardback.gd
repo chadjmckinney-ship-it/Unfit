@@ -275,7 +275,7 @@ func stalk(c,way,d,dt):
   c.calls.call_out("curl")
   if not g.combat.taught:
    g.combat.taught=true
-   g.say("It is going to roll at you. Hold right mouse to block. With it held, Space dodges the way you’re moving.",7.)
+   g.say("It is going to roll at you. "+g.bindings.combat_hint(),7.)
  elif not clear and d<FAR:
   # Round whatever is in the way of its roll, or round you if you are somewhere it can't get to
   var to=h.track(c,g.pos,dt)

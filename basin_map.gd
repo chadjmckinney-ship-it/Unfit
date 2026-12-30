@@ -118,11 +118,11 @@ func draw_map(h,r):
  h.label(926,220,"CRASH TETHER   /   %d m"%w.TETHER,col)
  h.txt(Vector2(926,248),"%d m to range limit"%maxi(0,roundi(r.remaining())),18,h.PALE,h.bold)
  var title="Distress signal"
- var lines=["Follow the signal "+w.layout.bearing(),"of the wreck. Press E near the","survivor to carry her to safety."]
+ var lines=["Follow the signal "+w.layout.bearing(),"of the wreck. Press %s near the"%h.game.bindings.label("use"),"survivor to carry her to safety."]
  if r.known(): title="Rescue Issa"
  if r.stage==r.CARRYING:
   title="Get Issa warm"
-  lines=["Take her to a heater or the","warm hull of your wreck.","Press E to set her down."]
+  lines=["Take her to a heater or the","warm hull of your wreck.","Press %s to set her down."%h.game.bindings.label("use")]
  h.txt(Vector2(909,322),title,24,h.PALE,h.bold)
  for i in lines.size(): h.txt(Vector2(909,356+i*26),lines[i],19,h.PALE)
  h.rect(909,450,320,1,Color("254053"))
@@ -140,7 +140,7 @@ func draw_map(h,r):
   h.rect(909,565,7,2,GOLD)
   h.rect(921,565,7,2,GOLD)
   h.txt(Vector2(938,572),"Crash tether",17,h.PALE)
- h.label(909,648,"M  /  ESC     CLOSE MAP",h.ICE)
+ h.label(909,648,h.game.bindings.label("map")+"  /  ESC     CLOSE MAP",h.ICE)
 
 const Wilds=preload("res://wilds.gd")
 # The survey mask is per save. A pin or radio bearing is never a survey.
@@ -240,7 +240,7 @@ func key_input(g,e):
  if e.keycode==KEY_ESCAPE and panel!="":
   panel=""
   return
- if e.keycode in [KEY_M,KEY_ESCAPE,KEY_TAB]:
+ if e.keycode==KEY_ESCAPE or g.bindings.action(e) in ["map","pack"]:
   g.resume_play()
   return
  if not g.world.rescued: return
@@ -645,7 +645,7 @@ func draw_controls(h,g,bearing):
    b.size.x-=18
   h.txt(b.position+Vector2(0,23 if i in [0,2] else 22),label,21 if i in [0,2] else 16,tone,h.regular,HORIZONTAL_ALIGNMENT_CENTER,b.size.x)
  h.label(320,700,"Wheel to zoom    Drag to pan    Click to pin",h.DIM)
- h.txt(Vector2(733,700),"M / Esc   "+("Back to build" if preview!=null else "Close"),15,h.DIM,h.mono,HORIZONTAL_ALIGNMENT_RIGHT,227)
+ h.txt(Vector2(733,700),h.game.bindings.label("map")+" / Esc   "+("Back to build" if preview!=null else "Close"),15,h.DIM,h.mono,HORIZONTAL_ALIGNMENT_RIGHT,227)
  if marks.draft or panel=="pins":
   var offset=editor_offset() if marks.draft else pin_box(t).position
   var box=Rect2(offset,Vector2(346,335 if marks.index>=0 else 284)) if marks.draft else pin_box(t)

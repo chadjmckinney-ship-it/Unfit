@@ -250,7 +250,7 @@ func pull_back(c,way):
  c.calls.call_out("heave",DRAW[0]/c.t)
  if not g.combat.taught:
   g.combat.taught=true
-  g.say("It swings wide and slow. Hold right mouse to block. With it held, Space dodges the way you’re moving.",7.)
+  g.say("It swings wide and slow. "+g.bindings.combat_hint(),7.)
 
 # ---- the foot ----
 

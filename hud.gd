@@ -226,8 +226,8 @@ func _draw():
   anchor_at(BOTTOM,1.025,below())
   rect(660,585,595,44,PANEL)
   rect(660,585,156,44,ICE)
-  txt(Vector2(674,613),"TAB   Catalog",18,Color("071c25"),bold)
-  txt(Vector2(831,612),"R / Wheel  Rotate    Alt  Free    RMB  Remove",14,PALE,mono)
+  txt(Vector2(674,613),g.bindings.label("pack")+"   Catalog",18,Color("071c25"),bold)
+  txt(Vector2(831,612),"{rotate} / Wheel  Rotate    {free}  Free    {remove}  Remove".format(g.bindings.labels),14,PALE,mono)
   # Active category piece bar
   var idxs=g.builder.cat_indices()
   var bx=26
@@ -244,13 +244,13 @@ func _draw():
    var can_pay=g.builder.affordable(pd,supply)
    rect(sx,by,bw,56,Color("0d2738f0") if sel else PANEL)
    rect(sx,by,bw,3,ICE if sel else (Color("486372") if can_pay else Color("8a3b32")))
-   label(sx+8,by+21,(str(slot+1)+"  " if slot<9 else "")+pd.short,ICE if sel else (PALE if can_pay else DIM))
-   var price=g.builder.cost_text(pd.cost) if not pd.has("parts") else ("Ready to build" if can_pay else "Tab: materials")
+   label(sx+8,by+21,(g.bindings.slot(slot)+"  " if slot<9 else "")+pd.short,ICE if sel else (PALE if can_pay else DIM))
+   var price=g.builder.cost_text(pd.cost) if not pd.has("parts") else ("Ready to build" if can_pay else g.bindings.label("pack")+" materials")
    txt(Vector2(sx+8,by+43),price,12,PALE if can_pay else ORANGE,mono)
   if g.builder.aim_dismantle:
    anchor_at(CENTER)
    var dname=g.builder.piece_def(g.builder.aim_dismantle.id).name
-   var dtxt="RMB    Dismantle "+dname
+   var dtxt=g.bindings.label("remove")+"    Dismantle "+dname
    var dw=mono.get_string_size(dtxt,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+30
    rect(640-dw*.5,488,dw,32,PANEL)
    txt(Vector2(0,509),dtxt,15,ORANGE,mono,HORIZONTAL_ALIGNMENT_CENTER,1280)
@@ -295,9 +295,10 @@ func _draw():
   rect(640-bw2*.5,388,bw2,10,Color("07151fdd"))
   rect(640-bw2*.5+2,390,(bw2-4)*clampf(g.harvest_progress,0.,1.),6,ORANGE if g.harvest_target.kind!="rock" else ICE)
  if g.prompt!="":
-  var w=bold.get_string_size(g.prompt,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x+40
+  var instruction=g.bindings.target(g.prompt)
+  var w=bold.get_string_size(instruction,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x+40
   anchor_at(CENTER,minf(1.04,1250./w))
-  outlined(Vector2(0,464),g.prompt,19,ORANGE if g.building and not g.valid_site else ICE,bold,HORIZONTAL_ALIGNMENT_CENTER,1280)
+  outlined(Vector2(0,464),instruction,19,ORANGE if g.building and not g.valid_site else ICE,bold,HORIZONTAL_ALIGNMENT_CENTER,1280)
 
 # What to do next, for the goal under the map: [the thing, the how of it]
 func objective():
@@ -380,7 +381,7 @@ func smothered(g):
  var left=g.creatures.life.drape.pulls_left()
  if left<=0: return
  rect(490,386,300,58,PANEL)
- center(412,"SPACE    Tear it off",19,PALE,bold)
+ center(412,game.bindings.label("jump")+"    Tear it off",19,PALE,bold)
  for i in g.creatures.life.Drape.PULLS: rect(568+i*50,426,44,6,Color("294151") if i>=g.creatures.life.Drape.PULLS-left else VENOM)
 func creature_bars(g):
  smothered(g)

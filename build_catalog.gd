@@ -286,7 +286,7 @@ func _draw():
  else: text_at(94,252,"No pieces in this category yet.",20,DIM)
  box(94,605,714,1,LINE)
  text_at(94,633,"Click a piece to preview it in the world. Left-click again to place it.",18,WHITE,hud.bold)
- tag(94,660,("WHEEL   SCROLL      " if bar.visible else "")+"TAB / ESC   BACK TO PLACEMENT      B   EXIT BUILD MODE",DIM)
+ tag(94,660,("WHEEL   SCROLL      " if bar.visible else "")+"{pack} / ESC   BACK TO PLACEMENT      {build}   EXIT BUILD MODE".format(game.bindings.labels),DIM)
 
 func draw_card(slot):
  var b=cards[slot]
@@ -302,7 +302,7 @@ func draw_card(slot):
  canvas.draw_rect(b.get_rect(),Color("183e4b" if on else "102937"))
  if on: canvas.draw_rect(b.get_rect().grow(-1),ICE,false,2.)
  if equipped: box(x+1,y+1,4,22,ICE)
- if slot<9: tag(x+9,y+18,str(slot+1),ICE if equipped else DIM)
+ if slot<9: tag(x+9,y+18,game.bindings.slot(slot),ICE if equipped else DIM)
  if not enough: canvas.draw_circle(Vector2(x+119,y+13),4,RED,true,-1,true)
  picture(d.id,x+9,y+7,116)
  var font_size=16
@@ -320,7 +320,7 @@ func draw_details(d):
  picture(d.id,903,231,210)
  text_at(853,395,d.name,26,WHITE,hud.bold,310)
  var desc=d.get("description",DETAILS.get(d.id,"Select to start placing this piece."))
- draw_multiline_string(hud.regular,Vector2(853,427),desc,HORIZONTAL_ALIGNMENT_LEFT,308,17,3,DIM)
+ draw_multiline_string(hud.regular,Vector2(853,427),game.bindings.instructions(desc),HORIZONTAL_ALIGNMENT_LEFT,308,17,3,DIM)
  box(853,496,309,1,LINE)
  tag(853,521,"PACK + STORAGE" if linked else "MATERIALS")
  tag(1066,521,"HAVE / NEED",DIM)

@@ -200,7 +200,7 @@ func rouse(c,d):
  c.noise=0.
  if not g.combat.taught:
   g.combat.taught=true
-  g.say("There is something under the sand. When the sail shivers, it is coming out. Hold right mouse to block. With it held, Space dodges the way you’re moving.",7.)
+  g.say("There is something under the sand. When the sail shivers, it is coming out. "+g.bindings.combat_hint(),7.)
  if d>NEAR and d<REACH-.8 and lane(c): shiver(c)
  else:
   c.state="swim"

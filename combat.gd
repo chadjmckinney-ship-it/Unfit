@@ -93,6 +93,7 @@ var g
 var health=BASE_HEALTH
 var held=0
 var blocking=false
+var guard_tapped=false
 var cooldown=0.
 var since_hit=99.
 var flash=0.
@@ -189,6 +190,7 @@ func tick(dt):
  if strike>=0.:
   strike-=dt
   if strike<0.: land()
+ var finishing_dodge=dodging>0. and dodging<=dt
  dodging=max(0.,dodging-dt)
  dodge_wait=max(0.,dodge_wait-dt)
  mark=max(0.,mark-dt*4.)
@@ -208,9 +210,10 @@ func tick(dt):
  g.healing.tick(dt)
  g.comfort.tick(dt)
  if not g.diagnostic:
-  # Both hands are busy while you work a carcass; Grader uses RMB to cycle modes
-  blocking=held!=3 and not g.healing.busy() and not g.building and not g.creatures.working and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-  if (held in MELEE or held in SLINGS or held==BOLT_THROWER) and not g.building and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): attack()
+  # Working or healing can start between movement and combat.
+  if finishing_dodge: sample_guard()
+  elif not guard_available(): blocking=false
+  if (held in MELEE or held in SLINGS or held==BOLT_THROWER) and not g.building and g.bindings.held("attack"): attack()
  if drawing:
   if blocking or g.building or g.creatures.working or held!=BOW: cancel_draw()
   else: tension=minf(1.,tension+dt/DRAW_TIME)
@@ -223,6 +226,21 @@ func tick(dt):
  fly(dt)
  pose(dt)
 
+# Preserve a down/up pair until one gameplay frame has checked for hits.
+func guard_available():
+ return held!=3 and not g.healing.busy() and not g.building and not g.creatures.working and dodging<=0.
+
+func press_guard():
+ if guard_available(): guard_tapped=true
+
+func sample_guard():
+ blocking=guard_available() and (guard_tapped or g.bindings.held("block"))
+ guard_tapped=false
+
+func clear_guard():
+ guard_tapped=false
+ blocking=false
+
 # Tapping the block over and over is not a parry: the guard has to have been down a moment
 func guard(dt):
  if blocking: g.trip.end_drive()
@@ -234,14 +252,17 @@ func guard(dt):
 # Only hands that are on the Bolt Thrower can load it
 func hands_free(): return held==BOLT_THROWER and not (blocking or dodging>0. or g.building or g.creatures.working or g.healing.busy() or g.comfort.sitting)
 
-func ready_to_dodge(): return not g.building and held!=3 and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+func ready_to_dodge(): return not g.building and held!=3 and g.bindings.held("block")
 func dodge(way):
  if dodging>0. or dodge_wait>0. or g.stamina<DODGE_COST: return false
  g.creatures.life.drape.pull()
  way.y=0.
  dodge_dir=way.normalized() if way.length()>.01 else -g.aim
  g.stamina-=DODGE_COST
+ clear_guard()
  dodging=DODGE_TIME
+ # Leave the ground with the real capsule. Gravity brings it back over the dodge.
+ if g.player.is_on_floor(): g.player.velocity.y=.5*g.GRAVITY*DODGE_TIME
  g.healing.cancel()
  dodge_wait=DODGE_TIME+.25
  g.creatures.sound("dodge")
@@ -627,7 +648,7 @@ func down():
  g.stamina=g.food.max_stamina()
  since_hit=0.
  venom=0.
- blocking=false
+ clear_guard()
  dodging=0.
  strike=-1.
  cancel_draw()
@@ -643,6 +664,7 @@ func down():
 
 func serialize(): return {"health":health,"held":held,"taught":taught,"venom":snappedf(venom,.1)}
 func deserialize(d):
+ clear_guard()
  g.creatures.weapon_voice.silence()
  cancel_draw()
  strike=-1.

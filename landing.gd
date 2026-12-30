@@ -87,6 +87,7 @@ var comfort=preload("res://comfort.gd").new()
 var belt=preload("res://belt.gd").new()
 var beast=null
 var carcass=null
+var bindings=preload("res://key_bindings.gd").new()
 var hud=preload("res://hud.gd").new()
 var provisions=preload("res://provisions.gd").new()
 var catalog=preload("res://build_catalog.gd").new()
@@ -344,7 +345,7 @@ func craft_recipe(idx):
 
 # Which key something you will want in a hurry is on
 func kept(id):
- return "Press %s when you are hurt."%belt.LABELS[belt.place(id)]
+ return "Press %s when you are hurt."%belt.label(belt.place(id))
 
 func open_bench():
  open_screen("bench")
@@ -465,6 +466,7 @@ func begin():
  brick_kit()
 
 func pause_play():
+ combat.clear_guard()
  combat.cancel_draw()
  mode="pause"
  beam.visible=false
@@ -474,6 +476,7 @@ func pause_play():
  if menu: menu.paused(ok)
 
 func resume_play():
+ combat.clear_guard()
  if mode=="map" and rescue.chart.preview!=null:
   rescue.chart.preview=null
   building=true
@@ -517,6 +520,9 @@ func show_map(links=false):
 
 func _input(event):
  if diagnostic: return
+ if mode in ["menu","pause"] and menu and menu.current=="controls" and menu.bindings_page.handle(event):
+  get_viewport().set_input_as_handled()
+  return
  if event is InputEventKey and event.pressed and not event.echo:
   if event.keycode==KEY_F11:
    menu.fullscreen()
@@ -544,10 +550,11 @@ func _input(event):
    return
  if mode=="catalog":
   if event is InputEventKey and event.pressed and not event.echo:
-   if event.keycode in [KEY_ESCAPE,KEY_TAB,KEY_B]:
-    close_catalog(event.keycode==KEY_B)
-   elif event.keycode>=KEY_1 and event.keycode<=KEY_9:
-    var slot=event.keycode-KEY_1
+   var selection=bindings.action(event,true)
+   if event.keycode==KEY_ESCAPE or selection in ["pack","build"]:
+    close_catalog(selection=="build")
+   elif selection.begins_with("slot") and selection!="slot10":
+    var slot=int(selection.trim_prefix("slot"))-1
     catalog.reveal(slot)
     catalog.choose(slot)
    get_viewport().set_input_as_handled()
@@ -562,47 +569,22 @@ func _input(event):
   return
  if mode=="forge":
   if event is InputEventKey and event.pressed and not event.echo:
-   if event.keycode in [KEY_ESCAPE,KEY_E,KEY_TAB,KEY_B]: resume_play()
+   if event.keycode==KEY_ESCAPE or bindings.action(event) in ["use","pack","build"]: resume_play()
    get_viewport().set_input_as_handled()
   return
  if mode=="bench":
   if event is InputEventKey and event.pressed and not event.echo:
-   workbench.shortcut(event.keycode)
+   if bindings.action(event) in ["use","pack","build"]: resume_play()
+   else: workbench.shortcut(event.keycode)
    get_viewport().set_input_as_handled()
   return
- if event is InputEventMouseButton and event.pressed and mode=="play" and building:
-  if event.button_index==MOUSE_BUTTON_WHEEL_UP:
-   builder.rotate_piece(1)
-   return
-  if event.button_index==MOUSE_BUTTON_WHEEL_DOWN:
-   builder.rotate_piece(-1)
-   return
-  if event.button_index==MOUSE_BUTTON_RIGHT:
-   dismantle_aimed()
-   return
- if event is InputEventMouseButton and event.pressed and mode=="play" and not building and combat.held==3:
-  if event.button_index==MOUSE_BUTTON_RIGHT or event.button_index==MOUSE_BUTTON_WHEEL_UP:
-   grader.cycle_mode(1)
-   return
-  if event.button_index==MOUSE_BUTTON_WHEEL_DOWN:
-   grader.cycle_mode(-1)
-   return
-  if event.button_index==MOUSE_BUTTON_LEFT:
-   if not healing.busy(): grader.apply(Input.is_key_pressed(KEY_SHIFT))
-   return
- if event is InputEventMouseButton and mode=="play" and not building and combat.held==combat.BOW:
-  if event.button_index==MOUSE_BUTTON_RIGHT and event.pressed: combat.cancel_draw()
-  if event.button_index==MOUSE_BUTTON_LEFT:
-   if event.pressed: combat.attack()
-   else: combat.loose()
-   return
+ if mode=="play":
+  play_input(event)
+  return
  var primary=event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed
  var key=0
  if event is InputEventKey and event.pressed and not event.echo: key=event.keycode
  if key==0 and not primary: return
- if mode=="play" and key==KEY_M:
-  show_map()
-  return
  if mode=="intro":
   if key==KEY_ESCAPE: begin()
   elif primary or key in [KEY_E,KEY_ENTER,KEY_SPACE]:
@@ -623,7 +605,7 @@ func _input(event):
     save_game()
   return
  if mode=="cook":
-  if key in [KEY_TAB,KEY_ESCAPE] or (mode=="cook" and key==KEY_E):
+  if key==KEY_ESCAPE or bindings.action(event) in ["pack","use"]:
    resume_play()
   elif key==KEY_0 or (key>=KEY_1 and key<=KEY_9):
    provisions.shortcut(9 if key==KEY_0 else key-KEY_1)
@@ -633,54 +615,75 @@ func _input(event):
   else: return
   get_viewport().set_input_as_handled()
   return
- if building:
-  if key==KEY_TAB:
-   open_catalog()
-   get_viewport().set_input_as_handled()
-   return
-  var num_keys=[KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9]
-  var idx=num_keys.find(key)
-  if idx!=-1:
-   builder.select_in_category(idx)
-   return
-  if key==KEY_R:
-   builder.rotate_piece(-1 if Input.is_key_pressed(KEY_SHIFT) else 1)
-   return
- match key:
-  KEY_ESCAPE:
+
+# Menus and text editors use their own shortcuts. Translate only play controls.
+func play_input(event):
+ if not (event is InputEventMouseButton or event is InputEventKey): return
+ if event is InputEventKey and event.echo: return
+ if event is InputEventKey and event.keycode==KEY_ESCAPE:
+  if event.pressed:
    if building:
     building=false
     builder.set_ghost_visible(false)
    else: pause_play()
-  KEY_E: interact()
-  KEY_R:
-   if combat.held==3 and not building and not can_rest(): grader.cycle_mode(1)
+  return
+ var action=bindings.action(event,building)
+ if action=="attack" and combat.held==combat.BOW:
+  if event.pressed: combat.attack()
+  else: combat.loose()
+  return
+ if not event.pressed: return
+ if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+  var step=1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else -1
+  if building: builder.rotate_piece(step)
+  elif combat.held==3: grader.cycle_mode(step)
+  return
+ if action.begins_with("slot"):
+  var idx=int(action.trim_prefix("slot"))-1
+  if building:
+   if idx<9: builder.select_in_category(idx)
+  else:
+   var item=inventory.hotbar[idx]
+   if inventory.use(item) and item not in food.pantry: save_game()
+  return
+ match action:
+  "attack":
+   if combat.held==3 and not healing.busy(): grader.apply(bindings.held("sprint"))
+  "block":
+   if combat.held==3: grader.cycle_mode(1)
+   else:
+    combat.press_guard()
+    if combat.held==combat.BOW: combat.cancel_draw()
+  "place","use": interact()
+  "remove": dismantle_aimed()
+  "rotate": builder.rotate_piece(-1 if bindings.held("sprint") else 1)
+  "map": show_map()
+  "rest":
+   if combat.held==3 and not can_rest(): grader.cycle_mode(1)
    else: rest()
-  KEY_V:
-   if not building: trip.toggle_drive()
-  KEY_G:
-   if not building and is_instance_valid(beast) and beast.pet:
+  "drive": trip.toggle_drive()
+  "order":
+   if is_instance_valid(beast) and beast.pet:
     creatures.pets.order(beast)
     find_target()
-   elif not building and yard.target:
+   elif yard.target:
     yard.turn()
     find_target()
-  KEY_TAB: open_screen("pack")
-  KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9,KEY_0:
-   if building: return
-   var item=inventory.hotbar[inventory.BAR_KEYS.find(key)]
-   if inventory.use(item) and item not in food.pantry: save_game()
-  KEY_Q:
+  "pack":
+   if building: open_catalog()
+   else: open_screen("pack")
+   get_viewport().set_input_as_handled()
+  "scan":
    scanner=8.
    if world.rescued and trip.powered(): trip.radio.listen()
-  KEY_SPACE:
+  "dodge": try_dodge()
+  "jump":
    if creatures.life.drape.pull(): pass
-   elif combat.ready_to_dodge():
-    if player.is_on_floor(): combat.dodge(walk_input())
-   elif player.is_on_floor() and stamina>=8:
+   elif combat.ready_to_dodge(): try_dodge()
+   elif combat.dodging<=0. and player.is_on_floor() and stamina>=8:
     player.velocity.y=5.9
     stamina-=8
-  KEY_B:
+  "build":
    trip.end_drive()
    combat.cancel_draw()
    building=not building
@@ -688,20 +691,25 @@ func _input(event):
    if building:
     beam.visible=false
     harvest_progress=0.
-  KEY_X: comfort.sit()
-  KEY_Z,KEY_C,KEY_T: belt.press(key)
-  KEY_F: torch.visible=not torch.visible
-  KEY_N: menu.show_minimap(not hud.minimap.shown)
-  KEY_F5:
+  "sit": comfort.sit()
+  "meal","wrap","drink": belt.press(bindings.defaults[action])
+  "lamp": torch.visible=not torch.visible
+  "mini": menu.show_minimap(not hud.minimap.shown)
+  "save":
    if save_game(): say("Flight record saved.",2.)
- if primary and building: interact()
+
+func try_dodge():
+ if not player.is_on_floor() or player.velocity.y>0. or building or combat.held==3: return false
+ # Use the current look direction even if the mouse moved since the last frame.
+ aim=Vector3(-sin(yaw),0,-cos(yaw))
+ return combat.dodge(walk_input())
 
 func walk_input():
  var move=Vector3.ZERO
- if Input.is_physical_key_pressed(KEY_W): move+=aim
- if Input.is_physical_key_pressed(KEY_S): move-=aim
- if Input.is_physical_key_pressed(KEY_D): move+=aim.cross(Vector3.UP)
- if Input.is_physical_key_pressed(KEY_A): move-=aim.cross(Vector3.UP)
+ if bindings.held("forward"): move+=aim
+ if bindings.held("back"): move-=aim
+ if bindings.held("right"): move+=aim.cross(Vector3.UP)
+ if bindings.held("left"): move-=aim.cross(Vector3.UP)
  return move
 
 func update_camera():
@@ -711,12 +719,14 @@ func update_camera():
  cam.v_offset=0.
  cam.rotation=Vector3(pitch,yaw,0)+combat.kick+strider.camera_shake()+mother.camera_shake()+stormback.camera_shake()
 
+const GRAVITY=11.2
 func move_player(delta,move,sprint):
  var hurt=healing.busy()
  if move.length()>.01: comfort.stand()
  var speed=2.2 if combat.blocking else (healing.WRAP_SPEED if hurt else 4.5)
  if combat.dodging>0.:
-  speed=combat.DODGE_SPEED
+  # The final frame may cover only a fraction of a step.
+  speed=combat.DODGE_SPEED*minf(1.,combat.dodging/maxf(delta,.00001))
   move=combat.dodge_dir
  elif combat.blocking: pass
  elif trip.driving and not building:
@@ -735,11 +745,11 @@ func move_player(delta,move,sprint):
  player.velocity.x=horiz.x
  player.velocity.z=horiz.z
  if not was_on_floor:
-  player.velocity.y-=11.2*delta
+  player.velocity.y-=GRAVITY*delta
  elif player.velocity.y<0:
   player.velocity.y=0.
  player.move_and_slide()
- if was_on_floor and horiz.length()>.05:
+ if was_on_floor and horiz.length()>.05 and combat.dodging<=0.:
   var moved_h=Vector2(player.position.x-prev_pos.x,player.position.z-prev_pos.z).length()
   if moved_h<horiz.length()*delta*.75:
    try_step_up(prev_pos,horiz,delta)
@@ -799,7 +809,7 @@ func find_target():
  yard.target=null
  prompt=""
  if building:
-  var free_place=Input.is_key_pressed(KEY_ALT)
+  var free_place=bindings.held("free")
   valid_site=builder.update_preview(cam,pos,inventory.stock(),free_place)
   var d=builder.piece_def(builder.selected)
   if valid_site:
@@ -1046,7 +1056,7 @@ func harvest_sound(kind,point):
  if weather.audio: weather.audio.harvesting.strike(kind,point)
 
 func update_harvest(dt):
- work_on_target(dt,Input.is_physical_key_pressed(KEY_E))
+ work_on_target(dt,bindings.held("use"))
  if weather.audio: weather.audio.harvesting.cutting(beam.visible,weather.audio.volume)
 
 func work_on_target(dt,holding):
@@ -1076,7 +1086,7 @@ func work_on_target(dt,holding):
  if cutting_body!=harvest_target.body:
   cutting_body=harvest_target.body
   harvest_progress=0.
- var active=(combat.held==0 and not combat.blocking and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)) or (holding and not cutter_only and not target and not beast)
+ var active=(combat.held==0 and not combat.blocking and bindings.held("attack")) or (holding and not cutter_only and not target and not beast)
  if not active:
   harvest_progress=max(0.,harvest_progress-dt*2.5)
   beam.visible=false
@@ -1407,7 +1417,8 @@ func _process(delta):
  if not builder.forges.is_empty(): forge.tick(self)
  if not builder.kilns.is_empty(): kiln.tick(self,dt)
  played+=delta
- move_player(dt,walk_input(),Input.is_key_pressed(KEY_SHIFT))
+ combat.sample_guard()
+ move_player(dt,walk_input(),bindings.held("sprint"))
  rescue.tick(dt)
  trip.radio.tick(dt)
  trip.tick()

@@ -205,10 +205,11 @@ func nozzle(at):
  return TORCH+(at-TORCH).normalized()*.27
 
 # Swings the block up and back down, from 0 at rest to 1 across the body
+const RAISE_TIME=.08
 func brace(dt):
- guard=move_toward(guard,1. if c.blocking else 0.,dt*(4.8 if c.blocking else 4.))
+ guard=move_toward(guard,1. if c.blocking else 0.,dt/RAISE_TIME if c.blocking else dt*4.)
  lift=smoothstep(0.,.58,guard)
- tip=smoothstep(.42,1.,guard)
+ tip=smoothstep(0.,1.,guard)
  return smoothstep(0.,1.,guard)
 
 func follow(dt):

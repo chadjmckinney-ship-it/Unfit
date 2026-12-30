@@ -131,7 +131,7 @@ func _draw():
  else:
   var verb="BREW" if pantry.is_drink(rows[selected].id) else "COOK"
   var hint="SCROLL   /   ↑ ↓ SELECT   /   ENTER "+verb+" ONE" if bar.visible else "CLICK TO SELECT   /   1–3 COOK ONE"
-  tag(146,640,hint+"   /   TAB OR ESC TO CLOSE",DIM)
+  tag(146,640,hint+"   /   ESC TO CLOSE",DIM)
 
 func draw_card(i):
  var d=rows[i]

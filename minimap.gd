@@ -360,4 +360,4 @@ func words(h,x,y):
   goal_since=g.elapsed
  centred(h,x,y+5.,todo[0],20,h.PALE)
  # The how of it, for as long as it is new, and all the way through the start of the game
- if not g.trip.powered() or g.elapsed-goal_since<15. or g.elapsed<goal_since: centred(h,x,y+30.,todo[1],17,h.DIM)
+ if not g.trip.powered() or g.elapsed-goal_since<15. or g.elapsed<goal_since: centred(h,x,y+30.,g.bindings.instructions(todo[1]),17,h.DIM)

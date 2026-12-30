@@ -166,7 +166,7 @@ func info(id):
  if id in Gear.ARROWS: row.Damage=Gear.ARROWS[id].max[level("canopy_bow")-1]
  elif id=="iron_bolt": row.Damage=Gear.stat("bolt_thrower","Damage",level("bolt_thrower"))
  elif id in EQUIP: row=Gear.stats(id,level(id))
- return defs[id].desc.format(row)
+ return g.bindings.instructions(defs[id].desc.format(row))
 
 func raise_gear(r):
  if not pay(bill(r)): return false
@@ -412,7 +412,7 @@ func use(id,slot=-1):
  return false
 
 func key_label(index):
- return str((index+1)%10)
+ return g.bindings.slot(index)
 
 # The first one of something you will want in a hurry takes an empty number key
 func keep_handy(id):

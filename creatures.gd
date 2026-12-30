@@ -835,7 +835,7 @@ func run_grimmaw(c,dt,night):
      c.calls.call_out("crouch")
      if not c.foe and not g.combat.taught:
       g.combat.taught=true
-      g.say("It’s winding up to lunge. Hold right mouse to block. With it held, Space dodges the way you’re moving.",7.)
+      g.say("It’s winding up to lunge. "+g.bindings.combat_hint(),7.)
     else: c.state="stalk"
   "crouch":
    turn(c,flat(to),dt)

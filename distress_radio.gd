@@ -200,11 +200,11 @@ func journal(ui):
   var hint="Press Q outside to sample the signal. Move and compare bearings. Look for the amber mast and the lights of a sealed shelter."
   if r==2: hint="Press Q outside to sample the signal. Move and compare bearings. Look for an amber lamp and six glass chimes under a big spire."
   if not g.trip.powered(): hint="Recover the long-range relay for a bearing. A shelter can also be found on foot."
-  ui.draw_multiline_string(ui.hud.regular,Vector2(751,303),hint,HORIZONTAL_ALIGNMENT_LEFT,430,18,5,ui.TEXT)
+  ui.draw_multiline_string(ui.hud.regular,Vector2(751,303),g.bindings.instructions(hint),HORIZONTAL_ALIGNMENT_LEFT,430,18,5,ui.TEXT)
   if found.has(r): ui.txt(751,453,layout().KEEPERS[r]+" territory found",17,ui.GOLD)
  ui.tag(751,505,"EMERGENCY OVERDRIVE",ui.ICE)
  if g.trip.powered():
-  ui.txt(751,537,"V    3 minutes of speed, one day to recharge.",17,ui.TEXT)
+  ui.txt(751,537,g.bindings.label("drive")+"    3 minutes of speed, one day to recharge.",17,ui.TEXT)
   ui.txt(751,563,"Attacking or blocking ends it early.",17,ui.DIM)
  else:
   ui.txt(751,537,"Recover the Strider’s relay to restore power.",17,ui.DIM)
